@@ -1,25 +1,362 @@
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+import json
+from typing import Optional, List, Dict, Any, Union
 from pydantic import BaseModel, Field, field_validator
 
 
+# ==============================================================================
+# AUTHENTICATION, USERS, API KEYS & AUDIT SCHEMAS
+# ==============================================================================
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    username: str
+    full_name: Optional[str] = None
+    role: str
+    permissions: List[str]
+
+
+class UserCreate(BaseModel):
+    username: str = Field(..., min_length=2, max_length=80)
+    full_name: Optional[str] = None
+    password: str = Field(..., min_length=6)
+    role: str = Field("viewer", description="'admin', 'operator', 'viewer', 'credential_rotator'")
+    is_active: bool = True
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, v: str) -> str:
+        v = v.lower().strip()
+        allowed = {"admin", "operator", "viewer", "credential_rotator"}
+        if v not in allowed:
+            raise ValueError(f"role must be one of {allowed}")
+        return v
+
+
+class UserUpdate(BaseModel):
+    full_name: Optional[str] = None
+    password: Optional[str] = None
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class UserResponse(BaseModel):
+    id: int
+    username: str
+    full_name: Optional[str] = None
+    role: str
+    is_active: bool
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ApiKeyCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    role: str = Field("credential_rotator", description="'admin', 'operator', 'viewer', 'credential_rotator'")
+
+
+class ApiKeyCreatedResponse(BaseModel):
+    id: int
+    name: str
+    key_prefix: str
+    raw_api_key: str
+    role: str
+    created_at: datetime
+
+
+class ApiKeyResponse(BaseModel):
+    id: int
+    name: str
+    key_prefix: str
+    role: str
+    is_active: bool
+    last_used_at: Optional[datetime] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class AuditLogResponse(BaseModel):
+    id: int
+    timestamp: datetime
+    actor: str
+    actor_role: str
+    action: str
+    target_type: str
+    target_name: Optional[str] = None
+    details: Optional[str] = None
+    ip_address: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+# ==============================================================================
+# ENCRYPTED CREDENTIAL VAULT SCHEMAS
+# ==============================================================================
+class CredentialCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    credential_type: str = Field("domain_account", description="'domain_account', 'ftp_sftp', 'encryption_key', 'generic_secret'")
+    description: Optional[str] = None
+    domain: Optional[str] = None
+    username: Optional[str] = None
+    host: Optional[str] = None
+    port: Optional[int] = None
+    secret: str = Field(..., description="Password, passphrase, or secret value (encrypted immediately with AES/Fernet)")
+    extra: Optional[Dict[str, Any]] = Field(None, description="Optional SSH host key fingerprint, private key, or metadata")
+
+    @field_validator("credential_type")
+    @classmethod
+    def validate_cred_type(cls, v: str) -> str:
+        v = v.lower().strip()
+        allowed = {"domain_account", "ftp_sftp", "encryption_key", "generic_secret"}
+        if v not in allowed:
+            raise ValueError(f"credential_type must be one of {allowed}")
+        return v
+
+
+class CredentialUpdate(BaseModel):
+    name: Optional[str] = None
+    credential_type: Optional[str] = None
+    description: Optional[str] = None
+    domain: Optional[str] = None
+    username: Optional[str] = None
+    host: Optional[str] = None
+    port: Optional[int] = None
+    secret: Optional[str] = None
+    extra: Optional[Dict[str, Any]] = None
+
+
+class PasswordRotationRequest(BaseModel):
+    new_password: str = Field(..., min_length=1, description="New password or secret to encrypt and store")
+    rotated_by_system: Optional[str] = Field(None, description="External rotation source identifier, e.g. 'CyberArk' or 'AD-Sync'")
+
+
+class CredentialResponse(BaseModel):
+    id: int
+    name: str
+    credential_type: str
+    description: Optional[str] = None
+    domain: Optional[str] = None
+    username: Optional[str] = None
+    host: Optional[str] = None
+    port: Optional[int] = None
+    has_secret: bool = True
+    password_updated_at: datetime
+    rotated_by: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class CredentialRevealedResponse(CredentialResponse):
+    secret: Optional[str] = None
+    extra: Dict[str, Any] = {}
+
+
+# ==============================================================================
+# BATCH QUEUES, HOLIDAY CALENDARS, CUSTOMERS & VARIABLES SCHEMAS
+# ==============================================================================
+class BatchQueueCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = None
+    max_concurrency: int = Field(1, ge=1, le=200, description="1 = Single-Threaded Serial FIFO; >1 = Multi-Threaded Parallel")
+    is_paused: bool = False
+
+
+class BatchQueueUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    max_concurrency: Optional[int] = Field(None, ge=1, le=200)
+    is_paused: Optional[bool] = None
+
+
+class BatchQueueResponse(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    max_concurrency: int
+    is_paused: bool
+    active_running_count: int = 0
+    waiting_queued_count: int = 0
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class HolidayDateCreate(BaseModel):
+    date_str: str = Field(..., description="YYYY-MM-DD (e.g. '2026-12-25') or recurring '*-MM-DD' (e.g. '*-12-25')")
+    name: str = Field(..., min_length=1, max_length=120)
+
+
+class HolidayDateResponse(BaseModel):
+    id: int
+    calendar_id: int
+    date_str: str
+    name: str
+
+    class Config:
+        from_attributes = True
+
+
+class HolidayCalendarCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = None
+    dates: Optional[List[HolidayDateCreate]] = None
+
+
+class HolidayCalendarResponse(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    created_at: datetime
+    dates: List[HolidayDateResponse] = []
+
+    class Config:
+        from_attributes = True
+
+
+class GlobalVariableCreate(BaseModel):
+    key: str = Field(..., min_length=1, max_length=100)
+    value: str
+    description: Optional[str] = None
+
+
+class GlobalVariableResponse(BaseModel):
+    id: int
+    key: str
+    value: str
+    description: Optional[str] = None
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class CustomerCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    code: str = Field(..., min_length=1, max_length=50)
+    description: Optional[str] = None
+    is_generic: bool = False
+    is_paused: bool = False
+    default_script_folder: Optional[str] = None
+    default_working_dir: Optional[str] = None
+    default_watch_folder: Optional[str] = None
+    default_archive_folder: Optional[str] = None
+    default_target_server: Optional[str] = None
+    default_execution_mode: str = "local"
+    default_run_as_credential_id: Optional[int] = None
+    default_queue_id: Optional[int] = None
+    default_holiday_calendar_id: Optional[int] = None
+    default_variables: Optional[Union[str, Dict[str, Any]]] = None
+
+    @field_validator("default_variables")
+    @classmethod
+    def normalize_vars(cls, v):
+        if isinstance(v, dict):
+            return json.dumps(v)
+        return v
+
+
+class CustomerUpdate(BaseModel):
+    name: Optional[str] = None
+    code: Optional[str] = None
+    description: Optional[str] = None
+    is_paused: Optional[bool] = None
+    default_script_folder: Optional[str] = None
+    default_working_dir: Optional[str] = None
+    default_watch_folder: Optional[str] = None
+    default_archive_folder: Optional[str] = None
+    default_target_server: Optional[str] = None
+    default_execution_mode: Optional[str] = None
+    default_run_as_credential_id: Optional[int] = None
+    default_queue_id: Optional[int] = None
+    default_holiday_calendar_id: Optional[int] = None
+    default_variables: Optional[Union[str, Dict[str, Any]]] = None
+
+    @field_validator("default_variables")
+    @classmethod
+    def normalize_vars(cls, v):
+        if isinstance(v, dict):
+            return json.dumps(v)
+        return v
+
+
+class CustomerResponse(BaseModel):
+    id: int
+    name: str
+    code: str
+    description: Optional[str] = None
+    is_generic: bool
+    is_paused: bool
+    default_script_folder: Optional[str] = None
+    default_working_dir: Optional[str] = None
+    default_watch_folder: Optional[str] = None
+    default_archive_folder: Optional[str] = None
+    default_target_server: Optional[str] = None
+    default_execution_mode: str
+    default_run_as_credential_id: Optional[int] = None
+    default_queue_id: Optional[int] = None
+    default_holiday_calendar_id: Optional[int] = None
+    default_variables: Optional[str] = None
+    job_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# ==============================================================================
+# JOB & JOB RUN SCHEMAS
+# ==============================================================================
 class JobBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100, description="Unique job identifier name")
     description: Optional[str] = Field(None, description="Optional description of the job")
+    customer_id: Optional[int] = Field(None, description="Customer job folder ID (or None for Generic/Unassigned)")
+    queue_id: Optional[int] = Field(None, description="Batch Queue ID (inherits from Customer if omitted)")
+
     script_type: str = Field("powershell", description="Type of script: 'powershell', 'batch', 'python', 'shell'")
-    script_path: Optional[str] = Field(None, description="Path to script file relative to scripts dir or absolute")
+    script_path: Optional[str] = Field(None, description="Path to script file on disk (relative, customer folder, or absolute/UNC)")
     script_content: Optional[str] = Field(None, description="Inline script content to execute directly")
-    arguments: Optional[str] = Field(None, description="Command line arguments (space separated or JSON array string)")
-    working_dir: Optional[str] = Field(None, description="Working directory for the script execution")
+    arguments: Optional[str] = Field(None, description="Command line arguments supporting {{VAR}} and {file} tokens")
+    working_dir: Optional[str] = Field(None, description="Working directory (inherits from Customer if blank)")
     environment_vars: Optional[str] = Field(None, description="JSON string of key-value environment variables")
-    schedule_type: str = Field("manual", description="'cron', 'interval', 'file_watch', or 'manual'")
-    schedule_value: Optional[str] = Field(None, description="Cron expression, or interval (e.g. '15m', '2h', '300s')")
+
+    execution_mode: Optional[str] = Field(None, description="'local', 'remote_winrm', 'remote_ssh', 'remote_agent', or None to inherit")
+    target_server: Optional[str] = Field(None, description="Remote server hostname/IP (inherits from Customer if blank)")
+    run_as_credential_id: Optional[int] = Field(None, description="Domain account credential ID (inherits from Customer if blank)")
+    credential_ids: Optional[Union[str, List[int]]] = Field(None, description="JSON list of Credential IDs for FTP/Encryption secrets")
+    parameters_schema: Optional[Union[str, List[Dict[str, Any]]]] = Field(None, description="Runtime prompt parameter definitions")
+
+    schedule_type: str = Field("manual", description="'cron', 'interval', 'daily', 'file_watch', or 'manual'")
+    schedule_value: Optional[str] = Field(None, description="Cron expression, interval ('15m', '2h'), or daily HH:MM ('08:30')")
+    allowed_days: Optional[str] = Field(None, description="Allowed days of week, e.g. 'mon,tue,wed,thu,fri'")
+
+    holiday_calendar_id: Optional[int] = Field(None, description="Holiday Calendar ID (None = ignore holidays)")
+    holiday_behavior: str = Field("skip", description="'ignore', 'skip', or 'next_business_day'")
+
+    misfire_policy: str = Field("run_once_immediately", description="'run_once_immediately', 'run_within_grace', or 'skip_and_log'")
+    misfire_grace_seconds: int = Field(14400, ge=60, le=604800, description="Grace window in seconds for missed runs")
+
     watch_folder: Optional[str] = Field(None, description="Folder path to monitor for file arrival triggers")
     watch_pattern: Optional[str] = Field("*.csv", description="File pattern to match, e.g. '*.csv', '*.txt', '*.*'")
     watch_action: Optional[str] = Field("none", description="Action after processing: 'none', 'archive', 'delete'")
     archive_folder: Optional[str] = Field(None, description="Folder where processed files are moved")
+
     timeout_seconds: int = Field(3600, ge=1, le=86400, description="Execution timeout limit in seconds")
-    is_enabled: bool = Field(True, description="Whether schedule is active")
+    is_enabled: bool = Field(True, description="Whether schedule is active (False = Paused)")
     max_retries: int = Field(0, ge=0, le=10, description="Number of retries on failure")
     retry_delay_seconds: int = Field(10, ge=1, le=3600, description="Delay before retry in seconds")
 
@@ -36,9 +373,23 @@ class JobBase(BaseModel):
     @classmethod
     def validate_schedule_type(cls, v: str) -> str:
         v = v.lower()
-        allowed = {"cron", "interval", "file_watch", "manual"}
+        allowed = {"cron", "interval", "daily", "file_watch", "manual"}
         if v not in allowed:
             raise ValueError(f"schedule_type must be one of {allowed}")
+        return v
+
+    @field_validator("credential_ids")
+    @classmethod
+    def normalize_cred_ids(cls, v):
+        if isinstance(v, list):
+            return json.dumps(v)
+        return v
+
+    @field_validator("parameters_schema")
+    @classmethod
+    def normalize_params_schema(cls, v):
+        if isinstance(v, list):
+            return json.dumps(v)
         return v
 
 
@@ -49,14 +400,26 @@ class JobCreate(JobBase):
 class JobUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
+    customer_id: Optional[int] = None
+    queue_id: Optional[int] = None
     script_type: Optional[str] = None
     script_path: Optional[str] = None
     script_content: Optional[str] = None
     arguments: Optional[str] = None
     working_dir: Optional[str] = None
     environment_vars: Optional[str] = None
+    execution_mode: Optional[str] = None
+    target_server: Optional[str] = None
+    run_as_credential_id: Optional[int] = None
+    credential_ids: Optional[Union[str, List[int]]] = None
+    parameters_schema: Optional[Union[str, List[Dict[str, Any]]]] = None
     schedule_type: Optional[str] = None
     schedule_value: Optional[str] = None
+    allowed_days: Optional[str] = None
+    holiday_calendar_id: Optional[int] = None
+    holiday_behavior: Optional[str] = None
+    misfire_policy: Optional[str] = None
+    misfire_grace_seconds: Optional[int] = None
     watch_folder: Optional[str] = None
     watch_pattern: Optional[str] = None
     watch_action: Optional[str] = None
@@ -66,6 +429,24 @@ class JobUpdate(BaseModel):
     max_retries: Optional[int] = None
     retry_delay_seconds: Optional[int] = None
 
+    @field_validator("credential_ids")
+    @classmethod
+    def normalize_cred_ids(cls, v):
+        if isinstance(v, list):
+            return json.dumps(v)
+        return v
+
+    @field_validator("parameters_schema")
+    @classmethod
+    def normalize_params_schema(cls, v):
+        if isinstance(v, list):
+            return json.dumps(v)
+        return v
+
+
+class TriggerJobRequest(BaseModel):
+    runtime_params: Optional[Dict[str, Any]] = Field(None, description="Interactive parameter values entered at run time")
+
 
 class JobRunResponse(BaseModel):
     id: int
@@ -73,6 +454,11 @@ class JobRunResponse(BaseModel):
     trigger_type: str
     triggered_file: Optional[str] = None
     status: str
+    queue_name: Optional[str] = None
+    executed_on_server: Optional[str] = None
+    executed_as_user: Optional[str] = None
+    runtime_params: Optional[str] = None
+    queued_at: Optional[datetime] = None
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
     duration_seconds: Optional[float] = None
@@ -93,9 +479,23 @@ class JobResponse(JobBase):
     next_run_at: Optional[datetime] = None
     last_status: Optional[str] = None
     latest_run: Optional[JobRunResponse] = None
+    customer_name: Optional[str] = None
+    customer_code: Optional[str] = None
+    effective_queue_name: Optional[str] = None
+    effective_server: Optional[str] = None
 
     class Config:
         from_attributes = True
+
+
+class RemoteAgentExecuteRequest(BaseModel):
+    script_type: str
+    script_path: Optional[str] = None
+    script_content: Optional[str] = None
+    arguments: Optional[List[str]] = None
+    working_dir: Optional[str] = None
+    env_vars: Optional[Dict[str, str]] = None
+    timeout_seconds: int = 3600
 
 
 class SystemStatusResponse(BaseModel):
@@ -104,8 +504,15 @@ class SystemStatusResponse(BaseModel):
     database_type: str
     scheduler_running: bool
     active_jobs_count: int
+    paused_jobs_count: int = 0
     total_jobs_count: int
     total_runs_count: int
+    queued_runs_count: int = 0
+    missed_or_recovered_count: int = 0
+    customers_count: int = 0
+    queues_count: int = 0
+    credentials_count: int = 0
+    strict_auth_mode: bool = False
     platform: str
     python_version: str
     powershell_detected: bool

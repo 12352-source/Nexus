@@ -1,71 +1,237 @@
 let allJobs = [];
+let allCustomers = [];
+let allQueues = [];
+let allHolidays = [];
+let allCredentials = [];
+let allVariables = [];
+
+let selectedCustomerFilter = null; // null = All folders
 let activeTab = 'jobs';
 let refreshTimer = null;
+let authToken = localStorage.getItem('nexus_auth_token') || '';
+let currentUser = { username: 'admin', role: 'admin', permissions: [], strict_auth_mode: false };
 
-document.addEventListener('DOMContentLoaded', () => {
-    checkStatus();
-    loadJobs();
-    loadRuns();
+async function apiFetch(url, options = {}) {
+    const headers = Object.assign({}, options.headers || {});
+    if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
+    }
+    if (options.body && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+    }
+    return fetch(url, Object.assign({}, options, { headers }));
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await refreshAuthSession();
+    await loadReferenceData();
+    await checkStatus();
+    await loadJobs();
+    await loadRuns();
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('tab') === 'help' || window.location.pathname.includes('/help')) {
+        switchTab('help');
+    }
+
     refreshTimer = setInterval(() => {
         checkStatus();
         if (activeTab === 'jobs') {
             loadJobs(false);
-        } else {
+        } else if (activeTab === 'runs') {
             loadRuns(false);
+        } else if (activeTab === 'orchestration') {
+            loadQueuesOnly();
         }
     }, 4000);
 });
 
+async function refreshAuthSession() {
+    try {
+        const res = await apiFetch('/api/auth/me');
+        if (res.ok) {
+            currentUser = await res.json();
+        } else if (res.status === 401) {
+            currentUser = { username: 'Sign In Required', role: 'guest', permissions: [], strict_auth_mode: true };
+        }
+    } catch (e) {
+        console.warn('Auth check warning:', e);
+    }
+    const lbl = document.getElementById('current-user-label');
+    if (lbl) {
+        lbl.textContent = `${currentUser.username.replace(' (unauthenticated-dev)', '')} [${currentUser.role}]`;
+    }
+    const strictBtn = document.getElementById('strict-auth-btn');
+    if (strictBtn) {
+        strictBtn.textContent = currentUser.strict_auth_mode ? 'Strict Auth: ENFORCED' : 'Strict Auth: Optional';
+        strictBtn.className = currentUser.strict_auth_mode
+            ? 'px-2.5 py-1 rounded-lg bg-emerald-900 text-emerald-300 border border-emerald-700 text-[11px] font-semibold'
+            : 'px-2.5 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-semibold';
+    }
+}
+
+async function loadReferenceData() {
+    try {
+        const [cRes, qRes, hRes, crRes, vRes] = await Promise.all([
+            apiFetch('/api/customers'),
+            apiFetch('/api/queues'),
+            apiFetch('/api/holidays'),
+            apiFetch('/api/credentials'),
+            apiFetch('/api/variables')
+        ]);
+        if (cRes.ok) allCustomers = await cRes.json();
+        if (qRes.ok) allQueues = await qRes.json();
+        if (hRes.ok) allHolidays = await hRes.json();
+        if (crRes.ok) allCredentials = await crRes.json();
+        if (vRes.ok) allVariables = await vRes.json();
+
+        renderCustomerFolderPills();
+        populateQueueFilterDropdown();
+    } catch (e) {
+        console.warn('Reference load notice:', e);
+    }
+}
+
 async function checkStatus() {
     try {
-        const res = await fetch('/api/status');
+        const res = await apiFetch('/api/status');
         if (!res.ok) throw new Error('Status offline');
         const data = await res.json();
 
         const badge = document.getElementById('system-status-badge');
-        if (data.scheduler_running) {
-            badge.className = 'px-2.5 py-1 rounded-full bg-emerald-950/70 border border-emerald-700/60 text-emerald-300 font-medium flex items-center';
-            badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 animate-pulse"></span> Engine Active';
-        } else {
-            badge.className = 'px-2.5 py-1 rounded-full bg-rose-950/70 border border-rose-700/60 text-rose-300 font-medium flex items-center';
-            badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400 mr-2"></span> Stopped';
+        if (badge) {
+            if (data.scheduler_running) {
+                badge.className = 'px-2.5 py-1 rounded-full bg-emerald-950/70 border border-emerald-700/60 text-emerald-300 font-medium hidden md:flex items-center';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 animate-pulse"></span> Engine Active';
+            } else {
+                badge.className = 'px-2.5 py-1 rounded-full bg-rose-950/70 border border-rose-700/60 text-rose-300 font-medium hidden md:flex items-center';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400 mr-2"></span> Stopped';
+            }
         }
 
         document.getElementById('db-name').textContent = data.database_type;
         document.getElementById('stat-total-jobs').textContent = data.total_jobs_count;
         document.getElementById('stat-active-jobs').textContent = data.active_jobs_count;
+        document.getElementById('stat-paused-jobs').textContent = data.paused_jobs_count || 0;
+        document.getElementById('stat-customers').textContent = data.customers_count || 1;
+        document.getElementById('stat-queues').textContent = data.queues_count || 2;
+        document.getElementById('stat-queued-runs').textContent = data.queued_runs_count || 0;
         document.getElementById('stat-total-runs').textContent = data.total_runs_count;
+        document.getElementById('stat-missed-runs').textContent = data.missed_or_recovered_count || 0;
+        document.getElementById('stat-credentials').textContent = data.credentials_count || 0;
         document.getElementById('stat-platform').textContent = data.platform;
         document.getElementById('jobs-count-tab').textContent = data.total_jobs_count;
     } catch (e) {
         const badge = document.getElementById('system-status-badge');
-        badge.className = 'px-2.5 py-1 rounded-full bg-rose-950/70 border border-rose-700/60 text-rose-300 font-medium flex items-center';
-        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400 mr-2"></span> Disconnected';
+        if (badge) {
+            badge.className = 'px-2.5 py-1 rounded-full bg-rose-950/70 border border-rose-700/60 text-rose-300 font-medium hidden md:flex items-center';
+            badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400 mr-2"></span> Disconnected';
+        }
     }
+}
+
+// =============================================================================
+// 1. CUSTOMER FOLDERS & JOBS TABLE
+// =============================================================================
+function renderCustomerFolderPills() {
+    const container = document.getElementById('customer-folder-pills');
+    if (!container) return;
+
+    let html = `
+        <button onclick="selectCustomerFilter(null)" class="px-3 py-1 rounded-lg transition font-medium ${
+            selectedCustomerFilter === null ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-700'
+        }">
+            <i class="fa-solid fa-layer-group mr-1"></i> All Folders
+        </button>
+    `;
+
+    allCustomers.forEach(c => {
+        const active = selectedCustomerFilter === c.id;
+        const icon = c.is_generic ? 'fa-screwdriver-wrench text-amber-400' : 'fa-folder text-cyan-400';
+        const pausedTag = c.is_paused ? ' <span class="text-[10px] text-rose-400">(PAUSED)</span>' : '';
+        html += `
+            <button onclick="selectCustomerFilter(${c.id})" class="px-3 py-1 rounded-lg transition font-medium flex items-center space-x-1.5 ${
+                active ? 'bg-cyan-700 text-white border border-cyan-500' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
+            }">
+                <i class="fa-solid ${icon}"></i>
+                <span>${escapeHtml(c.name)}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded bg-black/40 text-slate-300">${c.job_count}</span>
+                ${pausedTag}
+            </button>
+        `;
+    });
+    container.innerHTML = html;
+}
+
+function selectCustomerFilter(custId) {
+    selectedCustomerFilter = custId;
+    renderCustomerFolderPills();
+    filterJobs();
+}
+
+function populateQueueFilterDropdown() {
+    const sel = document.getElementById('job-queue-filter');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">All Batch Queues</option>' + allQueues.map(q =>
+        `<option value="${escapeHtml(q.name)}">${escapeHtml(q.name)} (${q.max_concurrency === 1 ? 'Single-Thread' : q.max_concurrency + ' Threads'})</option>`
+    ).join('');
+    sel.value = prev;
 }
 
 async function loadJobs(showLoading = true) {
     const tbody = document.getElementById('jobs-table-body');
     if (showLoading && allJobs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...</td></tr>`;
     }
 
     try {
-        const res = await fetch('/api/jobs');
+        const res = await apiFetch('/api/jobs');
+        if (res.status === 401) {
+            tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-amber-400">Authentication required. Click the user shield button in the navbar to sign in.</td></tr>`;
+            return;
+        }
         allJobs = await res.json();
-        renderJobsTable(allJobs);
+        filterJobs();
     } catch (e) {
         console.error('Error loading jobs:', e);
-        if (showLoading) {
-            tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-rose-400">Failed to load jobs.</td></tr>`;
-        }
+    }
+}
+
+function filterJobs() {
+    const q = (document.getElementById('job-search')?.value || '').toLowerCase();
+    const qFilter = document.getElementById('job-queue-filter')?.value || '';
+
+    const filtered = allJobs.filter(j => {
+        if (selectedCustomerFilter !== null && j.customer_id !== selectedCustomerFilter) return false;
+        if (qFilter && (j.effective_queue_name || '') !== qFilter) return false;
+        if (!q) return true;
+        return (
+            j.name.toLowerCase().includes(q) ||
+            (j.description && j.description.toLowerCase().includes(q)) ||
+            j.script_type.toLowerCase().includes(q) ||
+            (j.customer_name && j.customer_name.toLowerCase().includes(q)) ||
+            (j.effective_server && j.effective_server.toLowerCase().includes(q)) ||
+            (j.effective_queue_name && j.effective_queue_name.toLowerCase().includes(q))
+        );
+    });
+    renderJobsTable(filtered);
+}
+
+function parsePromptSchema(raw) {
+    if (!raw) return [];
+    try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+        return [];
     }
 }
 
 function renderJobsTable(jobs) {
     const tbody = document.getElementById('jobs-table-body');
     if (!jobs || jobs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">No jobs configured yet. Click "+ New Job" to create one.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-slate-500">No jobs match the current folder or filter. Click "+ New Job" to create one.</td></tr>`;
         return;
     }
 
@@ -79,26 +245,46 @@ function renderJobsTable(jobs) {
         const badgeClass = typeColors[job.script_type.toLowerCase()] || 'bg-slate-700 text-slate-300';
 
         const statusColors = {
+            queued: 'bg-purple-900/60 text-purple-300 border-purple-700',
+            running: 'bg-amber-900/60 text-amber-300 border-amber-700 animate-pulse',
             success: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
             failed: 'bg-rose-900/60 text-rose-300 border-rose-700',
-            running: 'bg-amber-900/60 text-amber-300 border-amber-700 animate-pulse',
-            timeout: 'bg-orange-900/60 text-orange-300 border-orange-700'
+            timeout: 'bg-orange-900/60 text-orange-300 border-orange-700',
+            missed: 'bg-rose-950 text-rose-300 border-rose-800'
         };
-        const statusBadge = job.last_status 
-            ? `<span class="px-2 py-0.5 rounded border text-[11px] font-semibold ${statusColors[job.last_status] || 'bg-slate-700 text-slate-300'}">${job.last_status.toUpperCase()}</span>`
+        const statusBadge = job.last_status
+            ? `<span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${statusColors[job.last_status] || 'bg-slate-700 text-slate-300'}">${job.last_status.toUpperCase()}</span>`
             : '<span class="text-slate-500 text-xs">Never</span>';
 
-        // Schedule formatting
+        const prompts = parsePromptSchema(job.parameters_schema);
+        const promptBadge = prompts.length > 0
+            ? `<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-800 px-1.5 py-0.5 rounded" title="Prompts user for ${prompts.length} parameter(s) when run"><i class="fa-solid fa-sliders mr-0.5"></i>Prompt</span>`
+            : '';
+
+        const qObj = allQueues.find(q => q.name === job.effective_queue_name);
+        const isSerial = qObj && qObj.max_concurrency === 1;
+        const queueBadge = `
+            <span class="px-2 py-0.5 rounded border text-[11px] font-medium inline-flex items-center ${
+                isSerial ? 'bg-amber-950/50 text-amber-300 border-amber-800/70' : 'bg-purple-950/50 text-purple-300 border-purple-800/70'
+            }">
+                <i class="fa-solid ${isSerial ? 'fa-arrow-down-1-9' : 'fa-Timeline fa-arrows-split-up-and-left'} mr-1 text-[10px]"></i>
+                ${escapeHtml(job.effective_queue_name || 'Default')}
+            </span>
+        `;
+
+        // Schedule & Days formatting
         let schedText = '<span class="text-slate-400">Manual</span>';
-        if (job.watch_folder || job.schedule_type === 'file_watch') {
+        if (job.schedule_type === 'file_watch' || job.watch_folder) {
             schedText = `
                 <div class="text-cyan-300 font-medium flex items-center">
                     <i class="fa-solid fa-folder-open mr-1.5 text-cyan-400"></i> Watch: ${escapeHtml(job.watch_pattern || '*.*')}
                 </div>
-                <div class="text-[10px] text-slate-400 font-mono truncate max-w-[180px]" title="${escapeHtml(job.watch_folder || '')}">
-                    ${escapeHtml(job.watch_folder || '')}
+                <div class="text-[10px] text-slate-400 font-mono truncate max-w-[160px]" title="${escapeHtml(job.watch_folder || 'Customer Default')}">
+                    ${escapeHtml(job.watch_folder || '(Customer Default Watch)')}
                 </div>
             `;
+        } else if (job.schedule_type === 'daily') {
+            schedText = `<span class="text-indigo-300 font-medium"><i class="fa-regular fa-clock mr-1"></i> Daily @ ${escapeHtml(job.schedule_value || '')}</span>`;
         } else if (job.schedule_type === 'cron') {
             schedText = `<span class="text-indigo-300 font-mono">Cron: ${escapeHtml(job.schedule_value || '')}</span>`;
         } else if (job.schedule_type === 'interval') {
@@ -110,39 +296,54 @@ function renderJobsTable(jobs) {
             schedText = `<span class="text-emerald-300 font-medium"><i class="fa-solid fa-repeat mr-1"></i> ${label}</span>`;
         }
 
-        const nextRun = job.next_run_at 
-            ? new Date(job.next_run_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-            : (job.watch_folder ? '<span class="text-cyan-400 text-[11px]">On File Arrival</span>' : '-');
+        let dayTags = '';
+        if (job.allowed_days) {
+            const dLabel = job.allowed_days === 'mon,tue,wed,thu,fri' ? 'M–F' : job.allowed_days.toUpperCase();
+            dayTags += `<span class="px-1.5 py-0.2 rounded bg-slate-700 text-slate-200 text-[10px] font-mono mr-1">${escapeHtml(dLabel)}</span>`;
+        }
+        if (job.holiday_calendar_id && job.holiday_behavior !== 'ignore') {
+            dayTags += `<span class="px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]" title="Holiday Calendar Active (${job.holiday_behavior})"><i class="fa-solid fa-calendar-xmark mr-0.5"></i>Hol</span>`;
+        }
+
+        const nextRun = job.next_run_at
+            ? new Date(job.next_run_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : (job.schedule_type === 'file_watch' ? '<span class="text-cyan-400 text-[11px]">File Drop</span>' : '-');
+
+        const serverStr = job.effective_server || 'localhost';
+        const isRemote = serverStr.toLowerCase() !== 'localhost' && serverStr !== '127.0.0.1';
 
         return `
-            <tr class="hover:bg-slate-750 transition ${job.is_enabled ? '' : 'opacity-60'}">
-                <td class="px-5 py-3">
-                    <div class="font-semibold text-slate-100 flex items-center space-x-2">
+            <tr class="hover:bg-slate-800/70 transition ${job.is_enabled ? '' : 'opacity-60'}">
+                <td class="px-4 py-3">
+                    <div class="font-semibold text-slate-100 flex items-center flex-wrap gap-1.5">
                         <span>${escapeHtml(job.name)}</span>
-                        ${!job.is_enabled ? '<span class="text-[10px] bg-slate-700 text-slate-400 px-1.5 py-0.5 rounded">DISABLED</span>' : ''}
+                        ${!job.is_enabled ? '<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-1.5 py-0.5 rounded">PAUSED</span>' : ''}
+                        ${promptBadge}
                     </div>
-                    <div class="text-xs text-slate-400 truncate max-w-xs">${escapeHtml(job.description || (job.script_path || 'Inline code'))}</div>
+                    <div class="text-[11px] text-slate-400 flex items-center space-x-2 mt-0.5">
+                        <span class="text-cyan-400 font-medium"><i class="fa-regular fa-folder mr-1"></i>${escapeHtml(job.customer_code || 'GENERIC')}</span>
+                        <span class="truncate max-w-[200px]">${escapeHtml(job.script_path ? 'Disk: ' + job.script_path : 'Inline DB Script')}</span>
+                    </div>
                 </td>
-                <td class="px-5 py-3">
-                    <span class="px-2 py-0.5 rounded border text-xs font-medium uppercase ${badgeClass}">
-                        ${job.script_type}
-                    </span>
+                <td class="px-4 py-3">
+                    <span class="px-2 py-0.5 rounded border text-[10px] font-medium uppercase ${badgeClass}">${job.script_type}</span>
+                    <div class="text-[11px] mt-1 font-mono ${isRemote ? 'text-amber-300' : 'text-slate-400'}">
+                        <i class="fa-solid ${isRemote ? 'fa-network-wired' : 'fa-desktop'} mr-1 text-[10px]"></i>${escapeHtml(serverStr)}
+                    </div>
                 </td>
-                <td class="px-5 py-3 text-xs text-slate-300">
-                    ${schedText}
+                <td class="px-4 py-3 text-xs">${queueBadge}</td>
+                <td class="px-4 py-3 text-xs text-slate-300 space-y-1">
+                    <div>${schedText}</div>
+                    ${dayTags ? `<div>${dayTags}</div>` : ''}
                 </td>
-                <td class="px-5 py-3 text-xs text-slate-400">
-                    ${nextRun}
-                </td>
-                <td class="px-5 py-3">
-                    ${statusBadge}
-                </td>
-                <td class="px-5 py-3 text-right space-x-1">
-                    <button onclick="triggerJob(${job.id})" title="Run Now" class="p-1.5 rounded-lg bg-emerald-700/60 hover:bg-emerald-600 text-emerald-200 text-xs transition">
+                <td class="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">${nextRun}</td>
+                <td class="px-4 py-3">${statusBadge}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                    <button onclick="onRunButtonClick(${job.id})" title="Run Job" class="px-2 py-1 rounded-lg bg-emerald-700/70 hover:bg-emerald-600 text-emerald-100 text-xs transition">
                         <i class="fa-solid fa-play"></i> Run
                     </button>
-                    <button onclick="toggleJob(${job.id})" title="${job.is_enabled ? 'Disable' : 'Enable'}" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs transition">
-                        <i class="fa-solid ${job.is_enabled ? 'fa-pause' : 'fa-check'}"></i>
+                    <button onclick="toggleJob(${job.id})" title="${job.is_enabled ? 'Pause Job' : 'Resume Job'}" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 text-xs transition">
+                        <i class="fa-solid ${job.is_enabled ? 'fa-pause' : 'fa-play'}"></i>
                     </button>
                     <button onclick="editJob(${job.id})" title="Edit" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs transition">
                         <i class="fa-solid fa-pen-to-square"></i>
@@ -156,68 +357,186 @@ function renderJobsTable(jobs) {
     }).join('');
 }
 
-function filterJobs() {
-    const q = document.getElementById('job-search').value.toLowerCase();
-    const filtered = allJobs.filter(j => 
-        j.name.toLowerCase().includes(q) || 
-        (j.description && j.description.toLowerCase().includes(q)) ||
-        j.script_type.toLowerCase().includes(q)
-    );
-    renderJobsTable(filtered);
+// =============================================================================
+// 2. INTERACTIVE RUNTIME PROMPT PARAMETERS & JOB EXECUTION
+// =============================================================================
+function onRunButtonClick(jobId) {
+    const job = allJobs.find(j => j.id === jobId);
+    if (!job) return;
+    const prompts = parsePromptSchema(job.parameters_schema);
+    if (prompts.length > 0) {
+        openRunPromptModal(job, prompts);
+    } else {
+        executeTriggerJob(jobId, null);
+    }
 }
 
+function openRunPromptModal(job, prompts) {
+    document.getElementById('run-prompt-job-id').value = job.id;
+    document.getElementById('run-prompt-job-label').innerHTML = `Job <b class="text-white">${escapeHtml(job.name)}</b> requires the following runtime input parameters:`;
+    const container = document.getElementById('run-prompt-fields');
+
+    container.innerHTML = prompts.map((p, idx) => {
+        const pName = escapeHtml(p.name);
+        const pLabel = escapeHtml(p.label || p.name);
+        const pDef = escapeHtml(p.default !== undefined && p.default !== null ? String(p.default) : '');
+        const reqAttr = p.required ? 'required' : '';
+        const reqStar = p.required ? ' *' : '';
+
+        if (p.type === 'select' && Array.isArray(p.options)) {
+            const opts = p.options.map(o => `<option value="${escapeHtml(o)}" ${o === p.default ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('');
+            return `
+                <div>
+                    <label class="block text-slate-300 font-medium mb-1">${pLabel}${reqStar} <code class="text-[10px] text-amber-400">({{${pName}}})</code></label>
+                    <select data-param-name="${pName}" ${reqAttr} class="prompt-runtime-input w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">${opts}</select>
+                </div>
+            `;
+        }
+        const inputType = p.type === 'date' ? 'date' : (p.type === 'number' ? 'number' : 'text');
+        return `
+            <div>
+                <label class="block text-slate-300 font-medium mb-1">${pLabel}${reqStar} <code class="text-[10px] text-amber-400">({{${pName}}})</code></label>
+                <input type="${inputType}" data-param-name="${pName}" value="${pDef}" ${reqAttr} class="prompt-runtime-input w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+            </div>
+        `;
+    }).join('');
+
+    document.getElementById('run-prompt-modal').classList.remove('hidden');
+}
+
+function closeRunPromptModal() {
+    document.getElementById('run-prompt-modal').classList.add('hidden');
+}
+
+async function submitRunWithPrompts(e) {
+    e.preventDefault();
+    const jobId = parseInt(document.getElementById('run-prompt-job-id').value);
+    const params = {};
+    document.querySelectorAll('.prompt-runtime-input').forEach(el => {
+        params[el.getAttribute('data-param-name')] = el.value;
+    });
+    closeRunPromptModal();
+    await executeTriggerJob(jobId, params);
+}
+
+async function executeTriggerJob(jobId, runtimeParams) {
+    try {
+        const body = runtimeParams ? JSON.stringify({ runtime_params: runtimeParams }) : JSON.stringify({});
+        const res = await apiFetch(`/api/jobs/${jobId}/run`, { method: 'POST', body });
+        if (res.ok) {
+            loadJobs(false);
+            setTimeout(() => { loadJobs(false); loadRuns(false); checkStatus(); }, 900);
+        } else {
+            const err = await res.json();
+            alert('Trigger error: ' + (err.detail || res.statusText));
+        }
+    } catch (e) {
+        alert('Error triggering job: ' + e);
+    }
+}
+
+async function scanMissedJobs() {
+    const res = await apiFetch('/api/jobs/check-misfires', { method: 'POST' });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Error: ' + (err.detail || res.statusText));
+        return;
+    }
+    const data = await res.json();
+    alert(`Downtime Recovery Scan Complete:\n• Catch-up jobs triggered: ${data.recovered}\n• Missed runs logged: ${data.missed_logged}`);
+    loadJobs(false);
+    loadRuns(false);
+    checkStatus();
+}
+
+async function toggleJob(jobId) {
+    const res = await apiFetch(`/api/jobs/${jobId}/toggle`, { method: 'POST' });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Action denied: ' + (err.detail || res.statusText));
+        return;
+    }
+    loadJobs(false);
+    checkStatus();
+}
+
+async function deleteJob(jobId, name) {
+    if (!confirm(`Delete job "${name}" and its execution history?`)) return;
+    const res = await apiFetch(`/api/jobs/${jobId}`, { method: 'DELETE' });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Delete failed: ' + (err.detail || res.statusText));
+        return;
+    }
+    loadReferenceData();
+    loadJobs();
+    checkStatus();
+}
+
+// =============================================================================
+// 3. EXECUTION HISTORY & LOG CONSOLE
+// =============================================================================
 async function loadRuns(showLoading = true) {
     const tbody = document.getElementById('runs-table-body');
-    const statusFilter = document.getElementById('run-status-filter').value;
-    let url = '/api/runs?limit=50';
+    if (!tbody) return;
+    const statusFilter = document.getElementById('run-status-filter')?.value || '';
+    let url = '/api/runs?limit=60';
     if (statusFilter) url += `&status=${statusFilter}`;
 
     try {
-        const res = await fetch(url);
+        const res = await apiFetch(url);
+        if (!res.ok) return;
         const runs = await res.json();
 
         if (!runs || runs.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-slate-500">No execution logs recorded yet.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="px-5 py-8 text-center text-slate-500">No execution logs recorded yet.</td></tr>`;
             return;
         }
 
         tbody.innerHTML = runs.map(run => {
             const statusColors = {
+                queued: 'bg-purple-900/60 text-purple-300 border-purple-700',
+                running: 'bg-amber-900/60 text-amber-300 border-amber-700 animate-pulse',
                 success: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
                 failed: 'bg-rose-900/60 text-rose-300 border-rose-700',
-                running: 'bg-amber-900/60 text-amber-300 border-amber-700 animate-pulse',
-                timeout: 'bg-orange-900/60 text-orange-300 border-orange-700'
+                timeout: 'bg-orange-900/60 text-orange-300 border-orange-700',
+                missed: 'bg-rose-950 text-rose-300 border-rose-800'
             };
-            const started = run.started_at ? new Date(run.started_at).toLocaleTimeString() : '-';
-            const duration = run.duration_seconds !== null ? `${run.duration_seconds}s` : 'Running...';
+            const started = run.started_at ? new Date(run.started_at).toLocaleTimeString() : (run.queued_at ? 'Queued' : '-');
+            const duration = run.duration_seconds !== null ? `${run.duration_seconds}s` : (run.status === 'queued' ? 'Waiting...' : 'Running...');
             const exitCode = run.exit_code !== null ? run.exit_code : '-';
 
             let triggerDisplay = `<span class="uppercase text-[10px] text-slate-400">${escapeHtml(run.trigger_type)}</span>`;
             if (run.trigger_type === 'file_watch' && run.triggered_file) {
                 const fname = run.triggered_file.split(/[\\/]/).pop();
-                triggerDisplay = `
-                    <span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px]" title="${escapeHtml(run.triggered_file)}">
-                        <i class="fa-solid fa-file-arrow-up mr-1"></i> ${escapeHtml(fname)}
-                    </span>
-                `;
+                triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px]" title="${escapeHtml(run.triggered_file)}"><i class="fa-solid fa-file-arrow-up mr-1"></i>${escapeHtml(fname)}</span>`;
+            } else if (run.trigger_type === 'misfire_recovery') {
+                triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Downtime Catch-Up</span>`;
+            } else if (run.trigger_type === 'missed_downtime') {
+                triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]">Missed Window</span>`;
             }
 
+            const jobObj = allJobs.find(j => j.id === run.job_id);
+            const jobLabel = jobObj ? jobObj.name : `Job #${run.job_id}`;
+
             return `
-                <tr class="hover:bg-slate-750 transition text-xs">
-                    <td class="px-5 py-3 font-mono text-slate-400">#${run.id}</td>
-                    <td class="px-5 py-3 font-semibold text-slate-200">Job #${run.job_id}</td>
-                    <td class="px-5 py-3">${triggerDisplay}</td>
-                    <td class="px-5 py-3">
-                        <span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${statusColors[run.status] || 'bg-slate-700 text-slate-300'}">
-                            ${run.status.toUpperCase()}
-                        </span>
+                <tr class="hover:bg-slate-800/70 transition text-xs">
+                    <td class="px-4 py-2.5 font-mono text-slate-400">#${run.id}</td>
+                    <td class="px-4 py-2.5 font-semibold text-slate-200">${escapeHtml(jobLabel)}</td>
+                    <td class="px-4 py-2.5">${triggerDisplay}</td>
+                    <td class="px-4 py-2.5 text-[11px]">
+                        <div class="text-purple-300">${escapeHtml(run.queue_name || '-')}</div>
+                        <div class="text-slate-500 font-mono">${escapeHtml(run.executed_on_server || 'localhost')}</div>
                     </td>
-                    <td class="px-5 py-3 text-slate-400">${started}</td>
-                    <td class="px-5 py-3 text-slate-300 font-mono">${duration}</td>
-                    <td class="px-5 py-3 font-mono ${run.exit_code === 0 ? 'text-emerald-400' : 'text-rose-400'}">${exitCode}</td>
-                    <td class="px-5 py-3 text-right">
+                    <td class="px-4 py-2.5">
+                        <span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${statusColors[run.status] || 'bg-slate-700 text-slate-300'}">${run.status.toUpperCase()}</span>
+                    </td>
+                    <td class="px-4 py-2.5 text-slate-400">${started}</td>
+                    <td class="px-4 py-2.5 text-slate-300 font-mono">${duration}</td>
+                    <td class="px-4 py-2.5 font-mono ${run.exit_code === 0 ? 'text-emerald-400' : 'text-rose-400'}">${exitCode}</td>
+                    <td class="px-4 py-2.5 text-right">
                         <button onclick="viewRunLog(${run.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-indigo-300 text-xs transition">
-                            <i class="fa-solid fa-terminal mr-1"></i> View Log
+                            <i class="fa-solid fa-terminal mr-1"></i> Log
                         </button>
                     </td>
                 </tr>
@@ -228,146 +547,788 @@ async function loadRuns(showLoading = true) {
     }
 }
 
-async function triggerJob(jobId) {
-    try {
-        const res = await fetch(`/api/jobs/${jobId}/run`, { method: 'POST' });
-        if (res.ok) {
-            loadJobs(false);
-            setTimeout(() => { loadJobs(false); loadRuns(false); checkStatus(); }, 1000);
-        } else {
-            alert('Failed to trigger job');
-        }
-    } catch (e) {
-        alert('Error triggering job: ' + e);
-    }
-}
-
-async function toggleJob(jobId) {
-    try {
-        await fetch(`/api/jobs/${jobId}/toggle`, { method: 'POST' });
-        loadJobs(false);
-        checkStatus();
-    } catch (e) {
-        console.error(e);
-    }
-}
-
-async function deleteJob(jobId, name) {
-    if (!confirm(`Are you sure you want to delete job "${name}"? This will also remove its execution logs.`)) {
-        return;
-    }
-    try {
-        await fetch(`/api/jobs/${jobId}`, { method: 'DELETE' });
-        loadJobs();
-        loadRuns();
-        checkStatus();
-    } catch (e) {
-        alert('Error deleting job: ' + e);
-    }
-}
-
 async function clearHistory() {
-    if (!confirm('Are you sure you want to clear all execution history logs?')) return;
-    try {
-        await fetch('/api/runs/clear', { method: 'DELETE' });
+    if (!confirm('Clear all finished execution logs?')) return;
+    const res = await apiFetch('/api/runs/clear', { method: 'DELETE' });
+    if (res.ok) {
         loadRuns();
         checkStatus();
-    } catch (e) {
-        alert('Error clearing logs: ' + e);
     }
 }
 
 async function viewRunLog(runId) {
-    try {
-        const res = await fetch(`/api/runs/${runId}`);
-        const run = await res.json();
+    const res = await apiFetch(`/api/runs/${runId}`);
+    if (!res.ok) return;
+    const run = await res.json();
 
-        document.getElementById('log-modal-title').textContent = `Run #${run.id} (Job #${run.job_id})`;
-        const statusBadge = document.getElementById('log-modal-status');
-        statusBadge.textContent = run.status.toUpperCase();
-        statusBadge.className = `px-2 py-0.5 rounded text-xs font-semibold ${
-            run.status === 'success' ? 'bg-emerald-900 text-emerald-300' : 'bg-rose-900 text-rose-300'
-        }`;
+    document.getElementById('log-modal-title').textContent = `Run #${run.id} (Job #${run.job_id})`;
+    const statusBadge = document.getElementById('log-modal-status');
+    statusBadge.textContent = run.status.toUpperCase();
+    statusBadge.className = `px-2 py-0.5 rounded text-xs font-semibold ${
+        run.status === 'success' ? 'bg-emerald-900 text-emerald-300' : 'bg-rose-900 text-rose-300'
+    }`;
 
-        document.getElementById('log-started').textContent = run.started_at ? new Date(run.started_at).toLocaleString() : '-';
-        document.getElementById('log-finished').textContent = run.finished_at ? new Date(run.finished_at).toLocaleString() : '-';
-        document.getElementById('log-duration').textContent = run.duration_seconds !== null ? `${run.duration_seconds}s` : '-';
-        document.getElementById('log-exit-code').textContent = run.exit_code !== null ? run.exit_code : '-';
+    document.getElementById('log-started').textContent = run.started_at ? new Date(run.started_at).toLocaleString() : '-';
+    document.getElementById('log-duration').textContent = run.duration_seconds !== null ? `${run.duration_seconds}s` : '-';
+    document.getElementById('log-exit-code').textContent = run.exit_code !== null ? run.exit_code : '-';
+    document.getElementById('log-queue').textContent = run.queue_name || '-';
+    document.getElementById('log-server').textContent = run.executed_on_server || 'localhost';
+    document.getElementById('log-runas').textContent = run.executed_as_user || '-';
+    document.getElementById('log-params').textContent = run.runtime_params || 'None';
+    document.getElementById('log-stdout').textContent = run.stdout || '(No standard output)';
 
-        document.getElementById('log-stdout').textContent = run.stdout || '(No standard output)';
-        
-        const errContainer = document.getElementById('log-stderr-container');
-        const errBlock = document.getElementById('log-stderr');
-        let extraErrors = '';
-        if (run.triggered_file) {
-            extraErrors += `[Triggered File]: ${run.triggered_file}\n`;
-        }
-        if (run.error_message) {
-            extraErrors += `[Error Message]: ${run.error_message}\n`;
-        }
-        if (run.stderr || extraErrors) {
-            errContainer.classList.remove('hidden');
-            errBlock.textContent = (extraErrors || '') + (run.stderr || '');
-        } else {
-            errContainer.classList.add('hidden');
-        }
+    const errContainer = document.getElementById('log-stderr-container');
+    const errBlock = document.getElementById('log-stderr');
+    let extraErrors = '';
+    if (run.triggered_file) extraErrors += `[Triggered File]: ${run.triggered_file}\n`;
+    if (run.error_message) extraErrors += `[Diagnostic]: ${run.error_message}\n`;
 
-        document.getElementById('log-modal').classList.remove('hidden');
-    } catch (e) {
-        alert('Failed to load execution log: ' + e);
+    if (run.stderr || extraErrors) {
+        errContainer.classList.remove('hidden');
+        errBlock.textContent = extraErrors + (run.stderr || '');
+    } else {
+        errContainer.classList.add('hidden');
     }
+
+    document.getElementById('log-modal').classList.remove('hidden');
 }
 
 function closeLogModal() {
     document.getElementById('log-modal').classList.add('hidden');
 }
 
+// =============================================================================
+// 4. TABS NAVIGATION
+// =============================================================================
 function switchTab(tab) {
     activeTab = tab;
-    const jobsView = document.getElementById('view-jobs');
-    const runsView = document.getElementById('view-runs');
-    const helpView = document.getElementById('view-help');
-    const tabJobsBtn = document.getElementById('tab-jobs-btn');
-    const tabRunsBtn = document.getElementById('tab-runs-btn');
-    const tabHelpBtn = document.getElementById('tab-help-btn');
-
-    if (jobsView) jobsView.classList.add('hidden');
-    if (runsView) runsView.classList.add('hidden');
-    if (helpView) helpView.classList.add('hidden');
-
-    if (tabJobsBtn) tabJobsBtn.className = 'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center';
-    if (tabRunsBtn) tabRunsBtn.className = 'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center';
-    if (tabHelpBtn) tabHelpBtn.className = 'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center';
-
-    if (tab === 'jobs') {
-        if (jobsView) jobsView.classList.remove('hidden');
-        if (tabJobsBtn) tabJobsBtn.className = 'pb-3 border-b-2 border-indigo-500 text-indigo-400 flex items-center';
-        loadJobs();
-    } else if (tab === 'runs') {
-        if (runsView) runsView.classList.remove('hidden');
-        if (tabRunsBtn) tabRunsBtn.className = 'pb-3 border-b-2 border-indigo-500 text-indigo-400 flex items-center';
-        loadRuns();
-    } else if (tab === 'help') {
-        if (helpView) helpView.classList.remove('hidden');
-        if (tabHelpBtn) tabHelpBtn.className = 'pb-3 border-b-2 border-indigo-500 text-indigo-400 flex items-center';
-        if (!currentVideoTutorial) {
-            loadVideoTutorial('ps1_quickstart');
+    const views = ['jobs', 'runs', 'customers', 'orchestration', 'security', 'help'];
+    views.forEach(v => {
+        const sec = document.getElementById(`view-${v}`);
+        const btn = document.getElementById(`tab-${v}-btn`);
+        if (sec) sec.classList.toggle('hidden', v !== tab);
+        if (btn) {
+            btn.className = v === tab
+                ? 'pb-3 border-b-2 border-indigo-500 text-indigo-400 flex items-center'
+                : 'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center';
         }
+    });
+
+    if (tab === 'jobs') { loadReferenceData(); loadJobs(); }
+    else if (tab === 'runs') { loadRuns(); }
+    else if (tab === 'customers') { loadCustomersTab(); }
+    else if (tab === 'orchestration') { loadOrchestrationTab(); }
+    else if (tab === 'security') { loadSecurityTab(); }
+    else if (tab === 'help') {
+        if (!currentVideoTutorial) loadVideoTutorial('ps1_quickstart');
     }
 }
 
-function openCreateModal() {
+// =============================================================================
+// 5. CUSTOMERS & DEFAULTS MANAGEMENT
+// =============================================================================
+async function loadCustomersTab() {
+    await loadReferenceData();
+    const grid = document.getElementById('customers-grid');
+    if (!grid) return;
+
+    grid.innerHTML = allCustomers.map(c => {
+        const qName = allQueues.find(q => q.id === c.default_queue_id)?.name || 'Default-MultiThread';
+        const credName = allCredentials.find(cr => cr.id === c.default_run_as_credential_id)?.name || 'Service Default';
+        const holName = allHolidays.find(h => h.id === c.default_holiday_calendar_id)?.name || 'None (Ignore Holidays)';
+
+        return `
+            <div class="bg-slate-800 border ${c.is_generic ? 'border-amber-500/40' : 'border-slate-700'} rounded-2xl p-5 space-y-3 text-xs">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span class="font-bold text-sm text-white">${escapeHtml(c.name)}</span>
+                            <span class="px-2 py-0.5 rounded bg-slate-900 font-mono text-cyan-300 text-[10px]">${escapeHtml(c.code)}</span>
+                            ${c.is_paused ? '<span class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 text-[10px]">PAUSED</span>' : ''}
+                        </div>
+                        <p class="text-slate-400 text-[11px] mt-0.5">${escapeHtml(c.description || 'Customer job folder')}</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 font-semibold">${c.job_count} Jobs</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 bg-slate-900/70 rounded-xl p-3 border border-slate-700/60 text-[11px]">
+                    <div><span class="text-slate-500">Default Server:</span> <span class="text-slate-200 font-mono">${escapeHtml(c.default_target_server || 'localhost')}</span></div>
+                    <div><span class="text-slate-500">Default Mode:</span> <span class="text-slate-200">${escapeHtml(c.default_execution_mode)}</span></div>
+                    <div><span class="text-slate-500">Domain Account:</span> <span class="text-emerald-300">${escapeHtml(credName)}</span></div>
+                    <div><span class="text-slate-500">Default Queue:</span> <span class="text-purple-300">${escapeHtml(qName)}</span></div>
+                    <div><span class="text-slate-500">Holidays:</span> <span class="text-rose-300">${escapeHtml(holName)}</span></div>
+                    <div class="truncate"><span class="text-slate-500">Script Folder:</span> <span class="text-slate-300 font-mono">${escapeHtml(c.default_script_folder || 'scripts/')}</span></div>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-1">
+                    <button onclick="selectCustomerFilter(${c.id}); switchTab('jobs');" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-cyan-300">View Jobs</button>
+                    <button onclick="toggleCustomerPause(${c.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300">${c.is_paused ? 'Resume Folder' : 'Pause Folder'}</button>
+                    <button onclick="openCustomerModal(${c.id})" class="px-2.5 py-1 rounded bg-indigo-600/80 hover:bg-indigo-500 text-white">Edit Defaults</button>
+                    ${!c.is_generic ? `<button onclick="deleteCustomer(${c.id}, '${escapeHtml(c.name)}')" class="px-2.5 py-1 rounded bg-rose-900/70 hover:bg-rose-700 text-rose-200"><i class="fa-solid fa-trash"></i></button>` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function openCustomerModal(custId = null) {
+    await loadReferenceData();
+    document.getElementById('customer-form').reset();
+    document.getElementById('cust-form-id').value = custId || '';
+
+    document.getElementById('cust-form-cred').innerHTML = '<option value="">None (Process Default)</option>' +
+        allCredentials.filter(cr => cr.credential_type === 'domain_account').map(cr => `<option value="${cr.id}">${escapeHtml(cr.name)} (${escapeHtml(cr.domain || '')}\\${escapeHtml(cr.username || '')})</option>`).join('');
+    document.getElementById('cust-form-queue').innerHTML = '<option value="">Default-MultiThread</option>' +
+        allQueues.map(q => `<option value="${q.id}">${escapeHtml(q.name)} (${q.max_concurrency})</option>`).join('');
+    document.getElementById('cust-form-holiday').innerHTML = '<option value="">None (Ignore Holidays)</option>' +
+        allHolidays.map(h => `<option value="${h.id}">${escapeHtml(h.name)}</option>`).join('');
+
+    if (custId) {
+        const c = allCustomers.find(x => x.id === custId);
+        if (c) {
+            document.getElementById('cust-form-name').value = c.name;
+            document.getElementById('cust-form-code').value = c.code;
+            document.getElementById('cust-form-desc').value = c.description || '';
+            document.getElementById('cust-form-script-dir').value = c.default_script_folder || '';
+            document.getElementById('cust-form-work-dir').value = c.default_working_dir || '';
+            document.getElementById('cust-form-watch-dir').value = c.default_watch_folder || '';
+            document.getElementById('cust-form-arch-dir').value = c.default_archive_folder || '';
+            document.getElementById('cust-form-server').value = c.default_target_server || '';
+            document.getElementById('cust-form-exec-mode').value = c.default_execution_mode || 'local';
+            document.getElementById('cust-form-cred').value = c.default_run_as_credential_id || '';
+            document.getElementById('cust-form-queue').value = c.default_queue_id || '';
+            document.getElementById('cust-form-holiday').value = c.default_holiday_calendar_id || '';
+            document.getElementById('cust-form-vars').value = c.default_variables || '';
+        }
+    }
+    document.getElementById('customer-modal').classList.remove('hidden');
+}
+
+function closeCustomerModal() {
+    document.getElementById('customer-modal').classList.add('hidden');
+}
+
+async function handleSaveCustomer(e) {
+    e.preventDefault();
+    const id = document.getElementById('cust-form-id').value;
+    const payload = {
+        name: document.getElementById('cust-form-name').value.trim(),
+        code: document.getElementById('cust-form-code').value.trim().toUpperCase(),
+        description: document.getElementById('cust-form-desc').value.trim() || null,
+        default_script_folder: document.getElementById('cust-form-script-dir').value.trim() || null,
+        default_working_dir: document.getElementById('cust-form-work-dir').value.trim() || null,
+        default_watch_folder: document.getElementById('cust-form-watch-dir').value.trim() || null,
+        default_archive_folder: document.getElementById('cust-form-arch-dir').value.trim() || null,
+        default_target_server: document.getElementById('cust-form-server').value.trim() || null,
+        default_execution_mode: document.getElementById('cust-form-exec-mode').value,
+        default_run_as_credential_id: parseInt(document.getElementById('cust-form-cred').value) || null,
+        default_queue_id: parseInt(document.getElementById('cust-form-queue').value) || null,
+        default_holiday_calendar_id: parseInt(document.getElementById('cust-form-holiday').value) || null,
+        default_variables: document.getElementById('cust-form-vars').value.trim() || null
+    };
+
+    const res = await apiFetch(id ? `/api/customers/${id}` : '/api/customers', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Error saving customer: ' + (err.detail || JSON.stringify(err)));
+        return;
+    }
+    closeCustomerModal();
+    await loadCustomersTab();
+    checkStatus();
+}
+
+async function toggleCustomerPause(id) {
+    await apiFetch(`/api/customers/${id}/toggle-pause`, { method: 'POST' });
+    await loadCustomersTab();
+}
+
+async function deleteCustomer(id, name) {
+    if (!confirm(`Delete customer folder "${name}"? Its jobs will move safely to GENERIC.`)) return;
+    await apiFetch(`/api/customers/${id}`, { method: 'DELETE' });
+    await loadCustomersTab();
+    checkStatus();
+}
+
+// =============================================================================
+// 6. BATCH QUEUES, HOLIDAY CALENDARS & PRE-SETUP VARIABLES
+// =============================================================================
+async function loadOrchestrationTab() {
+    await loadReferenceData();
+    renderQueuesPanel();
+    populateHolidayCalendarSelector();
+    renderVariablesPanel();
+}
+
+async function loadQueuesOnly() {
+    const res = await apiFetch('/api/queues');
+    if (res.ok) {
+        allQueues = await res.json();
+        renderQueuesPanel();
+    }
+}
+
+function renderQueuesPanel() {
+    const container = document.getElementById('queues-list-container');
+    if (!container) return;
+
+    container.innerHTML = allQueues.map(q => {
+        const isSerial = q.max_concurrency === 1;
+        return `
+            <div class="flex items-center justify-between bg-slate-900/70 border border-slate-700/70 rounded-xl p-3">
+                <div>
+                    <div class="font-semibold text-white flex items-center space-x-2">
+                        <span>${escapeHtml(q.name)}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] ${isSerial ? 'bg-amber-950 text-amber-300 border border-amber-800' : 'bg-purple-950 text-purple-300 border border-purple-800'}">
+                            ${isSerial ? 'Single-Thread (FIFO)' : `Multi-Thread (Max ${q.max_concurrency})`}
+                        </span>
+                        ${q.is_paused ? '<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 text-[10px]">PAUSED</span>' : ''}
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">
+                        Running: <b class="text-emerald-400">${q.active_running_count}</b> • Waiting in Queue: <b class="text-amber-300">${q.waiting_queued_count}</b>
+                    </div>
+                </div>
+                <div class="space-x-1">
+                    <button onclick="toggleQueuePause(${q.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300">${q.is_paused ? 'Resume' : 'Pause'}</button>
+                    ${!['Single-Thread-Serial', 'Default-MultiThread'].includes(q.name) ? `<button onclick="deleteQueue(${q.id})" class="px-2 py-1 rounded bg-rose-900/60 text-rose-200"><i class="fa-solid fa-trash"></i></button>` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function handleCreateQueue(e) {
+    e.preventDefault();
+    const name = document.getElementById('q-form-name').value.trim();
+    const max_concurrency = parseInt(document.getElementById('q-form-conc').value) || 1;
+    const res = await apiFetch('/api/queues', {
+        method: 'POST',
+        body: JSON.stringify({ name, max_concurrency, description: max_concurrency === 1 ? 'Single-thread serial queue' : 'Multi-thread concurrent queue' })
+    });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Queue error: ' + (err.detail || res.statusText));
+        return;
+    }
+    document.getElementById('q-form-name').value = '';
+    await loadOrchestrationTab();
+    checkStatus();
+}
+
+async function toggleQueuePause(id) {
+    await apiFetch(`/api/queues/${id}/toggle-pause`, { method: 'POST' });
+    await loadQueuesOnly();
+}
+
+async function deleteQueue(id) {
+    await apiFetch(`/api/queues/${id}`, { method: 'DELETE' });
+    await loadOrchestrationTab();
+}
+
+function populateHolidayCalendarSelector() {
+    const sel = document.getElementById('holiday-cal-select');
+    if (!sel) return;
+    sel.innerHTML = allHolidays.map(h => `<option value="${h.id}">${escapeHtml(h.name)} (${h.dates.length} dates)</option>`).join('');
+    renderSelectedHolidayCalendar();
+}
+
+function renderSelectedHolidayCalendar() {
+    const sel = document.getElementById('holiday-cal-select');
+    const list = document.getElementById('holiday-dates-list');
+    if (!sel || !list) return;
+    const cal = allHolidays.find(h => h.id === parseInt(sel.value));
+    if (!cal || !cal.dates.length) {
+        list.innerHTML = '<div class="py-3 text-slate-500 text-center">No holiday dates configured.</div>';
+        return;
+    }
+    list.innerHTML = cal.dates.map(d => `
+        <div class="flex items-center justify-between py-2 px-2">
+            <div><code class="text-rose-300 font-bold mr-2">${escapeHtml(d.date_str)}</code> <span class="text-slate-200">${escapeHtml(d.name)}</span></div>
+            <button onclick="deleteHolidayDate(${cal.id}, ${d.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    `).join('');
+}
+
+async function promptNewHolidayCalendar() {
+    const name = prompt('Enter new Holiday Calendar name (e.g. Corporate Bank Holidays):');
+    if (!name) return;
+    const res = await apiFetch('/api/holidays', { method: 'POST', body: JSON.stringify({ name }) });
+    if (res.ok) await loadOrchestrationTab();
+}
+
+async function handleAddHolidayDate(e) {
+    e.preventDefault();
+    const calId = parseInt(document.getElementById('holiday-cal-select').value);
+    if (!calId) return;
+    const date_str = document.getElementById('hol-date-str').value.trim();
+    const name = document.getElementById('hol-date-name').value.trim();
+    const res = await apiFetch(`/api/holidays/${calId}/dates`, { method: 'POST', body: JSON.stringify({ date_str, name }) });
+    if (res.ok) {
+        document.getElementById('hol-date-str').value = '';
+        document.getElementById('hol-date-name').value = '';
+        await loadOrchestrationTab();
+    }
+}
+
+async function deleteHolidayDate(calId, dateId) {
+    await apiFetch(`/api/holidays/${calId}/dates/${dateId}`, { method: 'DELETE' });
+    await loadOrchestrationTab();
+}
+
+function renderVariablesPanel() {
+    const container = document.getElementById('variables-list-container');
+    if (!container) return;
+    container.innerHTML = allVariables.map(v => `
+        <div class="bg-slate-900/70 border border-slate-700/70 rounded-xl p-3 flex items-start justify-between gap-2">
+            <div class="min-w-0">
+                <div class="font-mono text-amber-300 font-semibold truncate">{{${escapeHtml(v.key)}}}</div>
+                <div class="font-mono text-slate-200 truncate">${escapeHtml(v.value)}</div>
+                ${v.description ? `<div class="text-[10px] text-slate-500 truncate">${escapeHtml(v.description)}</div>` : ''}
+            </div>
+            <button onclick="deleteVariable(${v.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>
+        </div>
+    `).join('');
+}
+
+async function handleSaveVariable(e) {
+    e.preventDefault();
+    const key = document.getElementById('var-form-key').value.trim();
+    const value = document.getElementById('var-form-val').value.trim();
+    const description = document.getElementById('var-form-desc').value.trim() || null;
+    const res = await apiFetch('/api/variables', { method: 'POST', body: JSON.stringify({ key, value, description }) });
+    if (res.ok) {
+        document.getElementById('var-form-key').value = '';
+        document.getElementById('var-form-val').value = '';
+        document.getElementById('var-form-desc').value = '';
+        await loadOrchestrationTab();
+    }
+}
+
+async function deleteVariable(id) {
+    await apiFetch(`/api/variables/${id}`, { method: 'DELETE' });
+    await loadOrchestrationTab();
+}
+
+// =============================================================================
+// 7. ENCRYPTED CREDENTIAL VAULT & RBAC ACCESS CONTROL
+// =============================================================================
+async function loadSecurityTab() {
+    await refreshAuthSession();
+    await loadReferenceData();
+    renderCredentialsTable();
+    await loadUsersAndKeys();
+    await loadAuditLogs();
+}
+
+function renderCredentialsTable() {
+    const container = document.getElementById('credentials-table-container');
+    if (!container) return;
+    if (!allCredentials.length) {
+        container.innerHTML = '<div class="py-6 text-center text-xs text-slate-500">No encrypted credentials stored yet. Click "+ Store New Credential" above.</div>';
+        return;
+    }
+
+    container.innerHTML = `
+        <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/70 text-slate-400 uppercase border-b border-slate-700">
+                <tr>
+                    <th class="px-4 py-2.5">Vault Name</th>
+                    <th class="px-4 py-2.5">Type</th>
+                    <th class="px-4 py-2.5">Identity / Host</th>
+                    <th class="px-4 py-2.5">Encryption</th>
+                    <th class="px-4 py-2.5">Last Password Rotation</th>
+                    <th class="px-4 py-2.5 text-right">Vault Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/60 text-slate-300">
+                ${allCredentials.map(c => `
+                    <tr>
+                        <td class="px-4 py-2.5 font-mono font-bold text-emerald-300">${escapeHtml(c.name)}</td>
+                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700">${escapeHtml(c.credential_type)}</span></td>
+                        <td class="px-4 py-2.5 font-mono text-slate-300">
+                            ${c.domain ? escapeHtml(c.domain) + '\\' : ''}${escapeHtml(c.username || '-')}
+                            ${c.host ? ` @ ${escapeHtml(c.host)}${c.port ? ':' + c.port : ''}` : ''}
+                        </td>
+                        <td class="px-4 py-2.5"><span class="text-emerald-400"><i class="fa-solid fa-lock mr-1"></i>AES-Fernet</span></td>
+                        <td class="px-4 py-2.5 text-slate-400">
+                            ${new Date(c.password_updated_at).toLocaleString()}
+                            ${c.rotated_by ? `<span class="text-[10px] text-indigo-300 block">by ${escapeHtml(c.rotated_by)}</span>` : ''}
+                        </td>
+                        <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                            <button onclick="rotateCredentialPrompt(${c.id}, '${escapeHtml(c.name)}')" class="px-2 py-1 rounded bg-indigo-900/70 hover:bg-indigo-700 text-indigo-200" title="Rotate Password">
+                                <i class="fa-solid fa-arrows-rotate mr-1"></i>Rotate
+                            </button>
+                            <button onclick="revealCredentialSecret(${c.id})" class="px-2 py-1 rounded bg-amber-900/70 hover:bg-amber-700 text-amber-200" title="Admin-Only Audited Reveal">
+                                <i class="fa-solid fa-eye mr-1"></i>Pull Secret
+                            </button>
+                            <button onclick="deleteCredential(${c.id}, '${escapeHtml(c.name)}')" class="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-700 text-rose-200">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+function openCredentialModal() {
+    document.getElementById('credential-form').reset();
+    document.getElementById('credential-modal').classList.remove('hidden');
+}
+
+function closeCredentialModal() {
+    document.getElementById('credential-modal').classList.add('hidden');
+}
+
+async function handleSaveCredential(e) {
+    e.preventDefault();
+    const sshFp = document.getElementById('cred-form-ssh-fp').value.trim();
+    const payload = {
+        name: document.getElementById('cred-form-name').value.trim(),
+        credential_type: document.getElementById('cred-form-type').value,
+        domain: document.getElementById('cred-form-domain').value.trim() || null,
+        username: document.getElementById('cred-form-user').value.trim() || null,
+        host: document.getElementById('cred-form-host').value.trim() || null,
+        port: parseInt(document.getElementById('cred-form-port').value) || null,
+        secret: document.getElementById('cred-form-secret').value,
+        description: document.getElementById('cred-form-desc').value.trim() || null,
+        extra: sshFp ? { ssh_fingerprint: sshFp } : null
+    };
+    const res = await apiFetch('/api/credentials', { method: 'POST', body: JSON.stringify(payload) });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Vault error: ' + (err.detail || res.statusText));
+        return;
+    }
+    closeCredentialModal();
+    await loadSecurityTab();
+    checkStatus();
+}
+
+async function rotateCredentialPrompt(credId, credName) {
+    const newPw = prompt(`Enter new password/secret to encrypt and rotate for "${credName}":`);
+    if (!newPw) return;
+    const res = await apiFetch(`/api/credentials/${credId}/rotate-password`, {
+        method: 'POST',
+        body: JSON.stringify({ new_password: newPw, rotated_by_system: 'Web-Dashboard-Manual' })
+    });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Rotation denied: ' + (err.detail || res.statusText));
+        return;
+    }
+    await loadSecurityTab();
+}
+
+async function revealCredentialSecret(credId) {
+    const res = await apiFetch(`/api/credentials/${credId}/reveal`, { method: 'POST' });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Access Denied (RBAC): ' + (err.detail || res.statusText));
+        return;
+    }
+    const data = await res.json();
+    alert(`Decrypted Secret for "${data.name}" (Access Recorded in Security Audit Log):\n\nUsername: ${data.domain ? data.domain + '\\' : ''}${data.username || '-'}\nSecret: ${data.secret}`);
+    await loadAuditLogs();
+}
+
+async function deleteCredential(id, name) {
+    if (!confirm(`Delete encrypted credential "${name}" from the vault?`)) return;
+    const res = await apiFetch(`/api/credentials/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+        await loadSecurityTab();
+        checkStatus();
+    }
+}
+
+async function loadUsersAndKeys() {
+    const uContainer = document.getElementById('users-list-container');
+    const kContainer = document.getElementById('apikeys-list-container');
+    if (!uContainer || !kContainer) return;
+
+    const uRes = await apiFetch('/api/auth/users');
+    if (!uRes.ok) {
+        uContainer.innerHTML = '<div class="text-slate-500 py-2">Sign in with an <b>admin</b> role to manage users &amp; API keys.</div>';
+        kContainer.innerHTML = '';
+        return;
+    }
+    const users = await uRes.json();
+    uContainer.innerHTML = users.map(u => `
+        <div class="flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-lg px-3 py-1.5">
+            <div><span class="font-semibold text-white">${escapeHtml(u.username)}</span> <span class="px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 text-[10px] ml-1">${escapeHtml(u.role)}</span></div>
+            ${u.username !== 'admin' ? `<button onclick="deleteUser(${u.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-slate-500">System Admin</span>'}
+        </div>
+    `).join('');
+
+    const kRes = await apiFetch('/api/auth/api-keys');
+    if (kRes.ok) {
+        const keys = await kRes.json();
+        kContainer.innerHTML = keys.map(k => `
+            <div class="flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-lg px-3 py-1.5">
+                <div><span class="font-semibold text-emerald-300">${escapeHtml(k.name)}</span> <code class="text-slate-400 ml-1">${escapeHtml(k.key_prefix)}...</code> <span class="text-[10px] text-indigo-300 ml-1">[${escapeHtml(k.role)}]</span></div>
+                <button onclick="revokeApiKey(${k.id})" class="text-rose-400 hover:text-rose-300 text-[11px]">Revoke</button>
+            </div>
+        `).join('');
+    }
+}
+
+async function handleCreateUser(e) {
+    e.preventDefault();
+    const username = document.getElementById('u-form-username').value.trim();
+    const password = document.getElementById('u-form-password').value;
+    const role = document.getElementById('u-form-role').value;
+    const res = await apiFetch('/api/auth/users', { method: 'POST', body: JSON.stringify({ username, password, role }) });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Error creating user: ' + (err.detail || res.statusText));
+        return;
+    }
+    document.getElementById('u-form-username').value = '';
+    document.getElementById('u-form-password').value = '';
+    await loadSecurityTab();
+}
+
+async function deleteUser(id) {
+    await apiFetch(`/api/auth/users/${id}`, { method: 'DELETE' });
+    await loadSecurityTab();
+}
+
+async function handleCreateApiKey(e) {
+    e.preventDefault();
+    const name = document.getElementById('ak-form-name').value.trim();
+    const role = document.getElementById('ak-form-role').value;
+    const res = await apiFetch('/api/auth/api-keys', { method: 'POST', body: JSON.stringify({ name, role }) });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Error: ' + (err.detail || res.statusText));
+        return;
+    }
+    const data = await res.json();
+    document.getElementById('ak-form-name').value = '';
+    const banner = document.getElementById('new-apikey-banner');
+    banner.classList.remove('hidden');
+    banner.innerHTML = `<b>Copy your new API Key now (shown once):</b><br/>${escapeHtml(data.raw_api_key)}`;
+    await loadSecurityTab();
+}
+
+async function revokeApiKey(id) {
+    await apiFetch(`/api/auth/api-keys/${id}`, { method: 'DELETE' });
+    await loadSecurityTab();
+}
+
+async function toggleStrictAuthMode() {
+    const nextVal = !currentUser.strict_auth_mode;
+    if (nextVal && !authToken) {
+        alert('Please sign in first (click the user shield button in the top navbar) before enabling Strict Auth Enforcement so your browser has an active Bearer token.');
+        openAuthModal();
+        return;
+    }
+    const res = await apiFetch('/api/auth/strict-mode', { method: 'POST', body: JSON.stringify({ enabled: nextVal }) });
+    if (res.ok) {
+        await refreshAuthSession();
+        await loadAuditLogs();
+    }
+}
+
+async function loadAuditLogs() {
+    const container = document.getElementById('audit-logs-container');
+    if (!container) return;
+    const res = await apiFetch('/api/auth/audit-logs?limit=60');
+    if (!res.ok) return;
+    const logs = await res.json();
+    if (!logs.length) {
+        container.innerHTML = '<div class="py-6 text-center text-slate-500">No security audit events recorded yet.</div>';
+        return;
+    }
+    container.innerHTML = logs.map(l => `
+        <div class="py-2 space-y-0.5">
+            <div class="flex items-center justify-between">
+                <span class="font-mono font-semibold text-amber-300 text-[11px]">${escapeHtml(l.action)}</span>
+                <span class="text-[10px] text-slate-500">${new Date(l.timestamp).toLocaleString()}</span>
+            </div>
+            <div class="text-[11px] text-slate-300">
+                <b>${escapeHtml(l.actor)}</b> (${escapeHtml(l.actor_role)}) &rarr; <span class="text-cyan-300">${escapeHtml(l.target_name || l.target_type)}</span>
+            </div>
+            ${l.details ? `<div class="text-[10px] text-slate-400">${escapeHtml(l.details)}</div>` : ''}
+        </div>
+    `).join('');
+}
+
+function openAuthModal() {
+    document.getElementById('auth-session-info').innerHTML = `
+        <div>Active Principal: <b class="text-emerald-400">${escapeHtml(currentUser.username)}</b></div>
+        <div>Active Role: <b class="text-indigo-300">${escapeHtml(currentUser.role)}</b></div>
+    `;
+    document.getElementById('auth-modal').classList.remove('hidden');
+}
+
+function closeAuthModal() {
+    document.getElementById('auth-modal').classList.add('hidden');
+}
+
+async function handleLogin(e) {
+    e.preventDefault();
+    const username = document.getElementById('login-username').value.trim();
+    const password = document.getElementById('login-password').value;
+    const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+    });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Sign-in failed: ' + (err.detail || res.statusText));
+        return;
+    }
+    const data = await res.json();
+    authToken = data.access_token;
+    localStorage.setItem('nexus_auth_token', authToken);
+    closeAuthModal();
+    await refreshAuthSession();
+    await loadReferenceData();
+    await loadJobs();
+}
+
+async function handleLogout() {
+    authToken = '';
+    localStorage.removeItem('nexus_auth_token');
+    closeAuthModal();
+    await refreshAuthSession();
+    await loadJobs();
+}
+
+// =============================================================================
+// 8. JOB MODAL FORM & DYNAMIC PROMPT BUILDER
+// =============================================================================
+function populateJobModalSelectors(selectedAttachedIds = []) {
+    const custSel = document.getElementById('form-customer-id');
+    custSel.innerHTML = allCustomers.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`).join('');
+
+    const qSel = document.getElementById('form-queue-id');
+    qSel.innerHTML = '<option value="">Inherit Customer Default Queue</option>' +
+        allQueues.map(q => `<option value="${q.id}">${escapeHtml(q.name)} (${q.max_concurrency === 1 ? 'Single-Thread Serial' : 'Multi-Thread ' + q.max_concurrency})</option>`).join('');
+
+    const runasSel = document.getElementById('form-runas-cred');
+    runasSel.innerHTML = '<option value="">Inherit Customer Default Domain Account</option>' +
+        allCredentials.filter(c => c.credential_type === 'domain_account').map(c =>
+            `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.domain || '')}\\${escapeHtml(c.username || '')})</option>`
+        ).join('');
+
+    const holSel = document.getElementById('form-holiday-cal');
+    holSel.innerHTML = '<option value="">None / Inherit Customer (Ignore if unset)</option>' +
+        allHolidays.map(h => `<option value="${h.id}">${escapeHtml(h.name)}</option>`).join('');
+
+    const credsContainer = document.getElementById('form-attached-creds-list');
+    if (!allCredentials.length) {
+        credsContainer.innerHTML = '<span class="text-slate-500 text-[11px]">No credentials in Vault yet (create FTP/Domain/Encryption secrets in the Vault tab).</span>';
+    } else {
+        credsContainer.innerHTML = allCredentials.map(c => {
+            const checked = selectedAttachedIds.includes(c.id) ? 'checked' : '';
+            return `
+                <label class="inline-flex items-center space-x-1.5 px-2 py-1 rounded bg-slate-800 border border-slate-700 cursor-pointer">
+                    <input type="checkbox" value="${c.id}" ${checked} class="attached-cred-cb rounded bg-slate-900">
+                    <span class="font-mono text-[11px] text-emerald-300">${escapeHtml(c.name)}</span>
+                    <span class="text-[10px] text-slate-400">(${escapeHtml(c.credential_type)})</span>
+                </label>
+            `;
+        }).join('');
+    }
+}
+
+function onJobCustomerChange() {
+    // Placeholders show inheritance automatically
+}
+
+function setWeekdayPreset(mode) {
+    document.querySelectorAll('.day-cb').forEach(cb => {
+        if (mode === 'all') cb.checked = true;
+        else if (mode === 'mf') cb.checked = ['mon', 'tue', 'wed', 'thu', 'fri'].includes(cb.value);
+    });
+}
+
+function getSelectedAllowedDaysString() {
+    const checked = Array.from(document.querySelectorAll('.day-cb:checked')).map(cb => cb.value);
+    if (checked.length === 0 || checked.length === 7) return null;
+    return checked.join(',');
+}
+
+function setAllowedDaysCheckboxes(allowedStr) {
+    if (!allowedStr) {
+        setWeekdayPreset('all');
+        return;
+    }
+    const parts = allowedStr.toLowerCase().split(',').map(s => s.trim());
+    document.querySelectorAll('.day-cb').forEach(cb => {
+        cb.checked = parts.includes(cb.value);
+    });
+}
+
+function addPromptParamRow(param = { name: '', label: '', default: '', required: true, type: 'text' }) {
+    const container = document.getElementById('prompt-params-rows');
+    const row = document.createElement('div');
+    row.className = 'prompt-param-row grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-slate-900/70 p-2 rounded-lg border border-slate-800';
+    row.innerHTML = `
+        <input type="text" placeholder="VarName (e.g. RunDate)" value="${escapeHtml(param.name || '')}" class="pp-name sm:col-span-3 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 font-mono" required>
+        <input type="text" placeholder="Question prompt shown to user" value="${escapeHtml(param.label || '')}" class="pp-label sm:col-span-4 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
+        <input type="text" placeholder="Default value" value="${escapeHtml(param.default || '')}" class="pp-default sm:col-span-3 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 font-mono">
+        <label class="sm:col-span-1 inline-flex items-center text-[10px] text-slate-400"><input type="checkbox" class="pp-req mr-1" ${param.required !== false ? 'checked' : ''}>Req</label>
+        <button type="button" onclick="this.parentElement.remove()" class="sm:col-span-1 text-rose-400 hover:text-rose-300 text-right"><i class="fa-solid fa-trash"></i></button>
+    `;
+    container.appendChild(row);
+}
+
+function collectPromptParamsSchema() {
+    const rows = Array.from(document.querySelectorAll('.prompt-param-row'));
+    const schema = [];
+    rows.forEach(r => {
+        const name = r.querySelector('.pp-name').value.trim();
+        if (!name) return;
+        schema.push({
+            name,
+            label: r.querySelector('.pp-label').value.trim() || name,
+            default: r.querySelector('.pp-default').value,
+            required: r.querySelector('.pp-req').checked,
+            type: 'text'
+        });
+    });
+    return schema.length > 0 ? schema : null;
+}
+
+function fillWinScpTemplate() {
+    document.getElementById('form-script-type').value = 'powershell';
+    document.querySelector('input[name="script_source"][value="file"]').checked = true;
+    toggleScriptSource();
+    document.getElementById('form-script-path').value = 'sample_winscp_ftp_poll.ps1';
+    document.getElementById('form-arguments').value = '-CredPrefix FTP_PARTNER -RemoteDirectory /incoming -FileMask *.csv -DryRun';
+    document.getElementById('form-schedule-type').value = 'interval_mins';
+    document.getElementById('form-schedule-value').value = '15';
+    setWeekdayPreset('mf');
+    updateSchedulePlaceholder();
+}
+
+async function openCreateModal() {
+    await loadReferenceData();
     document.getElementById('form-job-id').value = '';
     document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-circle-plus text-indigo-400 mr-2"></i> Create New Scheduled Job';
     document.getElementById('job-form').reset();
+    populateJobModalSelectors([]);
+
+    if (selectedCustomerFilter) {
+        document.getElementById('form-customer-id').value = selectedCustomerFilter;
+    }
+
+    document.getElementById('prompt-params-rows').innerHTML = '';
+    setWeekdayPreset('all');
     document.getElementById('form-is-enabled').checked = true;
     document.getElementById('form-timeout').value = '3600';
     document.getElementById('form-retries').value = '0';
     document.getElementById('form-retry-delay').value = '10';
-    document.getElementById('form-watch-folder').value = '';
     document.getElementById('form-watch-pattern').value = '*.*';
-    document.getElementById('form-watch-action').value = 'none';
-    document.getElementById('form-archive-folder').value = '';
+    document.getElementById('form-misfire-policy').value = 'run_once_immediately';
 
     toggleScriptSource();
     toggleArchiveAction();
@@ -375,13 +1336,23 @@ function openCreateModal() {
     document.getElementById('job-modal').classList.remove('hidden');
 }
 
-function editJob(jobId) {
+async function editJob(jobId) {
+    await loadReferenceData();
     const job = allJobs.find(j => j.id === jobId);
     if (!job) return;
+
+    let attachedIds = [];
+    try {
+        attachedIds = job.credential_ids ? JSON.parse(job.credential_ids) : [];
+    } catch (e) { attachedIds = []; }
+
+    populateJobModalSelectors(attachedIds);
 
     document.getElementById('form-job-id').value = job.id;
     document.getElementById('modal-title').innerHTML = `<i class="fa-solid fa-pen-to-square text-indigo-400 mr-2"></i> Edit Job: ${escapeHtml(job.name)}`;
     document.getElementById('form-name').value = job.name;
+    document.getElementById('form-customer-id').value = job.customer_id || '';
+    document.getElementById('form-queue-id').value = job.queue_id || '';
     document.getElementById('form-description').value = job.description || '';
     document.getElementById('form-script-type').value = job.script_type;
 
@@ -398,10 +1369,12 @@ function editJob(jobId) {
 
     document.getElementById('form-arguments').value = job.arguments || '';
     document.getElementById('form-working-dir').value = job.working_dir || '';
+    document.getElementById('form-exec-mode').value = job.execution_mode || '';
+    document.getElementById('form-target-server').value = job.target_server || '';
+    document.getElementById('form-runas-cred').value = job.run_as_credential_id || '';
 
-    // Determine UI select for schedule_type
     const val = job.schedule_value || '';
-    if (job.watch_folder || job.schedule_type === 'file_watch') {
+    if (job.schedule_type === 'file_watch') {
         document.getElementById('form-schedule-type').value = 'file_watch';
         document.getElementById('form-schedule-value').value = '';
     } else if (job.schedule_type === 'interval') {
@@ -420,10 +1393,18 @@ function editJob(jobId) {
         document.getElementById('form-schedule-value').value = val;
     }
 
+    setAllowedDaysCheckboxes(job.allowed_days);
+    document.getElementById('form-holiday-cal').value = job.holiday_calendar_id || '';
+    document.getElementById('form-holiday-behavior').value = job.holiday_behavior || 'skip';
+    document.getElementById('form-misfire-policy').value = job.misfire_policy || 'run_once_immediately';
+
     document.getElementById('form-watch-folder').value = job.watch_folder || '';
     document.getElementById('form-watch-pattern').value = job.watch_pattern || '*.*';
     document.getElementById('form-watch-action').value = job.watch_action || 'none';
     document.getElementById('form-archive-folder').value = job.archive_folder || '';
+
+    document.getElementById('prompt-params-rows').innerHTML = '';
+    parsePromptSchema(job.parameters_schema).forEach(p => addPromptParamRow(p));
 
     document.getElementById('form-timeout').value = job.timeout_seconds;
     document.getElementById('form-retries').value = job.max_retries;
@@ -441,32 +1422,19 @@ function closeModal() {
 
 function toggleScriptSource() {
     const source = document.querySelector('input[name="script_source"]:checked').value;
-    const fileBlock = document.getElementById('source-file-block');
-    const inlineBlock = document.getElementById('source-inline-block');
-
-    if (source === 'file') {
-        fileBlock.classList.remove('hidden');
-        inlineBlock.classList.add('hidden');
-    } else {
-        fileBlock.classList.add('hidden');
-        inlineBlock.classList.remove('hidden');
-    }
+    document.getElementById('source-file-block').classList.toggle('hidden', source !== 'file');
+    document.getElementById('source-inline-block').classList.toggle('hidden', source === 'file');
 }
 
 function toggleArchiveAction() {
     const action = document.getElementById('form-watch-action').value;
-    const container = document.getElementById('archive-folder-container');
-    if (action === 'archive') {
-        container.classList.remove('hidden');
-    } else {
-        container.classList.add('hidden');
-    }
+    document.getElementById('archive-folder-container').classList.toggle('hidden', action !== 'archive');
 }
 
 function updateScriptSourceLabels() {
     const type = document.getElementById('form-script-type').value;
     const pathInput = document.getElementById('form-script-path');
-    if (type === 'powershell') pathInput.placeholder = 'e.g. sample_powershell.ps1';
+    if (type === 'powershell') pathInput.placeholder = 'e.g. sample_winscp_ftp_poll.ps1 or D:\\Jobs\\sync.ps1';
     else if (type === 'batch') pathInput.placeholder = 'e.g. sample_batch.bat';
     else if (type === 'python') pathInput.placeholder = 'e.g. sample_python.py';
     else pathInput.placeholder = 'e.g. script.sh';
@@ -483,35 +1451,40 @@ function updateSchedulePlaceholder() {
     if (type === 'interval_mins') {
         valContainer.classList.remove('hidden');
         label.textContent = 'Repeat Every (Minutes) *';
-        valInput.placeholder = 'e.g. 15 (runs every 15 minutes)';
-        help.innerHTML = 'Runs automatically every <span class="text-indigo-400">X minutes</span>.';
+        valInput.placeholder = 'e.g. 15';
+        help.innerHTML = 'Polls/runs automatically every <span class="text-indigo-400">X minutes</span> on checked weekdays.';
         fileWatchBlock.classList.add('hidden');
     } else if (type === 'interval_hours') {
         valContainer.classList.remove('hidden');
         label.textContent = 'Repeat Every (Hours) *';
-        valInput.placeholder = 'e.g. 2 (runs every 2 hours)';
-        help.innerHTML = 'Runs automatically every <span class="text-indigo-400">X hours</span>.';
+        valInput.placeholder = 'e.g. 2';
+        help.innerHTML = 'Runs automatically every <span class="text-indigo-400">X hours</span> on checked weekdays.';
+        fileWatchBlock.classList.add('hidden');
+    } else if (type === 'daily') {
+        valContainer.classList.remove('hidden');
+        label.textContent = 'Time of Day (24h HH:MM) *';
+        valInput.placeholder = 'e.g. 08:30 or 17:15';
+        help.innerHTML = 'Runs once per allowed day at <span class="text-indigo-400">HH:MM</span> (respecting M–F &amp; Holiday Calendar).';
         fileWatchBlock.classList.add('hidden');
     } else if (type === 'cron') {
         valContainer.classList.remove('hidden');
         label.textContent = 'Cron Expression *';
-        valInput.placeholder = 'e.g. */10 * * * * or 0 8 * * 1-5';
-        help.innerHTML = 'Standard 5-part cron syntax (<span class="text-indigo-400">min hour day month weekday</span>).';
+        valInput.placeholder = 'e.g. 0 8 * * 1-5';
+        help.innerHTML = 'Standard 5-part cron (<span class="text-indigo-400">min hour day month weekday</span>).';
         fileWatchBlock.classList.add('hidden');
     } else if (type === 'interval') {
         valContainer.classList.remove('hidden');
         label.textContent = 'Interval (Seconds) *';
         valInput.placeholder = 'e.g. 300';
-        help.innerHTML = 'Runs automatically every <span class="text-indigo-400">N seconds</span>.';
+        help.innerHTML = 'Runs every <span class="text-indigo-400">N seconds</span>.';
         fileWatchBlock.classList.add('hidden');
     } else if (type === 'file_watch') {
         valContainer.classList.add('hidden');
-        help.innerHTML = 'Triggers immediately whenever a matching file is created/dropped in the watched folder.';
+        help.innerHTML = 'Triggers when a matching file lands in the Watch Folder (or inherited Customer Watch Folder).';
         fileWatchBlock.classList.remove('hidden');
     } else {
-        // manual
         valContainer.classList.add('hidden');
-        help.innerHTML = 'Manual trigger only. Will not run on a timer.';
+        help.innerHTML = 'Manual / API trigger only.';
         fileWatchBlock.classList.add('hidden');
     }
 }
@@ -525,7 +1498,6 @@ async function handleFormSubmit(e) {
 
     let backendSchedType = uiType;
     let backendSchedVal = rawVal;
-
     if (uiType === 'interval_mins') {
         backendSchedType = 'interval';
         backendSchedVal = rawVal ? `${rawVal}m` : null;
@@ -537,18 +1509,30 @@ async function handleFormSubmit(e) {
         backendSchedVal = null;
     }
 
+    const selectedCredIds = Array.from(document.querySelectorAll('.attached-cred-cb:checked')).map(cb => parseInt(cb.value));
+
     const payload = {
         name: document.getElementById('form-name').value.trim(),
+        customer_id: parseInt(document.getElementById('form-customer-id').value) || null,
+        queue_id: parseInt(document.getElementById('form-queue-id').value) || null,
         description: document.getElementById('form-description').value.trim() || null,
         script_type: document.getElementById('form-script-type').value,
         script_path: source === 'file' ? document.getElementById('form-script-path').value.trim() || null : null,
         script_content: source === 'inline' ? document.getElementById('form-script-content').value : null,
         arguments: document.getElementById('form-arguments').value.trim() || null,
         working_dir: document.getElementById('form-working-dir').value.trim() || null,
+        execution_mode: document.getElementById('form-exec-mode').value || null,
+        target_server: document.getElementById('form-target-server').value.trim() || null,
+        run_as_credential_id: parseInt(document.getElementById('form-runas-cred').value) || null,
+        credential_ids: selectedCredIds,
+        parameters_schema: collectPromptParamsSchema(),
         schedule_type: backendSchedType,
-        schedule_value: backendSchedVal,
-        watch_folder: (uiType === 'file_watch' || document.getElementById('form-watch-folder').value.trim()) 
-            ? document.getElementById('form-watch-folder').value.trim() || null : null,
+        schedule_value: backendSchedVal || null,
+        allowed_days: getSelectedAllowedDaysString(),
+        holiday_calendar_id: parseInt(document.getElementById('form-holiday-cal').value) || null,
+        holiday_behavior: document.getElementById('form-holiday-behavior').value || 'skip',
+        misfire_policy: document.getElementById('form-misfire-policy').value || 'run_once_immediately',
+        watch_folder: document.getElementById('form-watch-folder').value.trim() || null,
         watch_pattern: document.getElementById('form-watch-pattern').value.trim() || '*.*',
         watch_action: document.getElementById('form-watch-action').value || 'none',
         archive_folder: document.getElementById('form-archive-folder').value.trim() || null,
@@ -559,56 +1543,39 @@ async function handleFormSubmit(e) {
     };
 
     if (source === 'file' && !payload.script_path) {
-        alert('Please specify a script path.');
+        alert('Please specify a script file path on disk.');
         return;
     }
     if (source === 'inline' && !payload.script_content) {
-        alert('Please enter script code.');
-        return;
-    }
-    if (uiType === 'file_watch' && !payload.watch_folder) {
-        alert('Please specify a Watch Folder Path for the File Trigger.');
+        alert('Please enter inline script code.');
         return;
     }
 
-    try {
-        let res;
-        if (jobId) {
-            res = await fetch(`/api/jobs/${jobId}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-        } else {
-            res = await fetch('/api/jobs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-        }
+    const res = await apiFetch(jobId ? `/api/jobs/${jobId}` : '/api/jobs', {
+        method: jobId ? 'PUT' : 'POST',
+        body: JSON.stringify(payload)
+    });
 
-        if (!res.ok) {
-            const err = await res.json();
-            alert('Error: ' + (err.detail || JSON.stringify(err)));
-            return;
-        }
-
-        closeModal();
-        loadJobs();
-        checkStatus();
-    } catch (e) {
-        alert('Request failed: ' + e);
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Error saving job: ' + (err.detail || JSON.stringify(err)));
+        return;
     }
+
+    closeModal();
+    await loadReferenceData();
+    await loadJobs();
+    checkStatus();
 }
 
 function escapeHtml(text) {
-    if (!text) return '';
+    if (text === null || text === undefined) return '';
     const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
     return text.toString().replace(/[&<>"']/g, m => map[m]);
 }
 
 // =============================================================================
-// INTERACTIVE HOW-TO VIDEO WALKTHROUGHS ENGINE (WITH AUDIO & VOICE NARRATION)
+// 9. INTERACTIVE HOW-TO VIDEO WALKTHROUGHS ENGINE (WITH VOICE NARRATION)
 // =============================================================================
 let currentVideoTutorial = null;
 let isVideoPlaying = false;
@@ -618,7 +1585,6 @@ let videoTimerInterval = null;
 let isVideoSoundEnabled = true;
 let lastAnnouncedStep = null;
 
-// Voiceover Audio Narration & Synthesizer
 function playStepTransitionSound() {
     if (!isVideoSoundEnabled) return;
     try {
@@ -628,22 +1594,19 @@ function playStepTransitionSound() {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.15); // A5
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.15);
         gain.gain.setValueAtTime(0.08, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start();
         osc.stop(ctx.currentTime + 0.25);
-    } catch (e) {
-        // AudioContext may require user gesture on first interaction
-    }
+    } catch (e) {}
 }
 
 function speakNarration(text) {
-    if (!isVideoSoundEnabled) return;
-    if (!('speechSynthesis' in window)) return;
+    if (!isVideoSoundEnabled || !('speechSynthesis' in window)) return;
     try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
@@ -653,9 +1616,7 @@ function speakNarration(text) {
         const preferredVoice = voices.find(v => v.lang.startsWith('en') && (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('David') || v.name.includes('Zira') || v.name.includes('Samantha')));
         if (preferredVoice) utterance.voice = preferredVoice;
         window.speechSynthesis.speak(utterance);
-    } catch (e) {
-        console.warn('Speech synthesis notice:', e);
-    }
+    } catch (e) {}
 }
 
 function toggleVideoSound() {
@@ -664,13 +1625,13 @@ function toggleVideoSound() {
     const status = document.getElementById('video-sound-status');
     if (btn) {
         btn.innerHTML = isVideoSoundEnabled ? '<i class="fa-solid fa-volume-high"></i>' : '<i class="fa-solid fa-volume-xmark"></i>';
-        btn.className = isVideoSoundEnabled 
+        btn.className = isVideoSoundEnabled
             ? 'p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 w-8 h-8 flex items-center justify-center transition'
             : 'p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-500 w-8 h-8 flex items-center justify-center transition';
     }
     if (status) {
-        status.innerHTML = isVideoSoundEnabled 
-            ? '<i class="fa-solid fa-headphones mr-1"></i>Voice Narration ON' 
+        status.innerHTML = isVideoSoundEnabled
+            ? '<i class="fa-solid fa-headphones mr-1"></i>Voice Narration ON'
             : '<i class="fa-solid fa-volume-xmark mr-1"></i>Voice Narration MUTED';
         status.className = isVideoSoundEnabled ? 'text-[11px] text-emerald-400 hidden sm:inline' : 'text-[11px] text-slate-500 hidden sm:inline';
     }
@@ -687,323 +1648,249 @@ function toggleVideoSound() {
 const videoTutorials = {
     ps1_quickstart: {
         id: 'ps1_quickstart',
-        title: 'Video 1: Creating & Running Your First PowerShell Job',
+        title: 'Video 1: PowerShell Disk Scripts & Internal WinSCP FTP Polling',
         duration: 90,
         badgeColor: 'bg-indigo-900 text-indigo-300',
         steps: [
             {
                 step: 1,
                 timeRange: [0, 22],
-                heading: 'Step 1: Open Modal & Enter Script Configuration',
-                description: 'Click "+ New Job" in the header. Enter a unique Job Name such as "daily-customer-sync" and select Script Type "PowerShell (.ps1)".',
-                uiHighlight: 'Modal Form: Job Name & Script Type',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-indigo-500/80 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="flex items-center justify-between text-xs font-semibold text-indigo-400 border-b border-slate-800 pb-2">
-                            <span><i class="fa-solid fa-pen-to-square mr-1"></i> Form Input Simulation</span>
-                            <span class="animate-pulse text-emerald-400">● Typing...</span>
-                        </div>
-                        <div class="space-y-2 text-xs">
-                            <div>
-                                <span class="text-slate-400">Job Name:</span>
-                                <div class="bg-black/80 px-2.5 py-1.5 rounded border border-indigo-500 text-white font-mono">daily-customer-sync</div>
-                            </div>
-                            <div>
-                                <span class="text-slate-400">Script Type:</span>
-                                <div class="bg-black/80 px-2.5 py-1.5 rounded border border-slate-700 text-indigo-300 font-mono">PowerShell (.ps1)</div>
-                            </div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 1: Assign Customer Folder & Keep Script on Hard Drive',
+                description: 'Click New Job, choose a Customer Folder or Generic Support, and select Hard Drive File Path so the script stays on disk rather than inside the database.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-indigo-500/80 rounded-xl p-4 text-left shadow-2xl space-y-2 text-xs">
+                    <div class="text-indigo-400 font-semibold border-b border-slate-800 pb-1">Disk-Based PowerShell Configuration</div>
+                    <div>Customer Folder: <code class="text-cyan-300">HELMS Production</code></div>
+                    <div>Script Path on Disk: <code class="text-emerald-400">sample_winscp_ftp_poll.ps1</code></div>
+                </div>`
             },
             {
                 step: 2,
                 timeRange: [22, 45],
-                heading: 'Step 2: Point to Script & Set Command-Line Parameters',
-                description: 'Specify the relative path to your script (e.g. sample_powershell.ps1) and add parameters like -Environment Production -Verbose.',
-                uiHighlight: 'Modal Form: Script Path & Parameters',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-indigo-300 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-file-code mr-1"></i> Script Path &amp; Arguments Configured
-                        </div>
-                        <div class="space-y-2 text-xs">
-                            <div>
-                                <span class="text-slate-400">Script Path:</span>
-                                <div class="bg-black/80 px-2.5 py-1.5 rounded border border-slate-700 text-emerald-400 font-mono">sample_powershell.ps1</div>
-                            </div>
-                            <div>
-                                <span class="text-slate-400">Arguments:</span>
-                                <div class="bg-black/80 px-2.5 py-1.5 rounded border border-slate-700 text-amber-300 font-mono">-Environment Production -Iterations 5</div>
-                            </div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 2: Attach Encrypted FTP/SFTP Vault Credentials',
+                description: 'Attach your FTP or SFTP credential from the Encrypted Vault. WinSCP and PowerShell receive credentials securely in memory without involving the external MFT team.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-emerald-500/70 rounded-xl p-4 text-left shadow-2xl space-y-2 text-xs">
+                    <div class="text-emerald-400 font-semibold border-b border-slate-800 pb-1">Vault Secret Injection</div>
+                    <div>Attached Credential: <code class="text-emerald-300">FTP_PARTNER (AES-Fernet Encrypted)</code></div>
+                    <div>Arguments: <code class="text-amber-300">-CredPrefix FTP_PARTNER -RemoteDirectory /incoming -FileMask *.csv</code></div>
+                </div>`
             },
             {
                 step: 3,
                 timeRange: [45, 68],
-                heading: 'Step 3: Save Job & Trigger Instant Execution ("Run Now")',
-                description: 'Click "Save Job" to commit to the database. Then click the green "Run Now" button on the job card to launch execution asynchronously.',
-                uiHighlight: 'Dashboard: Trigger Run Now',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-emerald-500/80 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="flex items-center justify-between text-xs font-semibold text-emerald-400 border-b border-slate-800 pb-2">
-                            <span><i class="fa-solid fa-play mr-1"></i> Job Triggered</span>
-                            <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 text-[10px]">Status: RUNNING</span>
-                        </div>
-                        <div class="text-xs text-slate-300">
-                            Subprocess spawned asynchronously via <code>powershell.exe -ExecutionPolicy Bypass -File sample_powershell.ps1 -Environment Production</code>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 3: Poll Every 15 Minutes Monday Through Friday',
+                description: 'Select Repeat Every 15 Minutes and click M-F Weekdays so the FTP polling job runs automatically during business days.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl p-4 text-left shadow-2xl space-y-2 text-xs">
+                    <div class="text-cyan-400 font-semibold">Schedule: Every 15m | Allowed Days: MON, TUE, WED, THU, FRI</div>
+                    <div class="text-slate-300">WinSCP / PowerShell polls remote SFTP and drops files into incoming folder.</div>
+                </div>`
             },
             {
                 step: 4,
                 timeRange: [68, 90],
-                heading: 'Step 4: Real-time Terminal Log Inspection',
-                description: 'View the completed run in Execution History with duration, Exit Code 0, and inspect real-time stdout and stderr streams.',
-                uiHighlight: 'Terminal Viewer: Stdout & Exit Code 0',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-black/90 border border-slate-700 rounded-xl p-3 text-left font-mono text-[11px] shadow-2xl space-y-1">
-                        <div class="flex items-center justify-between text-[10px] text-slate-400 border-b border-slate-800 pb-1 mb-1">
-                            <span class="text-emerald-400">✓ Run #101 Finished in 2.3s</span>
-                            <span class="text-emerald-400 font-bold">EXIT CODE: 0</span>
-                        </div>
-                        <div class="text-emerald-400">==========================================</div>
-                        <div class="text-slate-300">   PowerShell Job Execution Started       </div>
-                        <div class="text-slate-400">Environment : Production</div>
-                        <div class="text-slate-400">Host OS     : Windows Server 2022</div>
-                        <div class="text-emerald-300">Job processing completed successfully.</div>
-                        <div class="text-emerald-400">==========================================</div>
-                    </div>
-                `
+                heading: 'Step 4: Inspect Auto-Redacted Console Output',
+                description: 'View stdout, stderr, duration, server name, and exit code 0 in Execution History with automatic secret masking.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-600 rounded-xl p-3 text-left font-mono text-[11px] space-y-1">
+                    <div class="text-emerald-400">✓ Run #101 Finished | Server: localhost | Exit Code: 0</div>
+                    <div class="text-slate-300">Connected via WinSCP SFTP to sftp.partner.com:22</div>
+                    <div class="text-emerald-300">Downloaded 3 CSV files cleanly.</div>
+                </div>`
             }
         ]
     },
     interval_scheduling: {
         id: 'interval_scheduling',
-        title: 'Video 2: Scheduling Recurring Jobs (Minutes, Hours & Cron)',
+        title: 'Video 2: M–F Weekdays, Intervals, Daily Times & HELMS Holiday Logic',
         duration: 105,
         badgeColor: 'bg-emerald-900 text-emerald-300',
         steps: [
             {
                 step: 1,
                 timeRange: [0, 26],
-                heading: 'Step 1: Choose "Repeat Every X Minutes" (e.g. 15 Mins)',
-                description: 'In the Trigger Type dropdown, select "Repeat Every X Minutes" and type "15". No complicated cron math required!',
-                uiHighlight: 'Interval Minutes Input: 15',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-emerald-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-emerald-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-clock mr-1"></i> Interval Mode Selected
-                        </div>
-                        <div class="space-y-2 text-xs">
-                            <div class="text-slate-400">Trigger Type: <span class="text-white font-semibold">Repeat Every X Minutes</span></div>
-                            <div class="text-slate-400">Repeat Value: <span class="text-amber-300 font-mono font-bold">15</span></div>
-                            <div class="text-[11px] text-slate-400">Next run automatically calculated as: <code>now + 15 minutes</code></div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 1: Every X Minutes or Hours with Weekday Filtering',
+                description: 'Configure sub-hourly or hourly intervals and check specific days of the week such as Monday through Friday or Tuesday and Thursday.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-emerald-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-emerald-400 font-semibold">Interval + Day-of-Week Filter</div>
+                    <div>Interval: <code class="text-amber-300">Every 30 Minutes</code> • Days: <code class="text-indigo-300">Mon, Tue, Wed, Thu, Fri</code></div>
+                </div>`
             },
             {
                 step: 2,
                 timeRange: [26, 52],
-                heading: 'Step 2: Hourly Intervals (e.g. Every 2 Hours)',
-                description: 'Need maintenance every 2 hours? Select "Repeat Every X Hours" and enter "2". The engine recalculates accurately after each run.',
-                uiHighlight: 'Interval Hours Input: 2',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-cyan-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-hourglass-half mr-1"></i> Hourly Interval Simulation
-                        </div>
-                        <div class="space-y-2 text-xs">
-                            <div class="text-slate-400">Interval Setting: <span class="text-white font-mono">2h</span></div>
-                            <div class="text-slate-400">Calculated Next Run: <span class="text-emerald-400 font-mono">Today at 18:27:00</span></div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 2: Daily Runs at Specific Wall-Clock Time',
+                description: 'Select Daily at HH:MM to run once per business day at an exact local time such as 08:30 AM without writing raw cron expressions.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-indigo-300 font-semibold">Daily Schedule Mode</div>
+                    <div>Time: <code class="text-emerald-400">08:30</code> • Allowed Days: <code class="text-white">M–F Weekdays</code></div>
+                </div>`
             },
             {
                 step: 3,
                 timeRange: [52, 78],
-                heading: 'Step 3: Advanced Scheduling with Cron Expressions',
-                description: 'For specific calendar schedules (e.g. Weekdays at 8:00 AM), switch to Cron Mode and enter "0 8 * * 1-5".',
-                uiHighlight: 'Cron Syntax: 0 8 * * 1-5',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-indigo-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-calendar-days mr-1"></i> Cron Evaluation
-                        </div>
-                        <div class="space-y-2 text-xs">
-                            <div class="text-slate-400">Expression: <code class="text-amber-300 font-bold">0 8 * * 1-5</code></div>
-                            <div class="text-slate-300">Human Translation: <span class="text-emerald-400">"Every weekday (Mon-Fri) at 8:00 AM"</span></div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 3: Optional Holiday Logic (HELMS vs Grant PRO)',
+                description: 'Grant PRO jobs leave Holiday Calendar set to None, while HELMS jobs attach the HELMS US Federal Holiday Calendar to skip or defer runs to the next business day.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-rose-500/80 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-rose-300 font-semibold">Holiday Calendar Behavior</div>
+                    <div>Calendar: <code>HELMS / US Federal Holidays</code></div>
+                    <div>On Holiday: <span class="text-emerald-300">Defer to Next Business Day</span></div>
+                </div>`
             },
             {
                 step: 4,
                 timeRange: [78, 105],
-                heading: 'Step 4: Continuous Automatic Engine Dispatch',
-                description: 'The background worker loop checks timestamps every 5 seconds. When due, jobs execute automatically without manual intervention.',
-                uiHighlight: 'Engine: Automatic Execution Cycle',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl p-4 text-left shadow-2xl space-y-2">
-                        <div class="text-xs font-semibold text-emerald-400 flex items-center justify-between">
-                            <span><i class="fa-solid fa-circle-check mr-1"></i> Automated Trigger Fired</span>
-                            <span class="text-[10px] text-slate-400">Loop Tick: OK</span>
-                        </div>
-                        <div class="text-xs text-slate-300">Job executed on schedule. New next_run_at scheduled automatically!</div>
-                    </div>
-                `
+                heading: 'Step 4: Pausing Individual Jobs or Entire Customer Folders',
+                description: 'Click the Pause icon on any job, batch queue, or customer folder to temporarily suspend scheduling without deleting configurations.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-amber-500/80 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-amber-300 font-semibold">Instant Pause / Resume Controls</div>
+                    <div class="text-slate-300">Pause single jobs, pause a Batch Queue, or pause an entire Customer Folder during maintenance windows.</div>
+                </div>`
             }
         ]
     },
     file_triggers: {
         id: 'file_triggers',
-        title: 'Video 3: Setting Up File Arrival Triggers & Auto-Archiving',
+        title: 'Video 3: File Arrival Triggers & Customer Default Folders',
         duration: 120,
         badgeColor: 'bg-amber-900 text-amber-300',
         steps: [
             {
                 step: 1,
                 timeRange: [0, 30],
-                heading: 'Step 1: Configure Watch Folder & File Pattern',
-                description: 'Select Trigger Type "File Arrival Trigger". Enter the target directory (e.g. C:\\neldevsrc\\incoming) and pattern (e.g. *.csv).',
-                uiHighlight: 'File Trigger: Watch Directory & *.csv',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-amber-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-folder-tree mr-1"></i> Watch Folder Setup
-                        </div>
-                        <div class="space-y-2 text-xs">
-                            <div class="text-slate-400">Watch Folder: <code class="text-white">C:\\neldevsrc\\incoming</code></div>
-                            <div class="text-slate-400">Pattern Filter: <code class="text-amber-300">*.csv</code></div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 1: Watch Folder & Inherited Customer Paths',
+                description: 'Configure a dedicated Watch Folder or leave it blank to inherit the Customer Folder default incoming and archive directories.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-amber-400 font-semibold">Watch Folder Configuration</div>
+                    <div>Watch Path: <code>D:\\Jobs\\HELMS\\Incoming</code> • Filter: <code class="text-amber-300">*.csv</code></div>
+                </div>`
             },
             {
                 step: 2,
                 timeRange: [30, 60],
-                heading: 'Step 2: Choose Post-Processing Action ("Archive")',
-                description: 'Select "Move to Archive Folder" and designate your archive destination (e.g. C:\\neldevsrc\\archive). Processed files are moved automatically.',
-                uiHighlight: 'Post Action: Move to Archive',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-emerald-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-box-archive mr-1"></i> Archival Policy
-                        </div>
-                        <div class="space-y-2 text-xs">
-                            <div class="text-slate-400">Action: <span class="text-emerald-300 font-semibold">Move to Archive Folder</span></div>
-                            <div class="text-slate-400">Archive Dir: <code class="text-white">C:\\neldevsrc\\archive</code></div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 2: Safe File Copy Lock Detection',
+                description: 'NexusOrchestrator verifies file size stability and read/write lock release before enqueueing the job so half-copied files never crash scripts.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-cyan-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-cyan-300 font-semibold">Lock Check Passed &rarr; Enqueued</div>
+                    <div>Injected: <code>$env:TRIGGER_FILE_PATH</code> and <code>{file}</code> token</div>
+                </div>`
             },
             {
                 step: 3,
                 timeRange: [60, 90],
-                heading: 'Step 3: Incoming File Detection & Lock Stability Check',
-                description: 'When "customers_20261202.csv" lands in the folder, the scheduler validates file copy completion before triggering the script.',
-                uiHighlight: 'Engine: Safe File Lock Check Passed',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="flex items-center justify-between text-xs font-semibold text-indigo-400 border-b border-slate-800 pb-2">
-                            <span><i class="fa-solid fa-file-arrow-up mr-1"></i> File Arrival Detected</span>
-                            <span class="text-emerald-400 text-[10px]">Lock Check: READY</span>
-                        </div>
-                        <div class="text-xs text-slate-300">
-                            Injected variables: <code>$env:TRIGGER_FILE_PATH = "C:\\...\\customers_20261202.csv"</code>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 3: Routed Through Single-Thread or Multi-Thread Queue',
+                description: 'If 20 files drop simultaneously, assigning the Single-Thread-Serial queue processes them cleanly one-by-one without overloading the database.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-purple-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-purple-300 font-semibold">Batch Queue Protection</div>
+                    <div>Queue: <code>Single-Thread-Serial (1 Running, 19 Queued FIFO)</code></div>
+                </div>`
             },
             {
                 step: 4,
                 timeRange: [90, 120],
-                heading: 'Step 4: Automated Archival on Exit Code 0',
-                description: 'Upon successful script completion, the file is automatically moved to the archive folder. The run log links the exact file processed.',
-                uiHighlight: 'File Relocated: Archive Folder',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] shadow-2xl space-y-1">
-                        <div class="text-emerald-400">✓ File Processed Successfully</div>
-                        <div class="text-slate-400">Source File : C:\\neldevsrc\\incoming\\customers_20261202.csv</div>
-                        <div class="text-cyan-300">Moved To    : C:\\neldevsrc\\archive\\customers_20261202.csv</div>
-                        <div class="text-emerald-300">Completed without collision. Ready for next drop.</div>
-                    </div>
-                `
+                heading: 'Step 4: Auto-Archive on Exit Code 0',
+                description: 'Processed files are automatically moved to the Archive folder with timestamp collision protection.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] space-y-1">
+                    <div class="text-emerald-400">✓ Archived processed file to D:\\Jobs\\HELMS\\Archive</div>
+                </div>`
+            }
+        ]
+    },
+    enterprise_ops: {
+        id: 'enterprise_ops',
+        title: 'Video 4: Batch Queues, Encrypted Vault, Password Rotation & Prompts',
+        duration: 120,
+        badgeColor: 'bg-purple-900 text-purple-300',
+        steps: [
+            {
+                step: 1,
+                timeRange: [0, 30],
+                heading: 'Step 1: Single-Thread vs Multi-Thread Batch Queues',
+                description: 'Use Single-Thread-Serial queues to prevent heavy jobs from colliding or overloading servers, and Multi-Thread queues for parallel tasks.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-purple-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-purple-300 font-semibold">Queue Concurrency Control</div>
+                    <div>• <b>Single-Thread-Serial:</b> Max Concurrency = 1 (Strict FIFO)</div>
+                    <div>• <b>Default-MultiThread:</b> Max Concurrency = 10 (Parallel)</div>
+                </div>`
+            },
+            {
+                step: 2,
+                timeRange: [30, 60],
+                heading: 'Step 2: Encrypted Credential Vault & External Password Rotation',
+                description: 'Domain accounts, FTP logins, and encryption passphrases are encrypted in the database with AES-Fernet. External systems rotate domain passwords via REST API.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-emerald-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-emerald-400 font-semibold">PUT /api/credentials/by-name/CORP_SVC/rotate-password</div>
+                    <div class="font-mono text-[11px] text-slate-300">Header: X-API-Key: nxk_... (credential_rotator role)</div>
+                </div>`
+            },
+            {
+                step: 3,
+                timeRange: [60, 90],
+                heading: 'Step 3: Pre-Setup Variables & Interactive Runtime Prompts',
+                description: 'Reference global or customer variables via {{SERVER_NAME}}, and add Runtime Prompt Questions that ask the operator for values when clicking Run.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-amber-300 font-semibold">Interactive Run Prompt Dialog</div>
+                    <div>Enter Processing Date: <code class="bg-black px-2 py-0.5 rounded text-white">2026-12-02</code> &rarr; Injected as <code>{{RunDate}}</code></div>
+                </div>`
+            },
+            {
+                step: 4,
+                timeRange: [90, 120],
+                heading: 'Step 4: Role-Based Access Control (RBAC) & Audit Trail',
+                description: 'Control who can view, run, edit, or reveal secrets inside NexusOrchestrator with Admin, Operator, Credential Rotator, and Viewer roles.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-indigo-300 font-semibold">RBAC Enforced + Immutable Audit Trail</div>
+                    <div class="text-slate-300">Every login, job change, secret reveal, and password rotation is logged.</div>
+                </div>`
             }
         ]
     },
     log_diagnostics: {
         id: 'log_diagnostics',
-        title: 'Video 4: Live Terminal Logs & Error Troubleshooting',
+        title: 'Video 5: Server Downtime Missed-Job Recovery & Diagnostics',
         duration: 80,
         badgeColor: 'bg-cyan-900 text-cyan-300',
         steps: [
             {
                 step: 1,
                 timeRange: [0, 20],
-                heading: 'Step 1: Identify Failed Runs in Execution History',
-                description: 'Failed runs are highlighted with red badges and their exact non-zero exit codes (e.g. Exit Code 42).',
-                uiHighlight: 'Runs Table: Status FAILED (Exit Code 42)',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-rose-500 rounded-xl p-4 text-left shadow-2xl space-y-2">
-                        <div class="flex items-center justify-between text-xs font-semibold text-rose-400">
-                            <span><i class="fa-solid fa-triangle-exclamation mr-1"></i> Job Failure Trapped</span>
-                            <span class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]">FAILED</span>
-                        </div>
-                        <div class="text-xs text-slate-300">Exit Code: <span class="text-rose-400 font-bold">42</span> | Duration: 1.2s</div>
-                    </div>
-                `
+                heading: 'Step 1: Persistent Heartbeat & Server Downtime Detection',
+                description: 'NexusOrchestrator records continuous heartbeats. When recovering from downtime, it immediately identifies daily or scheduled jobs that missed their window.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-amber-400 font-semibold">Downtime Recovery Check</div>
+                    <div class="text-slate-300">Daily job missed 02:00 AM window while server rebooted &rarr; Catch-up triggered!</div>
+                </div>`
             },
             {
                 step: 2,
                 timeRange: [20, 40],
-                heading: 'Step 2: Open Console Terminal Viewer',
-                description: 'Click "View Log" to open the dark terminal viewer showing full standard output and standard error streams.',
-                uiHighlight: 'Terminal Modal: Stderr Stream',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-black/90 border border-rose-600 rounded-xl p-3 text-left font-mono text-[11px] shadow-2xl space-y-1">
-                        <div class="text-rose-400 uppercase font-bold text-[10px]">STANDARD ERROR (STDERR):</div>
-                        <div class="text-rose-300">Write-Error: Intentional simulated failure for test</div>
-                        <div class="text-slate-500">at &lt;ScriptBlock&gt;, C:\\...\\error_test.ps1: line 1</div>
-                    </div>
-                `
+                heading: 'Step 2: Configurable Per-Job Misfire Policies',
+                description: 'Choose Catch Up Immediately for critical once-per-day jobs, Grace Window, or Skip and Log Missed Run for frequent polling jobs.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-cyan-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-cyan-300 font-semibold">Trigger Badge: DOWNTIME CATCH-UP</div>
+                    <div class="text-slate-300">Runs once cleanly and schedules tomorrow's regular execution.</div>
+                </div>`
             },
             {
                 step: 3,
                 timeRange: [40, 60],
-                heading: 'Step 3: Diagnosing Timeouts & Runaway Processes',
-                description: 'If a script hangs or exceeds its configured timeout_seconds, the engine executes Windows taskkill /F /T and logs status "timeout".',
-                uiHighlight: 'Timeout Trapping: Exit Code -1',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left shadow-2xl space-y-2">
-                        <div class="text-xs font-semibold text-amber-400">Timeout Limit Reached</div>
-                        <div class="text-xs text-slate-300">Error: Job timed out after 30 seconds. Process tree terminated cleanly.</div>
-                    </div>
-                `
+                heading: 'Step 3: Remote Execution & Process Timeout Protection',
+                description: 'Inspect target server, domain Run-As identity, stdout, and stderr. Hung scripts exceeding timeout_seconds have their entire process tree terminated.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-rose-500 rounded-xl p-3 text-left font-mono text-[11px] space-y-1">
+                    <div class="text-rose-400">Status: TIMEOUT | Process tree terminated cleanly</div>
+                </div>`
             },
             {
                 step: 4,
                 timeRange: [60, 80],
-                heading: 'Step 4: Instant Edit & Re-Verification',
-                description: 'Click the edit icon on the job, fix the script or argument error, and trigger "Run Now" to verify resolution.',
-                uiHighlight: 'Resolved: Re-run Succeeded',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-emerald-500 rounded-xl p-4 text-left shadow-2xl space-y-2">
-                        <div class="text-xs font-semibold text-emerald-400">✓ Re-run Verified</div>
-                        <div class="text-xs text-slate-300">Status: SUCCESS | Exit Code: 0 | Duration: 2.1s</div>
-                    </div>
-                `
+                heading: 'Step 4: Edit & Instant Re-Run Verification',
+                description: 'Fix parameters or scripts and click Run to verify resolution immediately.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-emerald-500 rounded-xl p-4 text-left text-xs">
+                    <div class="text-emerald-400 font-semibold">✓ Re-Run Verified | Exit Code: 0</div>
+                </div>`
             }
         ]
     },
     gcp_deploy: {
         id: 'gcp_deploy',
-        title: 'Video 5: Deploying to Google Cloud (GCP Cloud Run & Cloud SQL)',
+        title: 'Video 6: Deploying to Google Cloud (Cloud Run, GCE & Cloud SQL)',
         duration: 120,
         badgeColor: 'bg-blue-900 text-blue-300',
         steps: [
@@ -1011,171 +1898,71 @@ const videoTutorials = {
                 step: 1,
                 timeRange: [0, 30],
                 heading: 'Step 1: Verify GCP Prerequisites & Enable APIs',
-                description: 'Ensure you have an active GCP Billing Project and Google Cloud SDK installed. Enable Cloud Run, Cloud SQL Admin, and Artifact Registry APIs.',
-                uiHighlight: 'gcloud CLI: API Enablement',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-blue-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="flex items-center justify-between text-xs font-semibold text-blue-400 border-b border-slate-800 pb-2">
-                            <span><i class="fa-brands fa-google mr-1"></i> GCP Prerequisites &amp; APIs</span>
-                            <span class="text-emerald-400 text-[10px]">API Status: ENABLED</span>
-                        </div>
-                        <div class="bg-black/90 p-2.5 rounded border border-slate-700 font-mono text-[11px] text-slate-300 space-y-1">
-                            <div class="text-slate-500"># Authenticate gcloud CLI</div>
-                            <div class="text-blue-300">gcloud auth login</div>
-                            <div class="text-blue-300">gcloud config set project company-prod-123</div>
-                            <div class="text-slate-500 pt-1"># Enable Serverless &amp; Database APIs</div>
-                            <div class="text-emerald-400">gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com</div>
-                        </div>
-                    </div>
-                `
+                description: 'Ensure an active GCP Billing Project and gcloud CLI authentication, then enable Cloud Run, Cloud SQL, and Artifact Registry APIs.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-blue-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400">gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregistry.googleapis.com</div>`
             },
             {
                 step: 2,
                 timeRange: [30, 60],
-                heading: 'Step 2: Create Cloud SQL PostgreSQL 16 Instance',
-                description: 'Provision a managed PostgreSQL 16 database. Create the scheduler_db database and application credentials.',
-                uiHighlight: 'Cloud SQL: Managed PostgreSQL 16',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-cyan-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-database mr-1"></i> Cloud SQL Instance Provisioned
-                        </div>
-                        <div class="bg-black/90 p-2.5 rounded border border-slate-700 font-mono text-[11px] text-slate-300 space-y-1">
-                            <div class="text-slate-400">gcloud sql instances create scheduler-db --database-version=POSTGRES_16 --tier=db-custom-2-7680 --region=us-central1</div>
-                            <div class="text-slate-400">gcloud sql databases create scheduler_db --instance=scheduler-db</div>
-                            <div class="text-emerald-400">✓ Connection Name: company-prod-123:us-central1:scheduler-db</div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 2: Provision Cloud SQL PostgreSQL 16',
+                description: 'Create your managed PostgreSQL 16 instance and scheduler_db database.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-slate-700 rounded-xl p-3 text-left font-mono text-[11px] text-cyan-300">gcloud sql instances create nexus-db --database-version=POSTGRES_16 --region=us-central1</div>`
             },
             {
                 step: 3,
                 timeRange: [60, 90],
-                heading: 'Step 3: Build Container via Google Cloud Build',
-                description: 'Build the container image using the included Dockerfile containing Python 3.13 and official Microsoft PowerShell Core (pwsh).',
-                uiHighlight: 'Cloud Build: Multi-Stage Container Image',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-indigo-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-cube mr-1"></i> Container Build &amp; Artifact Registry Push
-                        </div>
-                        <div class="bg-black/90 p-2.5 rounded border border-slate-700 font-mono text-[11px] text-slate-300 space-y-1">
-                            <div class="text-slate-400">gcloud builds submit --tag us-central1-docker.pkg.dev/company-prod-123/repo/scheduler:latest -f gcp/Dockerfile .</div>
-                            <div class="text-emerald-400">Step #1: Python 3.13 + PowerShell pwsh installed</div>
-                            <div class="text-emerald-400">Step #2: Requirements installed &amp; image tagged</div>
-                            <div class="text-cyan-300">SUCCESS: Image pushed to Artifact Registry</div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 3: Build Multi-Language Container Image',
+                description: 'Submit container build with Python 3.13, PowerShell Core pwsh, Cryptography, and ReportLab.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-indigo-500 rounded-xl p-3 text-left font-mono text-[11px] text-indigo-300">gcloud builds submit --tag us-central1-docker.pkg.dev/PROJ/repo/nexus:latest -f gcp/Dockerfile .</div>`
             },
             {
                 step: 4,
                 timeRange: [90, 120],
-                heading: 'Step 4: Deploy to Cloud Run with Min-Instances=1',
-                description: 'Deploy the service with automatic Cloud SQL proxy attachment and min-instances=1 to ensure continuous cron execution.',
-                uiHighlight: 'Cloud Run: Service Live with HTTPS',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] shadow-2xl space-y-2">
-                        <div class="flex items-center justify-between text-emerald-400 border-b border-slate-800 pb-1">
-                            <span>✓ Cloud Run Service Deployed</span>
-                            <span class="text-slate-400">Port: 8080</span>
-                        </div>
-                        <div class="text-slate-300">Service URL: <span class="text-cyan-300 underline">https://jobscheduler-app-xyz-uc.a.run.app</span></div>
-                        <div class="text-slate-400">Cloud SQL Proxy: <span class="text-emerald-400">Connected (/cloudsql/company-prod-123:us-central1:scheduler-db)</span></div>
-                        <div class="text-emerald-300">Continuous background scheduler loop is ACTIVE.</div>
-                    </div>
-                `
+                heading: 'Step 4: Deploy with Min-Instances=1 & Encryption Master Key',
+                description: 'Deploy to Cloud Run or a GCE Windows VM with ENCRYPTION_MASTER_KEY and DATABASE_URL.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400">✓ NexusOrchestrator Live on GCP with Cloud SQL Persistence</div>`
             }
         ]
     },
     aws_deploy: {
         id: 'aws_deploy',
-        title: 'Video 6: Deploying to Amazon Web Services (AWS ECS & RDS)',
+        title: 'Video 7: Deploying to Amazon Web Services (ECS Fargate, EC2 & RDS)',
         duration: 120,
         badgeColor: 'bg-amber-900 text-amber-300',
         steps: [
             {
                 step: 1,
                 timeRange: [0, 30],
-                heading: 'Step 1: Verify AWS Prerequisites & ECR Repository',
-                description: 'Ensure AWS CLI v2 is authenticated with IAM permissions for ECS, ECR, and RDS. Create your private ECR container repository.',
-                uiHighlight: 'AWS CLI: Authentication & ECR Setup',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="flex items-center justify-between text-xs font-semibold text-amber-400 border-b border-slate-800 pb-2">
-                            <span><i class="fa-brands fa-aws mr-1"></i> AWS Prerequisites &amp; ECR Registry</span>
-                            <span class="text-emerald-400 text-[10px]">Auth: OK</span>
-                        </div>
-                        <div class="bg-black/90 p-2.5 rounded border border-slate-700 font-mono text-[11px] text-slate-300 space-y-1">
-                            <div class="text-slate-500"># Verify AWS CLI Identity</div>
-                            <div class="text-amber-300">aws sts get-caller-identity</div>
-                            <div class="text-slate-500 pt-1"># Create Private ECR Repository</div>
-                            <div class="text-amber-300">aws ecr create-repository --repository-name jobscheduler --region us-east-1</div>
-                            <div class="text-emerald-400">✓ ECR URI: 123456789012.dkr.ecr.us-east-1.amazonaws.com/jobscheduler</div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 1: Verify AWS CLI, IAM Roles & ECR Repository',
+                description: 'Authenticate AWS CLI v2 and create your private Amazon ECR repository.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-amber-500 rounded-xl p-3 text-left font-mono text-[11px] text-amber-300">aws ecr create-repository --repository-name nexus-orchestrator --region us-east-1</div>`
             },
             {
                 step: 2,
                 timeRange: [30, 60],
-                heading: 'Step 2: Create Amazon RDS PostgreSQL Database',
-                description: 'Provision a managed db.t4g.small PostgreSQL 16 database instance. Open security group port 5432 for the application subnet.',
-                uiHighlight: 'Amazon RDS: PostgreSQL 16 Instance',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-cyan-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-database mr-1"></i> Amazon RDS Instance Provisioned
-                        </div>
-                        <div class="bg-black/90 p-2.5 rounded border border-slate-700 font-mono text-[11px] text-slate-300 space-y-1">
-                            <div class="text-slate-400">aws rds create-db-instance --db-instance-identifier scheduler-rds --db-instance-class db.t4g.small --engine postgres --allocated-storage 20</div>
-                            <div class="text-emerald-400">✓ RDS Endpoint: scheduler-rds.c123456789.us-east-1.rds.amazonaws.com:5432</div>
-                            <div class="text-slate-400">Database Name: scheduler_db | Engine: PostgreSQL 16.1</div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 2: Provision Amazon RDS PostgreSQL 16',
+                description: 'Create an RDS PostgreSQL instance in private subnets with security group access on port 5432.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-slate-700 rounded-xl p-3 text-left font-mono text-[11px] text-cyan-300">aws rds create-db-instance --db-instance-identifier nexus-rds --engine postgres --db-instance-class db.t4g.small</div>`
             },
             {
                 step: 3,
                 timeRange: [60, 90],
-                heading: 'Step 3: Build & Push Container Image to AWS ECR',
-                description: 'Authenticate Docker with AWS ECR, build the multi-language scheduler container image, and push it to your private registry.',
-                uiHighlight: 'Docker & ECR: Image Push',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left shadow-2xl space-y-3">
-                        <div class="text-xs font-semibold text-indigo-400 border-b border-slate-800 pb-2">
-                            <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Docker Build &amp; ECR Upload
-                        </div>
-                        <div class="bg-black/90 p-2.5 rounded border border-slate-700 font-mono text-[11px] text-slate-300 space-y-1">
-                            <div class="text-slate-400">aws ecr get-login-password | docker login --username AWS --password-stdin &lt;ECR_URI&gt;</div>
-                            <div class="text-amber-300">docker build -t jobscheduler:latest -f gcp/Dockerfile .</div>
-                            <div class="text-amber-300">docker tag jobscheduler:latest &lt;ECR_URI&gt;:latest</div>
-                            <div class="text-emerald-400">docker push &lt;ECR_URI&gt;:latest [Pushed: 180MB]</div>
-                        </div>
-                    </div>
-                `
+                heading: 'Step 3: Build & Push Docker Image to ECR',
+                description: 'Build the NexusOrchestrator container image and push to AWS ECR, or deploy directly onto an EC2 Windows Server 2022 instance.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-indigo-500 rounded-xl p-3 text-left font-mono text-[11px] text-amber-300">docker build -t nexus:latest -f gcp/Dockerfile . && docker push &lt;ECR_URI&gt;:latest</div>`
             },
             {
                 step: 4,
                 timeRange: [90, 120],
-                heading: 'Step 4: Launch Fargate Service on ECS Cluster',
-                description: 'Register the ECS task definition with the RDS DATABASE_URL and launch a Fargate service with desired-count 1.',
-                uiHighlight: 'AWS ECS Fargate: Service Running',
-                screenContent: `
-                    <div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] shadow-2xl space-y-2">
-                        <div class="flex items-center justify-between text-emerald-400 border-b border-slate-800 pb-1">
-                            <span>✓ AWS ECS Fargate Service Running</span>
-                            <span class="text-slate-400">LaunchType: FARGATE</span>
-                        </div>
-                        <div class="text-slate-300">Task ARN: <span class="text-slate-400">arn:aws:ecs:us-east-1:123456789012:task/...</span></div>
-                        <div class="text-slate-400">RDS Database: <span class="text-emerald-400">Connected &amp; Verified</span></div>
-                        <div class="text-emerald-300">Scheduler worker loops active. Ready for production workloads!</div>
-                    </div>
-                `
+                heading: 'Step 4: Launch ECS Fargate Service or Windows EC2 Service',
+                description: 'Start ECS Fargate with desired-count 1 and inject ENCRYPTION_MASTER_KEY from AWS Secrets Manager.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400">✓ AWS ECS Fargate / EC2 Windows Service Active &amp; Connected to RDS</div>`
             }
         ]
     }
 };
+
+const ALL_VIDEO_IDS = ['ps1_quickstart', 'interval_scheduling', 'file_triggers', 'enterprise_ops', 'log_diagnostics', 'gcp_deploy', 'aws_deploy'];
 
 function loadVideoTutorial(id) {
     if (!videoTutorials[id]) return;
@@ -1185,15 +1972,12 @@ function loadVideoTutorial(id) {
     lastAnnouncedStep = null;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 
-    // Update active button styling
-    ['ps1_quickstart', 'interval_scheduling', 'file_triggers', 'log_diagnostics', 'gcp_deploy', 'aws_deploy'].forEach(vidId => {
+    ALL_VIDEO_IDS.forEach(vidId => {
         const btn = document.getElementById(`vid-btn-${vidId}`);
         if (!btn) return;
-        if (vidId === id) {
-            btn.className = 'p-3 rounded-xl border border-indigo-500 bg-indigo-950/40 text-left transition space-y-1';
-        } else {
-            btn.className = 'p-3 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1';
-        }
+        btn.className = vidId === id
+            ? 'p-2.5 rounded-xl border border-indigo-500 bg-indigo-950/40 text-left transition space-y-1'
+            : 'p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1';
     });
 
     document.getElementById('video-header-title').textContent = currentVideoTutorial.title;
@@ -1207,7 +1991,6 @@ function toggleVideoPlay() {
     updateVideoPlayButton();
 
     if (isVideoPlaying) {
-        // Trigger voice narration for the current step immediately when user starts playing
         const activeStep = currentVideoTutorial.steps.find(
             s => videoCurrentTime >= s.timeRange[0] && videoCurrentTime <= s.timeRange[1]
         ) || currentVideoTutorial.steps[0];
@@ -1250,16 +2033,14 @@ function restartVideo() {
 
 function updateVideoPlayButton() {
     const btn = document.getElementById('vid-play-btn');
-    if (!btn) return;
-    btn.innerHTML = isVideoPlaying ? '<i class="fa-solid fa-pause"></i>' : '<i class="fa-solid fa-play"></i>';
+    if (btn) btn.innerHTML = isVideoPlaying ? '<i class="fa-solid fa-pause"></i>' : '<i class="fa-solid fa-play"></i>';
 }
 
 function setVideoSpeed(spd) {
     videoPlaybackSpeed = spd;
     ['1x', '15x', '2x'].forEach(s => {
         const b = document.getElementById(`spd-${s}`);
-        if (!b) return;
-        b.className = 'px-2 py-0.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600';
+        if (b) b.className = 'px-2 py-0.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600';
     });
     const activeBtn = document.getElementById(`spd-${spd === 1 ? '1x' : spd === 1.5 ? '15x' : '2x'}`);
     if (activeBtn) activeBtn.className = 'px-2 py-0.5 rounded bg-indigo-600 text-white font-semibold';
@@ -1267,10 +2048,8 @@ function setVideoSpeed(spd) {
 
 function seekVideo(event) {
     if (!currentVideoTutorial) return;
-    const bar = event.currentTarget;
-    const rect = bar.getBoundingClientRect();
-    const clickX = event.clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, clickX / rect.width));
+    const rect = event.currentTarget.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     videoCurrentTime = pct * currentVideoTutorial.duration;
     lastAnnouncedStep = null;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -1303,7 +2082,6 @@ function jumpToStep(stepNum) {
 
 function renderVideoFrame() {
     if (!currentVideoTutorial) return;
-
     const totalDur = currentVideoTutorial.duration;
     const pct = Math.min(100, (videoCurrentTime / totalDur) * 100);
     const fill = document.getElementById('video-progress-fill');
@@ -1317,12 +2095,10 @@ function renderVideoFrame() {
     const timeDisp = document.getElementById('video-time-display');
     if (timeDisp) timeDisp.textContent = `${formatTime(videoCurrentTime)} / ${formatTime(totalDur)}`;
 
-    // Determine active step
     const activeStep = currentVideoTutorial.steps.find(
         s => videoCurrentTime >= s.timeRange[0] && videoCurrentTime <= s.timeRange[1]
     ) || currentVideoTutorial.steps[currentVideoTutorial.steps.length - 1];
 
-    // Trigger voiceover & sound transition when step advances
     if (isVideoPlaying && activeStep && activeStep.step !== lastAnnouncedStep) {
         lastAnnouncedStep = activeStep.step;
         playStepTransitionSound();
@@ -1346,11 +2122,3 @@ function renderVideoFrame() {
         `;
     }
 }
-
-// Check on page load for #help or ?tab=help
-document.addEventListener('DOMContentLoaded', () => {
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('tab') === 'help' || window.location.pathname.includes('/help')) {
-        switchTab('help');
-    }
-});

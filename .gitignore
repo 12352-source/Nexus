@@ -12,6 +12,8 @@ ENV/
 # Local Environment Variables & Secrets
 .env
 !.env.example
+.master.key
+*.key
 
 # Local SQLite databases
 *.db

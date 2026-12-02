@@ -7,12 +7,10 @@ from app.config import settings
 
 logger = logging.getLogger("scheduler.database")
 
-# Connect args depending on database dialect
 connect_args = {}
 if "sqlite" in settings.DATABASE_URL:
     connect_args["check_same_thread"] = False
 
-# Create engine
 engine = create_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
@@ -49,42 +47,183 @@ def get_db_context() -> Generator[Session, None, None]:
         db.close()
 
 
+def _ensure_column(conn, table_name: str, col_name: str, col_def_sql: str, existing_cols: set[str]) -> None:
+    if settings.is_postgres:
+        conn.exec_driver_sql(f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_name} {col_def_sql}")
+    else:
+        if col_name not in existing_cols:
+            conn.exec_driver_sql(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def_sql}")
+
+
+def _seed_defaults() -> None:
+    """Seeds built-in queues, Generic support folder, HELMS holiday calendar, variables, and RBAC accounts."""
+    from app.models import (
+        BatchQueue, HolidayCalendar, HolidayDate, Customer, User, GlobalVariable
+    )
+    from app.security import hash_password
+
+    with get_db_context() as db:
+        # 1. Seed Default Batch Queues (Single-Threaded & Multi-Threaded)
+        serial_q = db.query(BatchQueue).filter(BatchQueue.name == "Single-Thread-Serial").first()
+        if not serial_q:
+            serial_q = BatchQueue(
+                name="Single-Thread-Serial",
+                description="Strict single-threaded FIFO batch queue (concurrency=1). Prevents resource overload and job collisions.",
+                max_concurrency=1,
+                is_paused=False
+            )
+            db.add(serial_q)
+
+        multi_q = db.query(BatchQueue).filter(BatchQueue.name == "Default-MultiThread").first()
+        if not multi_q:
+            multi_q = BatchQueue(
+                name="Default-MultiThread",
+                description="Concurrent multi-threaded execution queue for parallel jobs that must not wait behind single-thread bottlenecks.",
+                max_concurrency=10,
+                is_paused=False
+            )
+            db.add(multi_q)
+        db.flush()
+
+        # 2. Seed Default Holiday Calendar (for HELMS & holiday-aware workflows)
+        helms_cal = db.query(HolidayCalendar).filter(HolidayCalendar.name == "HELMS / US Federal Holidays").first()
+        if not helms_cal:
+            helms_cal = HolidayCalendar(
+                name="HELMS / US Federal Holidays",
+                description="Standard US Federal & business holiday calendar (used by HELMS; optional per customer/job)."
+            )
+            db.add(helms_cal)
+            db.flush()
+
+            default_holidays = [
+                ("*-01-01", "New Year's Day (Annual)"),
+                ("*-07-04", "Independence Day (Annual)"),
+                ("*-11-11", "Veterans Day (Annual)"),
+                ("*-12-25", "Christmas Day (Annual)"),
+                ("2026-01-19", "Martin Luther King Jr. Day 2026"),
+                ("2026-05-25", "Memorial Day 2026"),
+                ("2026-09-07", "Labor Day 2026"),
+                ("2026-11-26", "Thanksgiving Day 2026"),
+                ("2026-11-27", "Day After Thanksgiving 2026"),
+                ("2027-01-18", "Martin Luther King Jr. Day 2027"),
+                ("2027-05-31", "Memorial Day 2027"),
+                ("2027-09-06", "Labor Day 2027"),
+                ("2027-11-25", "Thanksgiving Day 2027"),
+            ]
+            for d_str, h_name in default_holidays:
+                db.add(HolidayDate(calendar_id=helms_cal.id, date_str=d_str, name=h_name))
+
+        # 3. Seed Built-In "Generic / Internal Support" Job Folder
+        generic_cust = db.query(Customer).filter(Customer.code == "GENERIC").first()
+        if not generic_cust:
+            generic_cust = Customer(
+                name="Generic / Internal Support",
+                code="GENERIC",
+                description="Default shared folder for internal IT, operational maintenance, and non-customer support jobs.",
+                is_generic=True,
+                is_paused=False,
+                default_script_folder=str(settings.SCRIPTS_DIR),
+                default_working_dir=str(settings.SCRIPTS_DIR),
+                default_execution_mode="local",
+                default_queue_id=multi_q.id,
+                default_variables='{"ENVIRONMENT": "Internal-Support"}'
+            )
+            db.add(generic_cust)
+
+        # 4. Seed Default RBAC Users (Admin, Operator, Viewer)
+        if db.query(User).count() == 0:
+            db.add_all([
+                User(
+                    username="admin",
+                    full_name="Platform Administrator",
+                    password_hash=hash_password(settings.DEFAULT_ADMIN_PASSWORD),
+                    role="admin",
+                    is_active=True
+                ),
+                User(
+                    username="operator",
+                    full_name="Operations Engineer",
+                    password_hash=hash_password("Operator123!"),
+                    role="operator",
+                    is_active=True
+                ),
+                User(
+                    username="viewer",
+                    full_name="Read-Only Auditor",
+                    password_hash=hash_password("Viewer123!"),
+                    role="viewer",
+                    is_active=True
+                ),
+            ])
+
+        # 5. Seed Sample Pre-Setup Global Variables
+        if db.query(GlobalVariable).count() == 0:
+            db.add_all([
+                GlobalVariable(
+                    key="PRIMARY_FTP_HOST",
+                    value="sftp.partner-example.com",
+                    description="Default SFTP/FTP endpoint usable in scripts/arguments as {{PRIMARY_FTP_HOST}}"
+                ),
+                GlobalVariable(
+                    key="APP_ENVIRONMENT",
+                    value=settings.APP_ENV,
+                    description="Active deployment environment name ({{APP_ENVIRONMENT}})"
+                ),
+            ])
+
+
 def init_db() -> None:
-    """Initialize database schemas/tables and apply automatic column migrations."""
+    """Initialize database schemas/tables, apply automatic column migrations, and seed defaults."""
     try:
         from app import models  # noqa: F401
         logger.info(f"Connecting to database ({'PostgreSQL' if settings.is_postgres else 'SQLite'})...")
         Base.metadata.create_all(bind=engine)
 
-        # Automatic schema column migration helper
-        with engine.connect() as conn:
-            # Check existing columns in jobs
-            if not settings.is_postgres:
-                res = conn.exec_driver_sql("PRAGMA table_info(jobs)").fetchall()
-                col_names = [r[1] for r in res]
-                if "watch_folder" not in col_names:
-                    conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN watch_folder VARCHAR(500)")
-                if "watch_pattern" not in col_names:
-                    conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN watch_pattern VARCHAR(100)")
-                if "watch_action" not in col_names:
-                    conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN watch_action VARCHAR(50) DEFAULT 'none'")
-                if "archive_folder" not in col_names:
-                    conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN archive_folder VARCHAR(500)")
-                
-                res_runs = conn.exec_driver_sql("PRAGMA table_info(job_runs)").fetchall()
-                run_cols = [r[1] for r in res_runs]
-                if "triggered_file" not in run_cols:
-                    conn.exec_driver_sql("ALTER TABLE job_runs ADD COLUMN triggered_file VARCHAR(500)")
-                conn.commit()
-            else:
-                conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS watch_folder VARCHAR(500)")
-                conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS watch_pattern VARCHAR(100)")
-                conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS watch_action VARCHAR(50) DEFAULT 'none'")
-                conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS archive_folder VARCHAR(500)")
-                conn.exec_driver_sql("ALTER TABLE job_runs ADD COLUMN IF NOT EXISTS triggered_file VARCHAR(500)")
-                conn.commit()
+        job_columns = [
+            ("customer_id", "INTEGER"),
+            ("queue_id", "INTEGER"),
+            ("execution_mode", "VARCHAR(30)"),
+            ("target_server", "VARCHAR(255)"),
+            ("run_as_credential_id", "INTEGER"),
+            ("credential_ids", "TEXT"),
+            ("parameters_schema", "TEXT"),
+            ("allowed_days", "VARCHAR(50)"),
+            ("holiday_calendar_id", "INTEGER"),
+            ("holiday_behavior", "VARCHAR(30) DEFAULT 'skip'"),
+            ("misfire_policy", "VARCHAR(30) DEFAULT 'run_once_immediately'"),
+            ("misfire_grace_seconds", "INTEGER DEFAULT 14400"),
+            ("watch_folder", "VARCHAR(500)"),
+            ("watch_pattern", "VARCHAR(100)"),
+            ("watch_action", "VARCHAR(50) DEFAULT 'none'"),
+            ("archive_folder", "VARCHAR(500)"),
+        ]
 
-        logger.info("Database tables and columns verified successfully.")
+        run_columns = [
+            ("triggered_file", "VARCHAR(500)"),
+            ("queue_name", "VARCHAR(100)"),
+            ("executed_on_server", "VARCHAR(255)"),
+            ("executed_as_user", "VARCHAR(200)"),
+            ("runtime_params", "TEXT"),
+            ("queued_at", "TIMESTAMP"),
+        ]
+
+        with engine.connect() as conn:
+            existing_job_cols: set[str] = set()
+            existing_run_cols: set[str] = set()
+            if not settings.is_postgres:
+                existing_job_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(jobs)").fetchall()}
+                existing_run_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(job_runs)").fetchall()}
+
+            for col_name, col_def in job_columns:
+                _ensure_column(conn, "jobs", col_name, col_def, existing_job_cols)
+
+            for col_name, col_def in run_columns:
+                _ensure_column(conn, "job_runs", col_name, col_def, existing_run_cols)
+
+            conn.commit()
+
+        _seed_defaults()
+        logger.info("Database tables, migrations, and enterprise defaults verified successfully.")
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
         raise

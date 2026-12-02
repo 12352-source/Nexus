@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NexusOrchestrator</title>
-    <!-- Tailwind CSS CDN -->
+    <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/style.css">
@@ -12,35 +11,36 @@
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
     <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30 shadow-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
             <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('jobs')">
                 <div class="bg-indigo-600 text-white p-2.5 rounded-lg shadow-md flex items-center justify-center">
                     <i class="fa-solid fa-network-wired text-xl"></i>
                 </div>
                 <div>
                     <h1 class="font-bold text-lg text-white tracking-wide">NexusOrchestrator</h1>
-                    <p class="text-xs text-slate-400">PowerShell • Batch • Python • Multi-Cloud</p>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Enterprise Queues • Customer Folders • Encrypted Vault • Multi-Cloud</p>
                 </div>
             </div>
 
-            <!-- System Indicators -->
-            <div class="flex items-center space-x-2 sm:space-x-3 text-xs">
-                <span id="system-status-badge" class="px-2.5 py-1 rounded-full bg-slate-700 text-slate-300 font-medium flex items-center">
+            <!-- System & RBAC Indicators -->
+            <div class="flex items-center space-x-2 text-xs">
+                <span id="system-status-badge" class="px-2.5 py-1 rounded-full bg-slate-700 text-slate-300 font-medium hidden md:flex items-center">
                     <span class="w-2 h-2 rounded-full bg-amber-400 mr-2 animate-pulse"></span> Connecting...
                 </span>
-                <span id="db-type-badge" class="px-2.5 py-1 rounded-full bg-blue-900/60 text-blue-300 border border-blue-700 font-medium hidden sm:inline-flex">
+                <span id="db-type-badge" class="px-2.5 py-1 rounded-full bg-blue-900/60 text-blue-300 border border-blue-700 font-medium hidden lg:inline-flex">
                     <i class="fa-solid fa-database mr-1.5 mt-0.5"></i> <span id="db-name">DB</span>
                 </span>
-                <button onclick="switchTab('help')" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition font-medium flex items-center">
+                <button onclick="openAuthModal()" id="rbac-user-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-700/90 hover:bg-slate-600 border border-slate-600 text-slate-200 transition font-medium flex items-center" title="RBAC Sign In / Switch Role">
+                    <i class="fa-solid fa-user-shield mr-1.5 text-emerald-400"></i>
+                    <span id="current-user-label">admin</span>
+                </button>
+                <button onclick="switchTab('help')" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition font-medium hidden sm:flex items-center">
                     <i class="fa-solid fa-circle-question mr-1.5 text-indigo-400"></i> Help &amp; Videos
                 </button>
-                <a href="/api/docs/pdf" class="px-3 py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 text-emerald-100 transition font-medium hidden md:flex items-center" title="Download User Manual PDF">
+                <a href="/api/docs/pdf" class="px-2.5 py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 text-emerald-100 transition font-medium hidden xl:flex items-center" title="Download User Manual PDF">
                     <i class="fa-solid fa-file-pdf mr-1.5"></i> PDF Manual
                 </a>
-                <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition font-medium hidden sm:flex items-center">
-                    <i class="fa-solid fa-book-open mr-1.5"></i> API Docs
-                </a>
-                <button onclick="openCreateModal()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-md transition flex items-center">
+                <button id="btn-new-job-header" onclick="openCreateModal()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-md transition flex items-center">
                     <i class="fa-solid fa-plus mr-1.5"></i> New Job
                 </button>
             </div>
@@ -48,66 +48,119 @@
     </header>
 
     <!-- Main Container -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <!-- Metric Cards -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('jobs')">
-                <div class="flex items-center justify-between text-slate-400 mb-2">
-                    <span class="text-xs uppercase font-semibold tracking-wider">Total Jobs</span>
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('jobs')">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] uppercase font-semibold tracking-wider">Jobs (Active / Paused)</span>
                     <i class="fa-solid fa-list-check text-indigo-400"></i>
                 </div>
-                <div id="stat-total-jobs" class="text-2xl font-bold text-white">0</div>
-            </div>
-
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('jobs')">
-                <div class="flex items-center justify-between text-slate-400 mb-2">
-                    <span class="text-xs uppercase font-semibold tracking-wider">Active Schedules</span>
-                    <i class="fa-solid fa-play text-emerald-400"></i>
+                <div class="flex items-baseline space-x-2">
+                    <span id="stat-total-jobs" class="text-2xl font-bold text-white">0</span>
+                    <span class="text-xs text-slate-400">(<span id="stat-active-jobs" class="text-emerald-400 font-semibold">0</span> on / <span id="stat-paused-jobs" class="text-amber-400">0</span> paused)</span>
                 </div>
-                <div id="stat-active-jobs" class="text-2xl font-bold text-emerald-400">0</div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('runs')">
-                <div class="flex items-center justify-between text-slate-400 mb-2">
-                    <span class="text-xs uppercase font-semibold tracking-wider">Total Runs</span>
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('customers')">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] uppercase font-semibold tracking-wider">Customer Folders</span>
+                    <i class="fa-solid fa-folder-tree text-cyan-400"></i>
+                </div>
+                <div class="flex items-baseline space-x-2">
+                    <span id="stat-customers" class="text-2xl font-bold text-cyan-400">1</span>
+                    <span class="text-[11px] text-slate-400">incl. Generic</span>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('orchestration')">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] uppercase font-semibold tracking-wider">Batch Queues</span>
+                    <i class="fa-solid fa-layer-group text-purple-400"></i>
+                </div>
+                <div class="flex items-baseline space-x-2">
+                    <span id="stat-queues" class="text-2xl font-bold text-purple-400">2</span>
+                    <span class="text-xs text-slate-400">(<span id="stat-queued-runs" class="text-amber-300 font-semibold">0</span> waiting)</span>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('runs')">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] uppercase font-semibold tracking-wider">Runs &amp; Recovery</span>
                     <i class="fa-solid fa-bolt text-amber-400"></i>
                 </div>
-                <div id="stat-total-runs" class="text-2xl font-bold text-amber-400">0</div>
+                <div class="flex items-baseline space-x-2">
+                    <span id="stat-total-runs" class="text-2xl font-bold text-amber-400">0</span>
+                    <span class="text-[11px] text-slate-400">(<span id="stat-missed-runs" class="text-rose-400">0</span> downtime rec.)</span>
+                </div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4 shadow-sm">
-                <div class="flex items-center justify-between text-slate-400 mb-2">
-                    <span class="text-xs uppercase font-semibold tracking-wider">Platform</span>
-                    <i class="fa-solid fa-server text-cyan-400"></i>
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition col-span-2 lg:col-span-1" onclick="switchTab('security')">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] uppercase font-semibold tracking-wider">Encrypted Vault</span>
+                    <i class="fa-solid fa-vault text-emerald-400"></i>
                 </div>
-                <div id="stat-platform" class="text-xs font-medium text-slate-300 truncate mt-2">Checking...</div>
+                <div class="flex items-baseline justify-between">
+                    <div>
+                        <span id="stat-credentials" class="text-2xl font-bold text-emerald-400">0</span>
+                        <span class="text-[11px] text-slate-400">secrets</span>
+                    </div>
+                    <span id="stat-platform" class="text-[10px] text-slate-500 truncate max-w-[100px]">Host</span>
+                </div>
             </div>
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="flex border-b border-slate-700 space-x-6 text-sm font-medium">
+        <div class="flex overflow-x-auto border-b border-slate-700 space-x-5 text-xs sm:text-sm font-medium whitespace-nowrap">
             <button id="tab-jobs-btn" onclick="switchTab('jobs')" class="pb-3 border-b-2 border-indigo-500 text-indigo-400 flex items-center">
-                <i class="fa-solid fa-gear mr-2"></i> Configured Jobs (<span id="jobs-count-tab">0</span>)
+                <i class="fa-solid fa-gear mr-1.5"></i> Jobs &amp; Folders (<span id="jobs-count-tab">0</span>)
             </button>
             <button id="tab-runs-btn" onclick="switchTab('runs')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-receipt mr-2"></i> Execution History
+                <i class="fa-solid fa-receipt mr-1.5"></i> Execution History
+            </button>
+            <button id="tab-customers-btn" onclick="switchTab('customers')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
+                <i class="fa-solid fa-folder-open mr-1.5 text-cyan-400"></i> Customers &amp; Defaults
+            </button>
+            <button id="tab-orchestration-btn" onclick="switchTab('orchestration')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
+                <i class="fa-solid fa-layer-group mr-1.5 text-purple-400"></i> Queues, Holidays &amp; Vars
+            </button>
+            <button id="tab-security-btn" onclick="switchTab('security')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
+                <i class="fa-solid fa-shield-halved mr-1.5 text-emerald-400"></i> Vault &amp; Access Control
             </button>
             <button id="tab-help-btn" onclick="switchTab('help')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-circle-question mr-2 text-indigo-400"></i> Help &amp; Documentation
+                <i class="fa-solid fa-circle-question mr-1.5 text-indigo-400"></i> Help &amp; Videos
             </button>
         </div>
 
         <!-- ================================================================= -->
-        <!-- JOBS VIEW -->
+        <!-- 1. JOBS & CUSTOMER FOLDERS VIEW -->
         <!-- ================================================================= -->
         <section id="view-jobs" class="space-y-4">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-2">
-                    <input type="text" id="job-search" placeholder="Search jobs by name, type, description..." oninput="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 w-64">
+            <!-- Customer Folder Pills Bar -->
+            <div class="bg-slate-800/70 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center flex-wrap gap-1.5 text-xs" id="customer-folder-pills">
+                    <button onclick="selectCustomerFilter(null)" class="px-3 py-1 rounded-lg bg-indigo-600 text-white font-medium">All Folders</button>
                 </div>
-                <button onclick="loadJobs()" class="text-xs text-slate-400 hover:text-white flex items-center">
-                    <i class="fa-solid fa-rotate-right mr-1.5"></i> Refresh List
+                <button onclick="openCustomerModal()" class="text-xs text-cyan-400 hover:text-cyan-300 font-medium flex items-center">
+                    <i class="fa-solid fa-folder-plus mr-1"></i> + Customer Folder
                 </button>
+            </div>
+
+            <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center flex-wrap gap-2">
+                    <input type="text" id="job-search" placeholder="Search jobs, servers, scripts, queues..." oninput="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 w-64">
+                    <select id="job-queue-filter" onchange="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <option value="">All Batch Queues</option>
+                    </select>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button onclick="scanMissedJobs()" title="Scan for jobs missed during server downtime" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:border-amber-500/60 text-xs text-amber-300 flex items-center">
+                        <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> Check Missed Runs
+                    </button>
+                    <button onclick="loadJobs()" class="text-xs text-slate-400 hover:text-white flex items-center">
+                        <i class="fa-solid fa-rotate-right mr-1.5"></i> Refresh
+                    </button>
+                </div>
             </div>
 
             <!-- Jobs List Table -->
@@ -116,17 +169,18 @@
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                             <tr>
-                                <th class="px-5 py-3 font-semibold">Job Name</th>
-                                <th class="px-5 py-3 font-semibold">Type</th>
-                                <th class="px-5 py-3 font-semibold">Schedule</th>
-                                <th class="px-5 py-3 font-semibold">Next Run</th>
-                                <th class="px-5 py-3 font-semibold">Last Status</th>
-                                <th class="px-5 py-3 font-semibold text-right">Actions</th>
+                                <th class="px-4 py-3 font-semibold">Job &amp; Folder</th>
+                                <th class="px-4 py-3 font-semibold">Type &amp; Target</th>
+                                <th class="px-4 py-3 font-semibold">Batch Queue</th>
+                                <th class="px-4 py-3 font-semibold">Schedule &amp; Days</th>
+                                <th class="px-4 py-3 font-semibold">Next Run</th>
+                                <th class="px-4 py-3 font-semibold">Status</th>
+                                <th class="px-4 py-3 font-semibold text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="jobs-table-body" class="divide-y divide-slate-700/60 text-slate-300">
                             <tr>
-                                <td colspan="6" class="px-5 py-8 text-center text-slate-400">
+                                <td colspan="7" class="px-5 py-8 text-center text-slate-400">
                                     <i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...
                                 </td>
                             </tr>
@@ -137,70 +191,262 @@
         </section>
 
         <!-- ================================================================= -->
-        <!-- EXECUTION HISTORY VIEW -->
+        <!-- 2. EXECUTION HISTORY VIEW -->
         <!-- ================================================================= -->
         <section id="view-runs" class="space-y-4 hidden">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between flex-wrap gap-2">
                 <div class="flex items-center space-x-3">
                     <select id="run-status-filter" onchange="loadRuns()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                         <option value="">All Statuses</option>
+                        <option value="queued">Queued (Waiting in Batch Queue)</option>
+                        <option value="running">Running</option>
                         <option value="success">Success</option>
                         <option value="failed">Failed</option>
-                        <option value="running">Running</option>
                         <option value="timeout">Timeout</option>
+                        <option value="missed">Missed (Server Downtime)</option>
                     </select>
                 </div>
                 <div class="flex items-center space-x-3">
+                    <button onclick="clearHistory()" class="text-xs text-rose-400 hover:text-rose-300 flex items-center">
+                        <i class="fa-solid fa-broom mr-1.5"></i> Clear Finished Logs
+                    </button>
                     <button onclick="loadRuns()" class="text-xs text-slate-400 hover:text-white flex items-center">
                         <i class="fa-solid fa-rotate-right mr-1.5"></i> Refresh Runs
                     </button>
                 </div>
             </div>
 
-            <!-- Runs Table -->
             <div class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                             <tr>
-                                <th class="px-5 py-3 font-semibold">Run ID</th>
-                                <th class="px-5 py-3 font-semibold">Job ID</th>
-                                <th class="px-5 py-3 font-semibold">Trigger</th>
-                                <th class="px-5 py-3 font-semibold">Status</th>
-                                <th class="px-5 py-3 font-semibold">Started</th>
-                                <th class="px-5 py-3 font-semibold">Duration</th>
-                                <th class="px-5 py-3 font-semibold">Exit Code</th>
-                                <th class="px-5 py-3 font-semibold text-right">Log Details</th>
+                                <th class="px-4 py-3 font-semibold">Run</th>
+                                <th class="px-4 py-3 font-semibold">Job</th>
+                                <th class="px-4 py-3 font-semibold">Trigger</th>
+                                <th class="px-4 py-3 font-semibold">Queue &amp; Server</th>
+                                <th class="px-4 py-3 font-semibold">Status</th>
+                                <th class="px-4 py-3 font-semibold">Started</th>
+                                <th class="px-4 py-3 font-semibold">Duration</th>
+                                <th class="px-4 py-3 font-semibold">Exit</th>
+                                <th class="px-4 py-3 font-semibold text-right">Console</th>
                             </tr>
                         </thead>
-                        <tbody id="runs-table-body" class="divide-y divide-slate-700/60 text-slate-300">
-                            <!-- Populated dynamically -->
-                        </tbody>
+                        <tbody id="runs-table-body" class="divide-y divide-slate-700/60 text-slate-300"></tbody>
                     </table>
                 </div>
             </div>
         </section>
 
         <!-- ================================================================= -->
-        <!-- COMPLETE IN-APP HELP & DOCUMENTATION VIEW -->
+        <!-- 3. CUSTOMERS & INHERITED DEFAULTS VIEW -->
+        <!-- ================================================================= -->
+        <section id="view-customers" class="space-y-4 hidden">
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 flex items-center justify-between flex-wrap gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center">
+                        <i class="fa-solid fa-folder-open text-cyan-400 mr-2"></i> Customer Job Folders &amp; Inherited Defaults
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">
+                        Organize jobs per customer (plus the built-in <b>Generic / Internal Support</b> folder). Define default paths, default domain permissions, default server names,queues, and variables once at the customer level.
+                    </p>
+                </div>
+                <button onclick="openCustomerModal()" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold shadow flex items-center">
+                    <i class="fa-solid fa-plus mr-1.5"></i> New Customer Folder
+                </button>
+            </div>
+
+            <div id="customers-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- 4. BATCH QUEUES, HOLIDAY CALENDARS & PRE-SETUP VARIABLES VIEW -->
+        <!-- ================================================================= -->
+        <section id="view-orchestration" class="space-y-6 hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Batch Queues Manager -->
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white flex items-center">
+                                <i class="fa-solid fa-layer-group text-purple-400 mr-2"></i> Batch Queues (Single-Thread &amp; Multi-Thread)
+                            </h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Single-thread queues (concurrency=1) prevent job collisions &amp; overload; multi-thread queues run jobs in parallel.</p>
+                        </div>
+                    </div>
+
+                    <form onsubmit="handleCreateQueue(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
+                        <input type="text" id="q-form-name" required placeholder="Queue Name (e.g. ETL-Serial)" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <input type="number" id="q-form-conc" required min="1" max="100" value="1" title="Max Concurrency (1 = Single-Thread Serial)" placeholder="Threads (1=Serial)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add Queue</button>
+                    </form>
+
+                    <div id="queues-list-container" class="space-y-2 text-xs"></div>
+                </div>
+
+                <!-- Holiday Calendars Manager -->
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white flex items-center">
+                                <i class="fa-solid fa-calendar-xmark text-rose-400 mr-2"></i> Holiday Logic Calendars (e.g. HELMS)
+                            </h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Optional per customer/job: Grant PRO jobs can ignore holidays while HELMS jobs skip or defer to next business day.</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 text-xs">
+                        <select id="holiday-cal-select" onchange="renderSelectedHolidayCalendar()" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200"></select>
+                        <button onclick="promptNewHolidayCalendar()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium">+ Calendar</button>
+                    </div>
+
+                    <form onsubmit="handleAddHolidayDate(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
+                        <input type="text" id="hol-date-str" required placeholder="YYYY-MM-DD or *-12-25" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                        <input type="text" id="hol-date-name" required placeholder="Holiday Name" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <button type="submit" class="bg-rose-600 hover:bg-rose-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add Holiday</button>
+                    </form>
+
+                    <div id="holiday-dates-list" class="max-h-56 overflow-y-auto divide-y divide-slate-700/50 text-xs"></div>
+                </div>
+            </div>
+
+            <!-- Pre-Setup Global Variables -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white flex items-center">
+                            <i class="fa-solid fa-sliders text-amber-400 mr-2"></i> Pre-Setup Global Variables
+                        </h3>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Define server names, endpoints, or shared constants once and reference them anywhere via <code class="text-amber-300">{{VARIABLE_NAME}}</code> or <code class="text-amber-300">$env:VARIABLE_NAME</code>.</p>
+                    </div>
+                </div>
+
+                <form onsubmit="handleSaveVariable(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
+                    <input type="text" id="var-form-key" required placeholder="KEY (e.g. SQL_PROD_SERVER)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                    <input type="text" id="var-form-val" required placeholder="Value (e.g. sql01.corp.local)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                    <input type="text" id="var-form-desc" placeholder="Optional description" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                    <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-semibold">Save Variable</button>
+                </form>
+
+                <div id="variables-list-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- 5. ENCRYPTED CREDENTIAL VAULT & RBAC SECURITY VIEW -->
+        <!-- ================================================================= -->
+        <section id="view-security" class="space-y-6 hidden">
+            <!-- Encrypted Credential Vault -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-white flex items-center">
+                            <i class="fa-solid fa-vault text-emerald-400 mr-2"></i> Encrypted Credential Vault (AES / Fernet Encrypted at Rest)
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Safely store Windows Domain Accounts (job permissions), FTP/SFTP (WinSCP) logins, and File Encryption passwords. Supports external automated password rotation via API.
+                        </p>
+                    </div>
+                    <button onclick="openCredentialModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow flex items-center">
+                        <i class="fa-solid fa-key mr-1.5"></i> + Store New Credential
+                    </button>
+                </div>
+
+                <div id="credentials-table-container" class="overflow-x-auto"></div>
+
+                <!-- External Domain Password Rotation Callout -->
+                <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3.5 text-xs space-y-1.5">
+                    <div class="font-semibold text-indigo-300 flex items-center">
+                        <i class="fa-solid fa-arrows-rotate mr-1.5"></i> External Automated Domain Account Password Rotation Endpoint
+                    </div>
+                    <p class="text-slate-400 text-[11px]">
+                        External rotation tools (Active Directory scripts, CyberArk, BeyondTrust) can update domain passwords automatically using a least-privilege <code>credential_rotator</code> API Key:
+                    </p>
+                    <pre class="bg-black/80 p-2.5 rounded border border-slate-800 font-mono text-[11px] text-emerald-400 overflow-x-auto">.\scripts\rotate_domain_password.ps1 -CredentialName "CORP_SVC_ACCOUNT" -NewPassword "NewRotatedPassword!" -ApiKey "nxk_..."</pre>
+                </div>
+            </div>
+
+            <!-- RBAC Users, API Keys & Audit Logs -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Users & API Keys -->
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white flex items-center">
+                                <i class="fa-solid fa-users-gear text-indigo-400 mr-2"></i> Scheduler Access Control (RBAC) &amp; API Keys
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Roles: <b>admin</b> (full + secret reveal), <b>operator</b> (jobs/runs), <b>credential_rotator</b> (password rotation), <b>viewer</b> (read-only).</p>
+                        </div>
+                        <button onclick="toggleStrictAuthMode()" id="strict-auth-btn" class="px-2.5 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-semibold">
+                            Auth Mode: Optional
+                        </button>
+                    </div>
+
+                    <form onsubmit="handleCreateUser(event)" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
+                        <input type="text" id="u-form-username" required placeholder="Username" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <input type="password" id="u-form-password" required placeholder="Password (min 6)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <select id="u-form-role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                            <option value="operator">operator</option>
+                            <option value="viewer">viewer</option>
+                            <option value="credential_rotator">credential_rotator</option>
+                            <option value="admin">admin</option>
+                        </select>
+                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add User</button>
+                    </form>
+
+                    <div id="users-list-container" class="space-y-1.5 text-xs"></div>
+
+                    <div class="border-t border-slate-700 pt-3 space-y-2">
+                        <div class="text-xs font-semibold text-slate-300">Service API Keys (for Password Rotation &amp; Automation)</div>
+                        <form onsubmit="handleCreateApiKey(event)" class="flex gap-2 text-xs">
+                            <input type="text" id="ak-form-name" required placeholder="Key Name (e.g. AD-Password-Rotator)" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                            <select id="ak-form-role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                                <option value="credential_rotator">credential_rotator</option>
+                                <option value="operator">operator</option>
+                                <option value="admin">admin</option>
+                            </select>
+                            <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg px-3 py-1.5 font-semibold">Generate Key</button>
+                        </form>
+                        <div id="new-apikey-banner" class="hidden bg-emerald-950/80 border border-emerald-600 rounded-lg p-2.5 text-xs text-emerald-200 font-mono break-all"></div>
+                        <div id="apikeys-list-container" class="space-y-1 text-xs"></div>
+                    </div>
+                </div>
+
+                <!-- Security Audit Trail -->
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-white flex items-center">
+                                <i class="fa-solid fa-clipboard-check text-amber-400 mr-2"></i> Immutable Security &amp; Operations Audit Trail
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Tracks logins, secret reveals, password rotations, job triggers, and permission changes.</p>
+                        </div>
+                        <button onclick="loadSecurityTab()" class="text-xs text-slate-400 hover:text-white"><i class="fa-solid fa-rotate-right"></i></button>
+                    </div>
+                    <div id="audit-logs-container" class="max-h-96 overflow-y-auto divide-y divide-slate-700/50 text-xs"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- 6. COMPLETE IN-APP HELP, VIDEOS & DOCUMENTATION VIEW -->
         <!-- ================================================================= -->
         <section id="view-help" class="space-y-8 hidden">
-            <!-- Documentation Banner & Quick Action Buttons -->
             <div class="bg-gradient-to-r from-slate-800 via-indigo-950/40 to-slate-800 border border-slate-700 rounded-2xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="space-y-1">
                     <div class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-900/80 text-indigo-300 border border-indigo-700 mb-1">
-                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> Operations &amp; User Manual
+                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator v2.0 Enterprise Manual
                     </div>
-                    <h2 class="text-xl font-bold text-white">Documentation, How-To Videos &amp; Field Reference</h2>
+                    <h2 class="text-xl font-bold text-white">Documentation, Voice-Narrated Videos &amp; Enterprise Reference</h2>
                     <p class="text-xs text-slate-300 max-w-2xl">
-                        Comprehensive guide for PowerShell, Windows Batch, and Python automation. Includes interactive simulated video walkthroughs, cron syntax cheat-sheets, file trigger architectures, and direct PDF downloads.
+                        Complete guide covering Customer Job Folders, Single/Multi-Thread Batch Queues, HELMS Holiday Calendars, WinSCP FTP/SFTP Polling, Encrypted Credential Vault, Domain Password Rotation, Remote Execution, Downtime Recovery, and GCP/AWS Deployment.
                     </p>
                 </div>
                 <div class="flex items-center flex-wrap gap-2.5">
-                    <a href="/api/docs/pdf" download="Job_Scheduler_User_Guide.pdf" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-lg transition flex items-center">
+                    <a href="/api/docs/pdf" download="NexusOrchestrator_User_Guide.pdf" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-lg transition flex items-center">
                         <i class="fa-solid fa-file-pdf mr-2 text-sm"></i> Download PDF Manual
                     </a>
-                    <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium text-xs transition flex items-center" title="Print or Save Page to PDF">
+                    <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium text-xs transition flex items-center">
                         <i class="fa-solid fa-print mr-2"></i> Print / Save PDF
                     </button>
                     <a href="/docs" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium text-xs transition flex items-center">
@@ -209,9 +455,7 @@
                 </div>
             </div>
 
-            <!-- ============================================================= -->
             <!-- SECTION 1: INTERACTIVE HOW-TO VIDEO WALKTHROUGHS -->
-            <!-- ============================================================= -->
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-5 video-player-container">
                 <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-2">
@@ -219,8 +463,8 @@
                             <i class="fa-solid fa-play"></i>
                         </div>
                         <div>
-                            <h3 class="text-base font-bold text-white">Interactive How-To Video Walkthroughs</h3>
-                            <p class="text-xs text-slate-400">Select a tutorial below to play the animated step-by-step visual demonstration</p>
+                            <h3 class="text-base font-bold text-white">Interactive How-To Video Walkthroughs (With Voice Narration)</h3>
+                            <p class="text-xs text-slate-400">Select any of the 7 guided walkthroughs below</p>
                         </div>
                     </div>
                     <div class="flex items-center space-x-1 text-xs">
@@ -231,90 +475,63 @@
                     </div>
                 </div>
 
-                <!-- Video Selectors -->
-                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
-                    <button onclick="loadVideoTutorial('ps1_quickstart')" id="vid-btn-ps1_quickstart" class="p-3 rounded-xl border border-indigo-500 bg-indigo-950/40 text-left transition space-y-1">
-                        <div class="flex items-center justify-between text-indigo-400 font-semibold">
-                            <span>Video 1</span>
-                            <i class="fa-solid fa-terminal text-xs"></i>
-                        </div>
-                        <div class="font-medium text-white truncate">PowerShell Job Creation</div>
-                        <div class="text-[11px] text-slate-400">Duration: 1:30</div>
+                <!-- 7 Video Selectors -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
+                    <button onclick="loadVideoTutorial('ps1_quickstart')" id="vid-btn-ps1_quickstart" class="p-2.5 rounded-xl border border-indigo-500 bg-indigo-950/40 text-left transition space-y-1">
+                        <div class="flex items-center justify-between text-indigo-400 font-semibold"><span>Video 1</span><i class="fa-solid fa-terminal"></i></div>
+                        <div class="font-medium text-white truncate">PowerShell &amp; FTP</div>
+                        <div class="text-[10px] text-slate-400">1:30</div>
                     </button>
-
-                    <button onclick="loadVideoTutorial('interval_scheduling')" id="vid-btn-interval_scheduling" class="p-3 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-emerald-400 font-semibold">
-                            <span>Video 2</span>
-                            <i class="fa-solid fa-clock text-xs"></i>
-                        </div>
-                        <div class="font-medium text-white truncate">Every X Mins/Hours &amp; Cron</div>
-                        <div class="text-[11px] text-slate-400">Duration: 1:45</div>
+                    <button onclick="loadVideoTutorial('interval_scheduling')" id="vid-btn-interval_scheduling" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-emerald-400 font-semibold"><span>Video 2</span><i class="fa-solid fa-clock"></i></div>
+                        <div class="font-medium text-white truncate">M-F, Mins &amp; Holidays</div>
+                        <div class="text-[10px] text-slate-400">1:45</div>
                     </button>
-
-                    <button onclick="loadVideoTutorial('file_triggers')" id="vid-btn-file_triggers" class="p-3 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-amber-400 font-semibold">
-                            <span>Video 3</span>
-                            <i class="fa-solid fa-folder-tree text-xs"></i>
-                        </div>
-                        <div class="font-medium text-white truncate">File Arrival &amp; Archival</div>
-                        <div class="text-[11px] text-slate-400">Duration: 2:00</div>
+                    <button onclick="loadVideoTutorial('file_triggers')" id="vid-btn-file_triggers" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 3</span><i class="fa-solid fa-folder-tree"></i></div>
+                        <div class="font-medium text-white truncate">File Triggers</div>
+                        <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
-
-                    <button onclick="loadVideoTutorial('log_diagnostics')" id="vid-btn-log_diagnostics" class="p-3 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-cyan-400 font-semibold">
-                            <span>Video 4</span>
-                            <i class="fa-solid fa-bug text-xs"></i>
-                        </div>
-                        <div class="font-medium text-white truncate">Live Logs &amp; Error Trapping</div>
-                        <div class="text-[11px] text-slate-400">Duration: 1:20</div>
+                    <button onclick="loadVideoTutorial('enterprise_ops')" id="vid-btn-enterprise_ops" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-purple-400 font-semibold"><span>Video 4</span><i class="fa-solid fa-vault"></i></div>
+                        <div class="font-medium text-white truncate">Queues, Vault &amp; Prompts</div>
+                        <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
-
-                    <button onclick="loadVideoTutorial('gcp_deploy')" id="vid-btn-gcp_deploy" class="p-3 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-blue-400 font-semibold">
-                            <span>Video 5</span>
-                            <i class="fa-brands fa-google text-xs"></i>
-                        </div>
-                        <div class="font-medium text-white truncate">GCP Cloud Run Deploy</div>
-                        <div class="text-[11px] text-slate-400">Duration: 2:00</div>
+                    <button onclick="loadVideoTutorial('log_diagnostics')" id="vid-btn-log_diagnostics" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-cyan-400 font-semibold"><span>Video 5</span><i class="fa-solid fa-bug"></i></div>
+                        <div class="font-medium text-white truncate">Logs &amp; Downtime Rec.</div>
+                        <div class="text-[10px] text-slate-400">1:20</div>
                     </button>
-
-                    <button onclick="loadVideoTutorial('aws_deploy')" id="vid-btn-aws_deploy" class="p-3 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-amber-400 font-semibold">
-                            <span>Video 6</span>
-                            <i class="fa-brands fa-aws text-xs"></i>
-                        </div>
-                        <div class="font-medium text-white truncate">AWS ECS &amp; RDS Deploy</div>
-                        <div class="text-[11px] text-slate-400">Duration: 2:00</div>
+                    <button onclick="loadVideoTutorial('gcp_deploy')" id="vid-btn-gcp_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-blue-400 font-semibold"><span>Video 6</span><i class="fa-brands fa-google"></i></div>
+                        <div class="font-medium text-white truncate">GCP Cloud Deploy</div>
+                        <div class="text-[10px] text-slate-400">2:00</div>
+                    </button>
+                    <button onclick="loadVideoTutorial('aws_deploy')" id="vid-btn-aws_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 7</span><i class="fa-brands fa-aws"></i></div>
+                        <div class="font-medium text-white truncate">AWS Cloud Deploy</div>
+                        <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                 </div>
 
                 <!-- Animated Video Player Simulator -->
                 <div class="video-screen p-4 flex flex-col justify-between space-y-4">
-                    <!-- Top Window Bar -->
                     <div class="flex items-center justify-between border-b border-slate-700/80 pb-2">
                         <div class="flex items-center space-x-2">
                             <span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>
                             <span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
                             <span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>
-                            <span id="video-header-title" class="text-xs font-mono text-slate-400 ml-2">Tutorial: Creating PowerShell Job</span>
+                            <span id="video-header-title" class="text-xs font-mono text-slate-400 ml-2">Tutorial</span>
                         </div>
-                        <span id="video-step-badge" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-900 text-indigo-300">
-                            STEP 1 OF 4
-                        </span>
+                        <span id="video-step-badge" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-900 text-indigo-300">STEP 1 OF 4</span>
                     </div>
 
-                    <!-- Video Canvas / Demonstration Stage -->
-                    <div id="video-stage" class="flex-1 flex flex-col justify-center items-center py-6 px-4 text-center space-y-4 min-h-[220px]">
-                        <!-- Populated dynamically by app.js video engine -->
-                    </div>
+                    <div id="video-stage" class="flex-1 flex flex-col justify-center items-center py-6 px-4 text-center space-y-4 min-h-[220px]"></div>
 
-                    <!-- Video Player Control Bar -->
                     <div class="space-y-2 pt-2 border-t border-slate-800">
-                        <!-- Progress Scrubber -->
                         <div class="video-progress-bar" onclick="seekVideo(event)">
                             <div id="video-progress-fill" class="video-progress-fill"></div>
                         </div>
-
                         <div class="flex items-center justify-between text-xs text-slate-400">
                             <div class="flex items-center space-x-3">
                                 <button onclick="toggleVideoPlay()" id="vid-play-btn" class="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white w-8 h-8 flex items-center justify-center">
@@ -329,7 +546,6 @@
                                 <span id="video-sound-status" class="text-[11px] text-emerald-400 hidden sm:inline"><i class="fa-solid fa-headphones mr-1"></i>Voice Narration ON</span>
                                 <span id="video-time-display" class="font-mono text-slate-300 text-xs">0:00 / 1:30</span>
                             </div>
-
                             <div class="flex items-center space-x-2 text-[11px]">
                                 <span class="hidden sm:inline">Jump to step:</span>
                                 <button onclick="jumpToStep(1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">1</button>
@@ -342,307 +558,99 @@
                 </div>
             </div>
 
-            <!-- ============================================================= -->
-            <!-- SECTION 2: FIELD-BY-FIELD REFERENCE GUIDE -->
-            <!-- ============================================================= -->
+            <!-- SECTION 2: COMPLETE ENTERPRISE FEATURE & FIELD REFERENCE -->
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-2">
                         <i class="fa-solid fa-table-list text-indigo-400 text-base"></i>
-                        <h3 class="text-base font-bold text-white">Complete Field-by-Field Reference Guide</h3>
+                        <h3 class="text-base font-bold text-white">Complete Enterprise Field-by-Field Reference</h3>
                     </div>
-                    <span class="text-xs text-slate-400">All Job Creation / Edit Properties</span>
+                    <span class="text-xs text-slate-400">Every Job, Customer, Queue, Holiday &amp; Vault Property</span>
                 </div>
-
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-900/80 text-slate-400 uppercase border-b border-slate-700">
                             <tr>
-                                <th class="px-4 py-3 font-semibold">Field Label</th>
-                                <th class="px-4 py-3 font-semibold">Input Type</th>
+                                <th class="px-4 py-3 font-semibold">Field / Capability</th>
                                 <th class="px-4 py-3 font-semibold">Default</th>
-                                <th class="px-4 py-3 font-semibold">Description &amp; Practical Examples</th>
+                                <th class="px-4 py-3 font-semibold">How It Works &amp; Practical Examples</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-700/60 text-slate-300">
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Job Name *</td>
-                                <td class="px-4 py-2.5 text-slate-400">Text</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">Unique identifier. e.g. <code class="text-amber-300">daily-db-backup</code>, <code class="text-amber-300">file-processor-hourly</code>.</td>
+                                <td class="px-4 py-2.5 font-mono text-cyan-300 font-semibold">Customer Job Folder</td>
+                                <td class="px-4 py-2.5 text-slate-400">GENERIC</td>
+                                <td class="px-4 py-2.5">Groups jobs into dedicated Customer folders or the shared <b>Generic / Internal Support</b> folder. Automatically inherits customer-level default paths, default server, default domain account, queue, and variables.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Script Type *</td>
-                                <td class="px-4 py-2.5 text-slate-400">Dropdown</td>
-                                <td class="px-4 py-2.5 text-slate-400">PowerShell</td>
-                                <td class="px-4 py-2.5">Target execution runtime: <b>PowerShell (.ps1)</b>, <b>Windows Batch (.bat/.cmd)</b>, <b>Python (.py)</b>, or <b>Shell (.sh)</b>.</td>
+                                <td class="px-4 py-2.5 font-mono text-purple-300 font-semibold">Batch Queue</td>
+                                <td class="px-4 py-2.5 text-slate-400">Inherited</td>
+                                <td class="px-4 py-2.5"><b>Single-Thread-Serial</b> (<code>max_concurrency=1</code>) forces strict FIFO execution so jobs never collide or overload servers. <b>Default-MultiThread</b> runs non-blocking jobs concurrently in parallel.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Script Source</td>
-                                <td class="px-4 py-2.5 text-slate-400">Radio</td>
-                                <td class="px-4 py-2.5 text-slate-400">File Path</td>
-                                <td class="px-4 py-2.5">Switch between pointing to an external script file or storing inline script content directly in the database.</td>
+                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Days of Week (M-F / Custom)</td>
+                                <td class="px-4 py-2.5 text-slate-400">All 7 Days</td>
+                                <td class="px-4 py-2.5">Restricts any Interval, Daily time, Cron, or File Trigger to <b>Mon–Fri</b> or specific days (e.g. <code>mon,wed,fri</code>).</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Script Path</td>
-                                <td class="px-4 py-2.5 text-slate-400">Path</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">Path relative to <code class="text-slate-400">scripts/</code> or absolute. e.g. <code class="text-amber-300">sample_powershell.ps1</code> or <code class="text-amber-300">C:\scripts\run.bat</code>.</td>
+                                <td class="px-4 py-2.5 font-mono text-rose-300 font-semibold">Holiday Calendar &amp; Behavior</td>
+                                <td class="px-4 py-2.5 text-slate-400">Ignore / Skip</td>
+                                <td class="px-4 py-2.5">Grant PRO jobs can select <b>None (Ignore)</b>; HELMS jobs can attach <b>HELMS / US Federal Holidays</b> and either <b>Skip</b> or <b>Defer to Next Business Day</b>.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Arguments</td>
-                                <td class="px-4 py-2.5 text-slate-400">Text</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">Parameters passed to the script. Supports <code class="text-indigo-400">{file}</code> token substitution during file arrival triggers.</td>
+                                <td class="px-4 py-2.5 font-mono text-amber-300 font-semibold">Downtime Misfire Policy</td>
+                                <td class="px-4 py-2.5 text-slate-400">Run Once</td>
+                                <td class="px-4 py-2.5">Protects daily/critical jobs when the server is offline: <b>Run Once Immediately on Recovery</b>, <b>Run Within Grace Window</b>, or <b>Skip &amp; Log Missed Run</b>.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Working Directory</td>
-                                <td class="px-4 py-2.5 text-slate-400">Path</td>
-                                <td class="px-4 py-2.5 text-slate-400">Project Root</td>
-                                <td class="px-4 py-2.5">Working directory (CWD) from which the script is launched. Defaults to project directory if empty.</td>
+                                <td class="px-4 py-2.5 font-mono text-emerald-300 font-semibold">Execution Target &amp; Server</td>
+                                <td class="px-4 py-2.5 text-slate-400">Local</td>
+                                <td class="px-4 py-2.5">Run locally or on a remote server via <b>WinRM PowerShell Remoting</b>, <b>OpenSSH</b>, or <b>Nexus Remote Agent</b>.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Environment Variables</td>
-                                <td class="px-4 py-2.5 text-slate-400">JSON</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">JSON string of custom environment variables. e.g. <code class="text-amber-300">{"ENV": "production", "DB_HOST": "10.0.0.1"}</code>.</td>
+                                <td class="px-4 py-2.5 font-mono text-emerald-300 font-semibold">Domain Account &amp; Vault Secrets</td>
+                                <td class="px-4 py-2.5 text-slate-400">Inherited</td>
+                                <td class="px-4 py-2.5">Fernet-encrypted credentials for Windows Domain Run-As accounts, FTP/SFTP WinSCP logins (<code>scripts/sample_winscp_ftp_poll.ps1</code>), and file encryption keys.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Trigger / Schedule Type</td>
-                                <td class="px-4 py-2.5 text-slate-400">Dropdown</td>
-                                <td class="px-4 py-2.5 text-slate-400">Interval (Mins)</td>
-                                <td class="px-4 py-2.5"><b>Repeat Every X Minutes</b>, <b>Repeat Every X Hours</b>, <b>Cron Expression</b>, <b>File Arrival Trigger</b>, or <b>Manual</b>.</td>
+                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Disk Script vs Inline Code</td>
+                                <td class="px-4 py-2.5 text-slate-400">Hard Drive File</td>
+                                <td class="px-4 py-2.5">Store scripts directly on the hard drive (customer script folder, relative <code>scripts/</code>, or UNC/absolute path) with zero script code stored inside the DB.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Interval Value</td>
-                                <td class="px-4 py-2.5 text-slate-400">Number</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">Number of minutes (e.g. <code class="text-amber-300">15</code>) or hours (e.g. <code class="text-amber-300">2</code>) between automated runs.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Cron Expression</td>
-                                <td class="px-4 py-2.5 text-slate-400">Cron</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">Standard 5-part cron syntax (<code class="text-indigo-400">min hour day month weekday</code>). e.g. <code class="text-amber-300">0 8 * * 1-5</code>.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Watch Folder Path *</td>
-                                <td class="px-4 py-2.5 text-slate-400">Path</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">Directory monitored by file watcher loop. e.g. <code class="text-amber-300">C:\neldevsrc\incoming</code>.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Watch File Pattern</td>
-                                <td class="px-4 py-2.5 text-slate-400">Wildcard</td>
-                                <td class="px-4 py-2.5 text-slate-400">*.*</td>
-                                <td class="px-4 py-2.5">Wildcard filename filter. e.g. <code class="text-amber-300">*.csv</code>, <code class="text-amber-300">*.txt</code>, <code class="text-amber-300">invoice_*.pdf</code>.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Action After Run</td>
-                                <td class="px-4 py-2.5 text-slate-400">Dropdown</td>
-                                <td class="px-4 py-2.5 text-slate-400">None</td>
-                                <td class="px-4 py-2.5">Post-execution handling: <b>Move to Archive Folder</b>, <b>Delete processed file</b>, or <b>None</b>.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Archive Folder Path</td>
-                                <td class="px-4 py-2.5 text-slate-400">Path</td>
-                                <td class="px-4 py-2.5 text-slate-400">—</td>
-                                <td class="px-4 py-2.5">Destination folder when action is set to archive. Autogenerates collision timestamps if name exists.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Timeout (Seconds)</td>
-                                <td class="px-4 py-2.5 text-slate-400">Number</td>
-                                <td class="px-4 py-2.5 text-slate-400">3600</td>
-                                <td class="px-4 py-2.5">Hard execution limit in seconds. Terminates runaway process tree when exceeded.</td>
-                            </tr>
-                            <tr>
-                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Max Retries</td>
-                                <td class="px-4 py-2.5 text-slate-400">Number</td>
-                                <td class="px-4 py-2.5 text-slate-400">0</td>
-                                <td class="px-4 py-2.5">Number of automatic retries if script exits with non-zero exit code (0 = no retries).</td>
+                                <td class="px-4 py-2.5 font-mono text-amber-300 font-semibold">Variables &amp; Runtime Prompts</td>
+                                <td class="px-4 py-2.5 text-slate-400">Optional</td>
+                                <td class="px-4 py-2.5">Use pre-setup variables (<code>{{PRIMARY_FTP_HOST}}</code>) AND interactive <b>Runtime Prompt Parameters</b> that pop up and ask the operator for input when running a job.</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- ============================================================= -->
-            <!-- SECTION 3: IN-DEPTH DOCUMENTATION CHAPTERS -->
-            <!-- ============================================================= -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Chapter 1: Interval & Cron Scheduling -->
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm space-y-3">
-                    <div class="flex items-center space-x-2 text-indigo-400">
-                        <i class="fa-solid fa-clock-rotate-left"></i>
-                        <h4 class="font-bold text-white text-sm">Interval &amp; Cron Scheduling Cheat-Sheet</h4>
-                    </div>
-                    <p class="text-xs text-slate-300 leading-relaxed">
-                        The scheduler supports both easy human intervals (minutes/hours) and full standard 5-part cron syntax:
-                    </p>
-                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 font-mono text-[11px] space-y-1.5 text-slate-300">
-                        <div class="text-indigo-400 font-semibold"># Human Interval Examples:</div>
-                        <div>• Repeat Every (Minutes): <span class="text-amber-300">15</span> (runs every 15m)</div>
-                        <div>• Repeat Every (Hours): <span class="text-amber-300">2</span> (runs every 2h)</div>
-                        <div class="text-indigo-400 font-semibold pt-2"># Common Cron Patterns:</div>
-                        <div>• <span class="text-amber-300">*/15 * * * *</span> &rarr; Every 15 minutes</div>
-                        <div>• <span class="text-amber-300">0 * * * *</span> &rarr; Start of every hour</div>
-                        <div>• <span class="text-amber-300">0 8 * * 1-5</span> &rarr; Weekdays at 8:00 AM</div>
-                        <div>• <span class="text-amber-300">0 0 * * *</span> &rarr; Every midnight</div>
-                    </div>
-                </div>
-
-                <!-- Chapter 2: File Arrival Triggers & Safety Locks -->
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm space-y-3">
-                    <div class="flex items-center space-x-2 text-amber-400">
-                        <i class="fa-solid fa-folder-open"></i>
-                        <h4 class="font-bold text-white text-sm">File Arrival Triggers &amp; Transfer Locks</h4>
-                    </div>
-                    <p class="text-xs text-slate-300 leading-relaxed">
-                        Event-driven processing with automatic file lock verification so jobs never process incomplete file copies:
-                    </p>
-                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 font-mono text-[11px] space-y-1.5 text-slate-300">
-                        <div class="text-amber-400 font-semibold"># Injected File Variables:</div>
-                        <div>• PowerShell: <span class="text-emerald-300">$env:TRIGGER_FILE_PATH</span></div>
-                        <div>• Windows Batch: <span class="text-emerald-300">%TRIGGER_FILE_PATH%</span></div>
-                        <div>• Python: <span class="text-emerald-300">os.environ['TRIGGER_FILE_PATH']</span></div>
-                        <div class="text-amber-400 font-semibold pt-2"># Copy Safety:</div>
-                        <div class="text-slate-400 text-[10px]">Dual size checks + OS read-lock validation before firing.</div>
-                    </div>
-                </div>
-
-                <!-- Chapter 3: Script Interpreters & Windows vs Linux -->
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm space-y-3">
-                    <div class="flex items-center space-x-2 text-cyan-400">
-                        <i class="fa-solid fa-terminal"></i>
-                        <h4 class="font-bold text-white text-sm">Interpreters &amp; Script Execution Policy</h4>
-                    </div>
-                    <p class="text-xs text-slate-300 leading-relaxed">
-                        Scripts execute with isolated subprocesses, stdout/stderr capture, and clean termination:
-                    </p>
-                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 font-mono text-[11px] space-y-1.5 text-slate-300">
-                        <div>• <span class="text-cyan-300">PowerShell:</span> <span class="text-slate-400">pwsh / powershell.exe -ExecutionPolicy Bypass</span></div>
-                        <div>• <span class="text-cyan-300">Windows Batch:</span> <span class="text-slate-400">cmd.exe /c script.bat [args]</span></div>
-                        <div>• <span class="text-cyan-300">Python:</span> <span class="text-slate-400">python.exe -u script.py [args]</span></div>
-                        <div>• <span class="text-cyan-300">Timeouts:</span> <span class="text-slate-400">taskkill /F /T kills entire process tree</span></div>
-                    </div>
-                </div>
-
-                <!-- Chapter 4: Database & Production Windows Startup -->
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm space-y-3">
-                    <div class="flex items-center space-x-2 text-emerald-400">
-                        <i class="fa-solid fa-database"></i>
-                        <h4 class="font-bold text-white text-sm">Database &amp; Windows Startup</h4>
-                    </div>
-                    <p class="text-xs text-slate-300 leading-relaxed">
-                        Configure PostgreSQL or SQLite and set up automatic reboot persistence:
-                    </p>
-                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 font-mono text-[11px] space-y-1.5 text-slate-300">
-                        <div class="text-emerald-400 font-semibold"># Auto-Startup On Reboot:</div>
-                        <div class="text-slate-400">Run setup_windows_startup.ps1 to register Windows Task</div>
-                        <div class="text-emerald-400 font-semibold pt-2"># PostgreSQL Connection in .env:</div>
-                        <div class="text-slate-300 text-[10px]">DATABASE_URL=postgresql+psycopg2://user:pass@host:5432/db</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ============================================================= -->
-            <!-- SECTION 4: MULTI-CLOUD DEPLOYMENT (GCP & AWS) -->
-            <!-- ============================================================= -->
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-6">
+            <!-- SECTION 3: MULTI-CLOUD DEPLOYMENT (GCP & AWS) -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-5">
                 <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-2">
                         <i class="fa-solid fa-cloud text-indigo-400 text-lg"></i>
                         <div>
                             <h3 class="text-base font-bold text-white">Multi-Cloud Enterprise Deployment: GCP &amp; AWS</h3>
-                            <p class="text-xs text-slate-400">Prerequisites, Architecture, and Step-by-Step Production Setup</p>
+                            <p class="text-xs text-slate-400">Full details also available in <code>CLOUD_DEPLOYMENT_GUIDE_GCP_AWS.md</code> and the downloadable PDF manual</p>
                         </div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 text-[11px] font-semibold">
-                        <i class="fa-solid fa-shield-halved mr-1"></i> Zero Vendor Lock-in
-                    </span>
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 text-[11px] font-semibold">Zero Vendor Lock-in</span>
                 </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <!-- GCP DEPLOYMENT CARD -->
-                    <div class="bg-slate-900/80 border border-blue-500/40 rounded-2xl p-5 space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                            <div class="flex items-center space-x-2">
-                                <i class="fa-brands fa-google text-blue-400 text-xl"></i>
-                                <span class="font-bold text-white text-sm">Google Cloud Platform (GCP)</span>
-                            </div>
-                            <span class="px-2 py-0.5 rounded bg-blue-950 text-blue-300 text-[10px] font-mono">Cloud Run / GCE</span>
-                        </div>
-
-                        <!-- GCP Prerequisites -->
-                        <div class="space-y-1.5">
-                            <h5 class="text-xs font-semibold text-blue-300 uppercase tracking-wider flex items-center">
-                                <i class="fa-solid fa-list-check mr-1.5"></i> Prerequisites Checklist:
-                            </h5>
-                            <ul class="text-xs text-slate-300 space-y-1 list-disc list-inside">
-                                <li>Active GCP Account &amp; Billing Project ID (e.g. <code class="text-amber-300">company-prod</code>)</li>
-                                <li><b>Google Cloud SDK (gcloud CLI)</b> installed and authenticated (<code class="text-indigo-300">gcloud auth login</code>)</li>
-                                <li>IAM Roles: <code class="text-cyan-300">roles/run.admin</code>, <code class="text-cyan-300">roles/cloudsql.admin</code>, <code class="text-cyan-300">roles/artifactregistry.admin</code></li>
-                                <li>Required APIs Enabled:
-                                    <pre class="bg-black/80 p-2 rounded text-[10px] font-mono text-emerald-400 mt-1">gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com</pre>
-                                </li>
-                            </ul>
-                        </div>
-
-                        <!-- GCP Step-by-Step -->
-                        <div class="space-y-2 pt-2 border-t border-slate-800">
-                            <h5 class="text-xs font-semibold text-blue-300 uppercase tracking-wider flex items-center">
-                                <i class="fa-solid fa-terminal mr-1.5"></i> Production Deployment (Cloud Run):
-                            </h5>
-                            <div class="bg-black/90 p-3 rounded-xl border border-slate-700 font-mono text-[11px] text-slate-300 space-y-2">
-                                <div class="text-slate-400"># 1. Create Cloud SQL PostgreSQL 16</div>
-                                <div class="text-emerald-400">gcloud sql instances create scheduler-db --database-version=POSTGRES_16 --tier=db-custom-2-7680 --region=us-central1</div>
-                                <div class="text-slate-400"># 2. Build Container Image with PowerShell pwsh</div>
-                                <div class="text-emerald-400">gcloud builds submit --tag us-central1-docker.pkg.dev/PROJ/repo/scheduler:latest -f gcp/Dockerfile .</div>
-                                <div class="text-slate-400"># 3. Deploy Serverless Service (min-instances=1 for continuous loops)</div>
-                                <div class="text-emerald-400">gcloud run deploy jobscheduler --image us-central1-docker.pkg.dev/PROJ/repo/scheduler:latest --min-instances 1 --add-cloudsql-instances PROJ:us-central1:scheduler-db --port 8080</div>
-                            </div>
-                        </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+                    <div class="bg-slate-900/80 border border-blue-500/40 rounded-xl p-4 space-y-2">
+                        <div class="font-bold text-blue-300 flex items-center"><i class="fa-brands fa-google mr-2"></i> Google Cloud Platform (Cloud Run / GCE + Cloud SQL)</div>
+                        <p class="text-slate-400">Prerequisites: Billing project, <code>gcloud</code> CLI, Cloud Run/SQL/Artifact Registry APIs enabled.</p>
+                        <pre class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-emerald-400 overflow-x-auto">gcloud builds submit --tag REGION-docker.pkg.dev/PROJ/repo/nexus:latest -f gcp/Dockerfile .
+gcloud run deploy nexus-orchestrator --image ... --min-instances 1 --add-cloudsql-instances CONN</pre>
                     </div>
-
-                    <!-- AWS DEPLOYMENT CARD -->
-                    <div class="bg-slate-900/80 border border-amber-500/40 rounded-2xl p-5 space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                            <div class="flex items-center space-x-2">
-                                <i class="fa-brands fa-aws text-amber-400 text-xl"></i>
-                                <span class="font-bold text-white text-sm">Amazon Web Services (AWS)</span>
-                            </div>
-                            <span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 text-[10px] font-mono">ECS Fargate / EC2</span>
-                        </div>
-
-                        <!-- AWS Prerequisites -->
-                        <div class="space-y-1.5">
-                            <h5 class="text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center">
-                                <i class="fa-solid fa-list-check mr-1.5"></i> Prerequisites Checklist:
-                            </h5>
-                            <ul class="text-xs text-slate-300 space-y-1 list-disc list-inside">
-                                <li>Active AWS Account with administrator or power-user credentials</li>
-                                <li><b>AWS CLI v2</b> installed &amp; configured (<code class="text-indigo-300">aws configure</code>)</li>
-                                <li>Docker Desktop installed for local container image building and tagging</li>
-                                <li>IAM Permissions: <code class="text-cyan-300">AmazonECS_FullAccess</code>, <code class="text-cyan-300">AmazonEC2ContainerRegistryFullAccess</code>, <code class="text-cyan-300">AmazonRDSFullAccess</code></li>
-                                <li>VPC with 2+ public/private subnets and a Security Group opening port 8080 &amp; 5432</li>
-                            </ul>
-                        </div>
-
-                        <!-- AWS Step-by-Step -->
-                        <div class="space-y-2 pt-2 border-t border-slate-800">
-                            <h5 class="text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center">
-                                <i class="fa-solid fa-terminal mr-1.5"></i> Production Deployment (ECS Fargate + RDS):
-                            </h5>
-                            <div class="bg-black/90 p-3 rounded-xl border border-slate-700 font-mono text-[11px] text-slate-300 space-y-2">
-                                <div class="text-slate-400"># 1. Create Amazon RDS PostgreSQL 16</div>
-                                <div class="text-amber-400">aws rds create-db-instance --db-instance-identifier scheduler-db --db-instance-class db.t4g.small --engine postgres --allocated-storage 20</div>
-                                <div class="text-slate-400"># 2. Push Container to AWS ECR</div>
-                                <div class="text-amber-400">aws ecr get-login-password | docker login --username AWS --password-stdin &lt;ACCOUNT&gt;.dkr.ecr.us-east-1.amazonaws.com</div>
-                                <div class="text-amber-400">docker build -t jobscheduler:latest -f gcp/Dockerfile . &amp;&amp; docker push &lt;ECR_URI&gt;:latest</div>
-                                <div class="text-slate-400"># 3. Launch ECS Fargate Service</div>
-                                <div class="text-amber-400">aws ecs create-service --cluster scheduler-cluster --service-name scheduler-app --task-definition scheduler-task --desired-count 1 --launch-type FARGATE</div>
-                            </div>
-                        </div>
+                    <div class="bg-slate-900/80 border border-amber-500/40 rounded-xl p-4 space-y-2">
+                        <div class="font-bold text-amber-300 flex items-center"><i class="fa-brands fa-aws mr-2"></i> Amazon Web Services (ECS Fargate / EC2 + RDS PostgreSQL)</div>
+                        <p class="text-slate-400">Prerequisites: AWS CLI v2, Docker, IAM permissions for ECR, ECS, RDS, VPC subnets &amp; security groups.</p>
+                        <pre class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-amber-400 overflow-x-auto">docker build -t nexus:latest -f gcp/Dockerfile . &amp;&amp; docker push &lt;ACCOUNT&gt;.dkr.ecr.REGION.amazonaws.com/nexus:latest
+aws ecs create-service --cluster nexus-cluster --service-name nexus --task-definition nexus-task --desired-count 1 --launch-type FARGATE</pre>
                     </div>
                 </div>
             </div>
@@ -650,10 +658,10 @@
     </main>
 
     <!-- ===================================================================== -->
-    <!-- CREATE / EDIT JOB MODAL (WITH FIELD HELP BUBBLES) -->
+    <!-- CREATE / EDIT JOB MODAL (WITH HELP BUBBLES FOR EVERY FIELD) -->
     <!-- ===================================================================== -->
-    <div id="job-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+    <div id="job-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                 <h3 id="modal-title" class="text-lg font-bold text-white flex items-center">
                     <i class="fa-solid fa-circle-plus text-indigo-400 mr-2"></i> Create New Scheduled Job
@@ -664,335 +672,581 @@
             <form id="job-form" onsubmit="handleFormSubmit(event)" class="space-y-4 text-xs">
                 <input type="hidden" id="form-job-id">
 
-                <!-- Name & Script Type -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Row 1: Job Name, Customer Folder & Batch Queue -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Job Name *
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Job Name</strong><br/>
-                                    A unique identifier for this scheduled task (1-100 characters).<br/>
-                                    <em>Examples:</em> <code>daily-db-backup</code>, <code>nightly-sync</code>
-                                </span>
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Job Name</strong><br/>Unique identifier for this job (e.g. <code>helms-ftp-poll</code>, <code>grantpro-daily-export</code>).</span>
                             </span>
                         </label>
-                        <input type="text" id="form-name" required placeholder="e.g. daily-database-backup" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <input type="text" id="form-name" required placeholder="e.g. helms-sftp-poll" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
-                            Script Type *
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Script Type</strong><br/>
-                                    The execution interpreter to use:<br/>
-                                    • <strong>PowerShell:</strong> runs via <code>pwsh</code> or <code>powershell.exe</code> with execution policy bypass.<br/>
-                                    • <strong>Batch:</strong> runs via <code>cmd.exe /c</code>.<br/>
-                                    • <strong>Python:</strong> runs via <code>python.exe -u</code>.
-                                </span>
+                            Customer Job Folder
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Customer Job Folder</strong><br/>Assigns the job to a specific Customer folder or <b>Generic / Internal Support</b>. Blank server/path/permission fields automatically inherit from the Customer!</span>
                             </span>
                         </label>
-                        <select id="form-script-type" onchange="updateScriptSourceLabels()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <select id="form-customer-id" onchange="onJobCustomerChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 font-medium mb-1">
+                            Batch Queue
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Batch Queue</strong><br/>Choose <b>Single-Thread-Serial</b> (1 job at a time) to prevent overloading/collisions, or <b>Default-MultiThread</b> for parallel execution.</span>
+                            </span>
+                        </label>
+                        <select id="form-queue-id" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                    </div>
+                </div>
+
+                <!-- Row 2: Script Type & Description -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-slate-300 font-medium mb-1">
+                            Script Type *
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Script Interpreter</strong><br/>Supports PowerShell (<code>.ps1</code> including WinSCP/FTP modules), Windows Batch (<code>.bat/.cmd</code>), Python (<code>.py</code>), and Shell (<code>.sh</code>).</span>
+                            </span>
+                        </label>
+                        <select id="form-script-type" onchange="updateScriptSourceLabels()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                             <option value="powershell">PowerShell (.ps1)</option>
                             <option value="batch">Windows Batch (.bat / .cmd)</option>
                             <option value="python">Python Script (.py)</option>
                             <option value="shell">Shell Script (.sh)</option>
                         </select>
                     </div>
-                </div>
-
-                <!-- Description -->
-                <div>
-                    <label class="block text-slate-300 font-medium mb-1">
-                        Description
-                        <span class="help-bubble">
-                            <i class="fa-solid fa-circle-question"></i>
-                            <span class="tooltip-box">
-                                <strong>Description</strong><br/>
-                                Optional notes explaining what this job does, its business purpose, or prerequisites.
+                    <div class="md:col-span-2">
+                        <label class="block text-slate-300 font-medium mb-1">
+                            Description
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Description</strong><br/>Business notes, SLA details, or downstream dependencies.</span>
                             </span>
-                        </span>
-                    </label>
-                    <input type="text" id="form-description" placeholder="Short description of what this job executes" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        </label>
+                        <input type="text" id="form-description" placeholder="Optional description of what this job does" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    </div>
                 </div>
 
-                <!-- Script Source Switch -->
+                <!-- Script Source (Disk File vs Inline) -->
                 <div class="border border-slate-700/80 rounded-xl p-3 bg-slate-900/40 space-y-3">
-                    <div class="flex items-center space-x-4">
-                        <label class="text-slate-300 font-medium">
-                            Script Source:
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Script Source</strong><br/>
-                                    • <strong>File Path:</strong> Run an existing script file from disk.<br/>
-                                    • <strong>Inline Code:</strong> Type or paste code directly into the database without creating a file.
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div class="flex items-center space-x-4">
+                            <label class="text-slate-300 font-medium">
+                                Script Storage:
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Disk vs Inline</strong><br/>• <b>Hard Drive File Path:</b> Stores zero code in the database; runs directly from disk or UNC share.<br/>• <b>Inline Code:</b> Stores script text inside the database.</span>
                                 </span>
-                            </span>
-                        </label>
-                        <label class="inline-flex items-center cursor-pointer">
-                            <input type="radio" name="script_source" value="file" checked onchange="toggleScriptSource()" class="text-indigo-600">
-                            <span class="ml-2 text-slate-300">File Path</span>
-                        </label>
-                        <label class="inline-flex items-center cursor-pointer">
-                            <input type="radio" name="script_source" value="inline" onchange="toggleScriptSource()" class="text-indigo-600">
-                            <span class="ml-2 text-slate-300">Inline Code</span>
-                        </label>
+                            </label>
+                            <label class="inline-flex items-center cursor-pointer">
+                                <input type="radio" name="script_source" value="file" checked onchange="toggleScriptSource()" class="text-indigo-600">
+                                <span class="ml-1.5 text-slate-300">Hard Drive File Path</span>
+                            </label>
+                            <label class="inline-flex items-center cursor-pointer">
+                                <input type="radio" name="script_source" value="inline" onchange="toggleScriptSource()" class="text-indigo-600">
+                                <span class="ml-1.5 text-slate-300">Inline Code</span>
+                            </label>
+                        </div>
+                        <button type="button" onclick="fillWinScpTemplate()" class="text-[11px] text-cyan-400 hover:text-cyan-300">
+                            <i class="fa-solid fa-cloud-arrow-down mr-1"></i> Use WinSCP FTP/SFTP Poll Script
+                        </button>
                     </div>
 
                     <div id="source-file-block">
                         <label class="block text-slate-400 mb-1">
-                            Script Path (relative to scripts/ or absolute)
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Script Path</strong><br/>
-                                    Can be a filename inside the project's <code>scripts/</code> directory (e.g. <code>sample_powershell.ps1</code>) or a full absolute path on your system (e.g. <code>C:\neldevsrc\scripts\job.ps1</code>).
-                                </span>
+                            Script Path on Hard Drive (relative to Customer script folder, <code>scripts/</code>, or full path)
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Script File Path</strong><br/>Examples: <code>sample_winscp_ftp_poll.ps1</code>, <code>D:\Jobs\CustA\import.ps1</code>, or <code>\\fileshare\scripts\job.bat</code>. Supports <code>{{VAR}}</code> tokens!</span>
                             </span>
                         </label>
-                        <input type="text" id="form-script-path" placeholder="e.g. sample_powershell.ps1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <input type="text" id="form-script-path" placeholder="e.g. sample_powershell.ps1 or D:\CustomerJobs\sync.ps1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
 
                     <div id="source-inline-block" class="hidden">
                         <label class="block text-slate-400 mb-1">
                             Inline Script Content
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Inline Script Content</strong><br/>
-                                    Type or paste your script code here. It will be stored directly in the database and executed safely in a temporary sandbox.
-                                </span>
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Inline Script</strong><br/>Code stored in DB and executed in an isolated temp script. Supports <code>{{VARIABLE}}</code> placeholders and <code>$env:PARAM_Name</code>!</span>
                             </span>
                         </label>
-                        <textarea id="form-script-content" rows="6" placeholder="# Enter script code here..." class="w-full font-mono bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500"></textarea>
+                        <textarea id="form-script-content" rows="5" placeholder="# Enter PowerShell, Batch, or Python script here..." class="w-full font-mono bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-slate-300 font-medium mb-1">
+                                Arguments (supports <code>{{VAR}}</code> &amp; <code>{file}</code>)
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Parameters &amp; Pre-Setup Variables</strong><br/>Pass pre-setup variables like <code>-Server {{PRIMARY_FTP_HOST}}</code>, runtime prompt values like <code>-Date {{TargetDate}}</code>, or file trigger <code>{file}</code>.</span>
+                                </span>
+                            </label>
+                            <input type="text" id="form-arguments" placeholder="e.g. -Server {{PRIMARY_FTP_HOST}} -Date {{RunDate}}" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 font-medium mb-1">
+                                Working Directory
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Working Directory</strong><br/>Leave blank to inherit the Customer's default working folder automatically.</span>
+                                </span>
+                            </label>
+                            <input type="text" id="form-working-dir" placeholder="Blank = Inherit Customer Default Path" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                        </div>
                     </div>
                 </div>
 
-                <!-- Arguments & Working Dir -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-slate-300 font-medium mb-1">
-                            Arguments
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Command-Line Arguments</strong><br/>
-                                    Space-separated arguments passed to your script.<br/>
-                                    <em>Tip:</em> For File Arrival Triggers, you can use <code>{file}</code> to place the incoming file path anywhere in your parameters!
-                                </span>
-                            </span>
-                        </label>
-                        <input type="text" id="form-arguments" placeholder="-Environment prod -Verbose" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
-                    </div>
-                    <div>
-                        <label class="block text-slate-300 font-medium mb-1">
-                            Working Directory
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Working Directory (CWD)</strong><br/>
-                                    The directory in which the script will execute. Leave blank to default to the scheduler project directory.
-                                </span>
-                            </span>
-                        </label>
-                        <input type="text" id="form-working-dir" placeholder="Optional directory path" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
-                    </div>
-                </div>
-
-                <!-- Schedule & Triggers Section -->
+                <!-- Remote Execution & Domain Permissions / Credentials -->
                 <div class="border border-slate-700/80 rounded-xl p-3 bg-slate-900/40 space-y-3">
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="text-emerald-400 font-semibold flex items-center">
+                        <i class="fa-solid fa-server mr-2"></i> Server Target, Domain Permissions &amp; Vault Credentials
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-slate-300 mb-1">
+                                Execution Mode
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Local or Remote Server</strong><br/>Run locally on this scheduler host, or dispatch remotely via PowerShell WinRM, OpenSSH, or a remote Nexus Worker Agent.</span>
+                                </span>
+                            </label>
+                            <select id="form-exec-mode" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                                <option value="">Inherit Customer Default</option>
+                                <option value="local">Local Server</option>
+                                <option value="remote_winrm">Remote Server (WinRM PowerShell)</option>
+                                <option value="remote_ssh">Remote Server (OpenSSH)</option>
+                                <option value="remote_agent">Remote Server (Nexus Agent HTTP)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 mb-1">
+                                Target Server Name / Host
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Target Server</strong><br/>Hostname, FQDN, or IP:Port for remote execution. Leave blank to inherit the Customer's Default Server Name.</span>
+                                </span>
+                            </label>
+                            <input type="text" id="form-target-server" placeholder="Blank = Inherit Customer Server" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 mb-1">
+                                Run-As Domain Account
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Job Permissions (Domain Account)</strong><br/>Windows Domain credential used to run the job. Leave as Inherit to use the Customer's Default Domain Account.</span>
+                                </span>
+                            </label>
+                            <select id="form-runas-cred" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-slate-300 mb-1">
+                            Attach Encrypted Vault Credentials (FTP/SFTP Logins, Encryption Keys, Secrets)
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Injected Vault Secrets</strong><br/>Selected credentials are decrypted in memory at runtime and injected as <code>$env:NEXUS_CRED_&lt;NAME&gt;_USERNAME</code> &amp; <code>$env:NEXUS_CRED_&lt;NAME&gt;_SECRET</code> (and automatically redacted from logs!).</span>
+                            </span>
+                        </label>
+                        <div id="form-attached-creds-list" class="flex flex-wrap gap-2 bg-slate-900 border border-slate-700 rounded-lg p-2 min-h-[36px]"></div>
+                    </div>
+                </div>
+
+                <!-- Schedule, Days of Week (M-F), Holiday Logic & Misfire Recovery -->
+                <div class="border border-slate-700/80 rounded-xl p-3 bg-slate-900/40 space-y-3">
+                    <div class="text-indigo-300 font-semibold flex items-center">
+                        <i class="fa-solid fa-calendar-check mr-2"></i> Schedule, M–F Weekday Filter, Holiday Logic &amp; Downtime Recovery
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-slate-300 font-medium mb-1">
                                 Trigger / Schedule Type
-                                <span class="help-bubble">
-                                    <i class="fa-solid fa-circle-question"></i>
-                                    <span class="tooltip-box">
-                                        <strong>Trigger Type</strong><br/>
-                                        • <strong>Repeat Every X Minutes:</strong> e.g. 15<br/>
-                                        • <strong>Repeat Every X Hours:</strong> e.g. 2<br/>
-                                        • <strong>Cron:</strong> Standard 5-part cron syntax<br/>
-                                        • <strong>File Arrival Trigger:</strong> Runs whenever a new file is dropped in a folder.<br/>
-                                        • <strong>Manual:</strong> Run on-demand only.
-                                    </span>
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Schedule Type</strong><br/>Supports Every X Minutes, Every X Hours, Daily at HH:MM, 5-part Cron, File Arrival Triggers, or Manual.</span>
                                 </span>
                             </label>
-                            <select id="form-schedule-type" onchange="updateSchedulePlaceholder()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                            <select id="form-schedule-type" onchange="updateSchedulePlaceholder()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                                 <option value="interval_mins">Repeat Every X Minutes</option>
                                 <option value="interval_hours">Repeat Every X Hours</option>
+                                <option value="daily">Daily / Selected Days at Specific Time (HH:MM)</option>
                                 <option value="cron">Cron Expression (e.g. 0 8 * * 1-5)</option>
-                                <option value="interval">Raw Interval (seconds)</option>
+                                <option value="interval">Raw Interval (Seconds)</option>
                                 <option value="file_watch">File Arrival Trigger (Watch Folder)</option>
                                 <option value="manual">Manual Trigger Only</option>
                             </select>
                         </div>
                         <div id="schedule-value-container">
-                            <label id="schedule-value-label" class="block text-slate-300 font-medium mb-1">
-                                Interval (Minutes)
-                                <span class="help-bubble">
-                                    <i class="fa-solid fa-circle-question"></i>
-                                    <span class="tooltip-box">
-                                        <strong>Schedule Value</strong><br/>
-                                        Enter the number of minutes, hours, or cron string. Next execution timestamp is automatically computed.
-                                    </span>
-                                </span>
-                            </label>
-                            <input type="text" id="form-schedule-value" placeholder="e.g. 15" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                            <label id="schedule-value-label" class="block text-slate-300 font-medium mb-1">Schedule Value *</label>
+                            <input type="text" id="form-schedule-value" placeholder="e.g. 15" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                         </div>
                     </div>
-                    <p id="schedule-help-text" class="text-[11px] text-slate-400">
-                        Runs automatically every <span class="text-indigo-400">X minutes</span>.
-                    </p>
+                    <p id="schedule-help-text" class="text-[11px] text-slate-400"></p>
+
+                    <!-- Day of Week Checkboxes (M-F and Specific Days) -->
+                    <div class="bg-slate-900/70 border border-slate-800 rounded-lg p-2.5 space-y-2">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <label class="text-slate-300 font-medium">
+                                Allowed Days of the Week
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>M–F &amp; Specific Days</strong><br/>Restricts execution to checked days. Click <b>M–F Only</b> for Monday–Friday business schedules, or pick specific days like Tue/Thu.</span>
+                                </span>
+                            </label>
+                            <div class="space-x-1.5 text-[11px]">
+                                <button type="button" onclick="setWeekdayPreset('mf')" class="px-2 py-0.5 rounded bg-indigo-900/70 text-indigo-300 hover:bg-indigo-800">M–F Weekdays</button>
+                                <button type="button" onclick="setWeekdayPreset('all')" class="px-2 py-0.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600">All 7 Days</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 pt-1" id="weekday-checkboxes">
+                            <label class="inline-flex items-center space-x-1.5"><input type="checkbox" value="mon" checked class="day-cb rounded bg-slate-900"><span>Mon</span></label>
+                            <label class="inline-flex items-center space-x-1.5"><input type="checkbox" value="tue" checked class="day-cb rounded bg-slate-900"><span>Tue</span></label>
+                            <label class="inline-flex items-center space-x-1.5"><input type="checkbox" value="wed" checked class="day-cb rounded bg-slate-900"><span>Wed</span></label>
+                            <label class="inline-flex items-center space-x-1.5"><input type="checkbox" value="thu" checked class="day-cb rounded bg-slate-900"><span>Thu</span></label>
+                            <label class="inline-flex items-center space-x-1.5"><input type="checkbox" value="fri" checked class="day-cb rounded bg-slate-900"><span>Fri</span></label>
+                            <label class="inline-flex items-center space-x-1.5"><input type="checkbox" value="sat" checked class="day-cb rounded bg-slate-900"><span>Sat</span></label>
+                            <label class="inline-flex items-center space-x-1.5"><input type="checkbox" value="sun" checked class="day-cb rounded bg-slate-900"><span>Sun</span></label>
+                        </div>
+                    </div>
+
+                    <!-- Holiday Calendar & Downtime Misfire Policy -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-slate-300 mb-1">
+                                Holiday Calendar
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Holiday Logic</strong><br/>Select <b>None</b> for Grant PRO (runs on holidays), or select <b>HELMS / US Federal Holidays</b> to skip or defer holiday runs.</span>
+                                </span>
+                            </label>
+                            <select id="form-holiday-cal" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 mb-1">
+                                On Holiday Action
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Holiday Behavior</strong><br/>• <b>Skip Run:</b> Do not run on the holiday.<br/>• <b>Next Business Day:</b> Shift the run to the next valid non-holiday weekday.<br/>• <b>Ignore:</b> Run normally.</span>
+                                </span>
+                            </label>
+                            <select id="form-holiday-behavior" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                                <option value="skip">Skip Run on Holiday</option>
+                                <option value="next_business_day">Defer to Next Business Day</option>
+                                <option value="ignore">Ignore Holidays (Always Run)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 mb-1">
+                                Server Downtime / Missed Policy
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Missed Job Recovery</strong><br/>Controls what happens if the server was down when this job (especially a once-per-day job) was supposed to run!</span>
+                                </span>
+                            </label>
+                            <select id="form-misfire-policy" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                                <option value="run_once_immediately">Catch Up: Run Once Immediately</option>
+                                <option value="run_within_grace">Catch Up Only Within 4h Grace</option>
+                                <option value="skip_and_log">Skip &amp; Log as 'Missed' Run</option>
+                            </select>
+                        </div>
+                    </div>
 
                     <!-- File Watcher Fields -->
                     <div id="file-watch-block" class="border-t border-slate-700/60 pt-3 space-y-3 hidden">
-                        <div class="text-indigo-300 font-semibold flex items-center">
-                            <i class="fa-solid fa-folder-open mr-2"></i> File Arrival Configuration
+                        <div class="text-cyan-300 font-semibold flex items-center">
+                            <i class="fa-solid fa-folder-open mr-2"></i> File Arrival Trigger Configuration
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-slate-300 mb-1">
-                                    Watch Folder Path *
-                                    <span class="help-bubble">
-                                        <i class="fa-solid fa-circle-question"></i>
-                                        <span class="tooltip-box">
-                                            <strong>Watch Folder</strong><br/>
-                                            The directory on disk to monitor for incoming files. e.g. <code>C:\neldevsrc\incoming</code>.
-                                        </span>
+                                    Watch Folder Path
+                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                        <span class="tooltip-box"><strong>Watch Folder</strong><br/>Directory monitored for incoming files. Leave blank to inherit the Customer's Default Watch Folder!</span>
                                     </span>
                                 </label>
-                                <input type="text" id="form-watch-folder" placeholder="e.g. C:\Data\Incoming or scripts/drops" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <input type="text" id="form-watch-folder" placeholder="e.g. C:\Data\Incoming (or blank for Customer default)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                             </div>
                             <div>
                                 <label class="block text-slate-300 mb-1">
                                     File Pattern
-                                    <span class="help-bubble">
-                                        <i class="fa-solid fa-circle-question"></i>
-                                        <span class="tooltip-box">
-                                            <strong>File Pattern</strong><br/>
-                                            Wildcard pattern matching incoming files. e.g. <code>*.csv</code>, <code>*.txt</code>, <code>data_*.xlsx</code>, or <code>*.*</code>.
-                                        </span>
+                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                        <span class="tooltip-box"><strong>Wildcard Pattern</strong><br/>e.g. <code>*.csv</code>, <code>*.edi</code>, <code>*.*</code>. Waits for copy-lock completion before firing.</span>
                                     </span>
                                 </label>
-                                <input type="text" id="form-watch-pattern" value="*.*" placeholder="e.g. *.csv, *.txt, *.*" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <input type="text" id="form-watch-pattern" value="*.*" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                             </div>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-slate-300 mb-1">
-                                    Action After Successful Run
-                                    <span class="help-bubble">
-                                        <i class="fa-solid fa-circle-question"></i>
-                                        <span class="tooltip-box">
-                                            <strong>Post-Processing Action</strong><br/>
-                                            • <strong>Move to Archive:</strong> moves processed file to archive folder.<br/>
-                                            • <strong>Delete:</strong> deletes file.<br/>
-                                            • <strong>None:</strong> keeps file in place.
-                                        </span>
-                                    </span>
-                                </label>
-                                <select id="form-watch-action" onchange="toggleArchiveAction()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <label class="block text-slate-300 mb-1">Action After Successful Run</label>
+                                <select id="form-watch-action" onchange="toggleArchiveAction()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                                     <option value="none">None (Keep file in folder)</option>
                                     <option value="archive">Move to Archive Folder</option>
                                     <option value="delete">Delete processed file</option>
                                 </select>
                             </div>
                             <div id="archive-folder-container" class="hidden">
-                                <label class="block text-slate-300 mb-1">
-                                    Archive Folder Path
-                                    <span class="help-bubble">
-                                        <i class="fa-solid fa-circle-question"></i>
-                                        <span class="tooltip-box">
-                                            <strong>Archive Folder</strong><br/>
-                                            Target folder where processed files are moved. e.g. <code>C:\neldevsrc\archive</code>.
-                                        </span>
-                                    </span>
-                                </label>
-                                <input type="text" id="form-archive-folder" placeholder="e.g. C:\Data\Archive" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                                <label class="block text-slate-300 mb-1">Archive Folder Path</label>
+                                <input type="text" id="form-archive-folder" placeholder="Blank = Customer Default Archive Folder" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                             </div>
                         </div>
-                        <p class="text-[11px] text-slate-400">
-                            When a matching file arrives, the script executes with the file path passed as argument and environment variable <code class="text-indigo-400">$env:TRIGGER_FILE_PATH</code>.
-                        </p>
                     </div>
                 </div>
 
-                <!-- Advanced Options -->
+                <!-- Interactive Runtime Prompt Parameters Builder -->
+                <div class="border border-slate-700/80 rounded-xl p-3 bg-slate-900/40 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-amber-300 font-semibold flex items-center">
+                            <i class="fa-solid fa-comment-dots mr-2"></i> Interactive Runtime Prompt Parameters
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Ask User for Input at Run Time</strong><br/>Define parameters that pop up and prompt the operator when clicking <b>Run</b>. Injected into <code>{{ParamName}}</code> and <code>$env:PARAM_ParamName</code>! Scheduled runs use the Default value.</span>
+                            </span>
+                        </label>
+                        <button type="button" onclick="addPromptParamRow()" class="px-2.5 py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white text-[11px] font-semibold">
+                            + Add Prompt Question
+                        </button>
+                    </div>
+                    <div id="prompt-params-rows" class="space-y-2"></div>
+                </div>
+
+                <!-- Safeguards & Pause Toggle -->
                 <div class="grid grid-cols-3 gap-3">
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Timeout (Sec)
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Timeout Limit</strong><br/>
-                                    Maximum execution time in seconds. If exceeded, process tree is terminated. Default: <code>3600</code> (1 hour).
-                                </span>
-                            </span>
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i><span class="tooltip-box">Kills runaway process tree if exceeded.</span></span>
                         </label>
-                        <input type="number" id="form-timeout" value="3600" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <input type="number" id="form-timeout" value="3600" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Max Retries
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Max Retries</strong><br/>
-                                    Number of automatic retry attempts upon non-zero exit code (0 to 5).
-                                </span>
-                            </span>
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i><span class="tooltip-box">Automatic retries on non-zero exit code.</span></span>
                         </label>
-                        <input type="number" id="form-retries" value="0" min="0" max="5" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <input type="number" id="form-retries" value="0" min="0" max="10" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Retry Delay (Sec)
-                            <span class="help-bubble">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box">
-                                    <strong>Retry Delay</strong><br/>
-                                    Pause duration in seconds between retry attempts. Default: <code>10</code>.
-                                </span>
-                            </span>
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i><span class="tooltip-box">Seconds to wait before retrying.</span></span>
                         </label>
-                        <input type="number" id="form-retry-delay" value="10" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <input type="number" id="form-retry-delay" value="10" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                 </div>
 
-                <!-- Enabled Checkbox -->
-                <div class="flex items-center pt-2">
-                    <input type="checkbox" id="form-is-enabled" checked class="w-4 h-4 text-indigo-600 rounded bg-slate-900 border-slate-700">
-                    <label for="form-is-enabled" class="ml-2 text-slate-300 font-medium">
-                        Job Enabled &amp; Active
-                        <span class="help-bubble">
-                            <i class="fa-solid fa-circle-question"></i>
-                            <span class="tooltip-box">
-                                <strong>Active Toggle</strong><br/>
-                                Check to enable automatic interval/file watching. Uncheck to pause without deleting.
-                            </span>
-                        </span>
+                <div class="flex items-center justify-between border-t border-slate-700 pt-4">
+                    <label class="inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="form-is-enabled" checked class="w-4 h-4 text-indigo-600 rounded bg-slate-900 border-slate-700">
+                        <span class="ml-2 text-slate-300 font-medium">Job Active (Uncheck to Pause Job)</span>
                     </label>
+                    <div class="flex space-x-3">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 font-medium">Cancel</button>
+                        <button type="submit" class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-md">Save Job</button>
+                    </div>
                 </div>
+            </form>
+        </div>
+    </div>
 
-                <!-- Form Buttons -->
-                <div class="flex justify-end space-x-3 border-t border-slate-700 pt-4">
-                    <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 font-medium transition">
-                        Cancel
-                    </button>
-                    <button type="submit" class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-md transition">
-                        Save Job
+    <!-- ===================================================================== -->
+    <!-- INTERACTIVE RUNTIME PARAMETER PROMPT MODAL -->
+    <!-- ===================================================================== -->
+    <div id="run-prompt-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-amber-500/60 rounded-2xl max-w-md w-full shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h3 class="text-base font-bold text-white flex items-center">
+                    <i class="fa-solid fa-sliders text-amber-400 mr-2"></i> Enter Job Parameters
+                </h3>
+                <button onclick="closeRunPromptModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            </div>
+            <p id="run-prompt-job-label" class="text-xs text-slate-400"></p>
+            <form id="run-prompt-form" onsubmit="submitRunWithPrompts(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="run-prompt-job-id">
+                <div id="run-prompt-fields" class="space-y-3"></div>
+                <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
+                    <button type="button" onclick="closeRunPromptModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
+                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
+                        <i class="fa-solid fa-play mr-1"></i> Launch Job
                     </button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Execution Log Detail Modal -->
-    <div id="log-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <!-- ===================================================================== -->
+    <!-- CUSTOMER FOLDER & DEFAULTS MODAL -->
+    <!-- ===================================================================== -->
+    <div id="customer-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h3 id="customer-modal-title" class="text-base font-bold text-white">Customer Folder &amp; Defaults</h3>
+                <button onclick="closeCustomerModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            </div>
+            <form id="customer-form" onsubmit="handleSaveCustomer(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="cust-form-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 mb-1">Customer / Folder Name *</label>
+                        <input type="text" id="cust-form-name" required placeholder="e.g. HELMS Production" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Short Code *</label>
+                        <input type="text" id="cust-form-code" required placeholder="e.g. HELMS" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono uppercase">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">Description</label>
+                    <input type="text" id="cust-form-desc" placeholder="Customer workflows and notes" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Script Folder Path</label>
+                        <input type="text" id="cust-form-script-dir" placeholder="e.g. scripts/customers/helms or D:\Jobs\HELMS" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Working Directory</label>
+                        <input type="text" id="cust-form-work-dir" placeholder="e.g. D:\Jobs\HELMS\Work" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Incoming Watch Folder</label>
+                        <input type="text" id="cust-form-watch-dir" placeholder="e.g. D:\Jobs\HELMS\Incoming" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Archive Folder</label>
+                        <input type="text" id="cust-form-arch-dir" placeholder="e.g. D:\Jobs\HELMS\Archive" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Target Server Name (Optional)</label>
+                        <input type="text" id="cust-form-server" placeholder="e.g. app-srv-helms01.corp.local" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Execution Mode</label>
+                        <select id="cust-form-exec-mode" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                            <option value="local">Local Server</option>
+                            <option value="remote_winrm">Remote WinRM PowerShell</option>
+                            <option value="remote_ssh">Remote OpenSSH</option>
+                            <option value="remote_agent">Remote Nexus Agent</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Domain Permission</label>
+                        <select id="cust-form-cred" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Batch Queue</label>
+                        <select id="cust-form-queue" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Default Holiday Calendar</label>
+                        <select id="cust-form-holiday" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">Customer Pre-Setup Variables (JSON Key-Value)</label>
+                    <input type="text" id="cust-form-vars" placeholder='{"DB_HOST": "sql-helms", "FTP_FOLDER": "/helms/in"}' class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                </div>
+                <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
+                    <button type="button" onclick="closeCustomerModal()" class="px-4 py-2 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">Save Customer Folder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ENCRYPTED CREDENTIAL VAULT MODAL -->
+    <!-- ===================================================================== -->
+    <div id="credential-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h3 class="text-base font-bold text-white flex items-center"><i class="fa-solid fa-lock text-emerald-400 mr-2"></i> Store Encrypted Credential</h3>
+                <button onclick="closeCredentialModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            </div>
+            <form id="credential-form" onsubmit="handleSaveCredential(event)" class="space-y-3 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 mb-1">Credential Name *</label>
+                        <input type="text" id="cred-form-name" required placeholder="e.g. CORP_SVC_HELMS or FTP_MAIN" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Credential Type *</label>
+                        <select id="cred-form-type" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                            <option value="domain_account">Domain Account (Job Run-As)</option>
+                            <option value="ftp_sftp">FTP / SFTP Site (WinSCP / PS)</option>
+                            <option value="encryption_key">File Encryption Key / Passphrase</option>
+                            <option value="generic_secret">Generic User / Password Secret</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 mb-1">Domain (for Domain Accounts)</label>
+                        <input type="text" id="cred-form-domain" placeholder="e.g. NELNET or SIMULATE" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Username / Key ID</label>
+                        <input type="text" id="cred-form-user" placeholder="e.g. svc_batch_runner" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-slate-300 mb-1">FTP / SFTP Host (Optional)</label>
+                        <input type="text" id="cred-form-host" placeholder="e.g. sftp.partner.com" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 mb-1">Port</label>
+                        <input type="number" id="cred-form-port" placeholder="22 or 21" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">Password / Secret / Passphrase * (AES/Fernet Encrypted in DB)</label>
+                    <input type="password" id="cred-form-secret" required placeholder="Enter secret value" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">WinSCP SSH Host Key Fingerprint (Optional)</label>
+                    <input type="text" id="cred-form-ssh-fp" placeholder="ssh-rsa 2048 xx:xx:..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">Description</label>
+                    <input type="text" id="cred-form-desc" placeholder="Usage notes" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                </div>
+                <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
+                    <button type="button" onclick="closeCredentialModal()" class="px-4 py-2 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Encrypt &amp; Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- RBAC LOGIN / SESSION SWITCHER MODAL -->
+    <!-- ===================================================================== -->
+    <div id="auth-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full shadow-2xl p-6 space-y-4 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h3 class="text-base font-bold text-white flex items-center"><i class="fa-solid fa-user-shield text-emerald-400 mr-2"></i> Scheduler Access Control</h3>
+                <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            </div>
+            <div id="auth-session-info" class="bg-slate-900 border border-slate-700 rounded-lg p-3 space-y-1"></div>
+            <form onsubmit="handleLogin(event)" class="space-y-3">
+                <div>
+                    <label class="block text-slate-300 mb-1">Username</label>
+                    <input type="text" id="login-username" required placeholder="admin, operator, or viewer" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">Password</label>
+                    <input type="password" id="login-password" required placeholder="Password" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                </div>
+                <div class="text-[11px] text-slate-400">
+                    Default local accounts: <code>admin / Admin123!</code>, <code>operator / Operator123!</code>, <code>viewer / Viewer123!</code>
+                </div>
+                <div class="flex justify-between pt-2">
+                    <button type="button" onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300">Clear Token</button>
+                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Sign In</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- EXECUTION LOG DETAIL MODAL -->
+    <!-- ===================================================================== -->
+    <div id="log-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                 <div class="flex items-center space-x-3">
@@ -1004,32 +1258,30 @@
 
             <div class="text-xs text-slate-400 grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-900/60 p-3 rounded-lg border border-slate-700/60">
                 <div><span class="text-slate-500">Started:</span> <span id="log-started" class="text-slate-300">-</span></div>
-                <div><span class="text-slate-500">Finished:</span> <span id="log-finished" class="text-slate-300">-</span></div>
                 <div><span class="text-slate-500">Duration:</span> <span id="log-duration" class="text-slate-300">-</span></div>
                 <div><span class="text-slate-500">Exit Code:</span> <span id="log-exit-code" class="text-slate-300">-</span></div>
+                <div><span class="text-slate-500">Queue:</span> <span id="log-queue" class="text-purple-300">-</span></div>
+                <div><span class="text-slate-500">Server:</span> <span id="log-server" class="text-cyan-300">-</span></div>
+                <div><span class="text-slate-500">Run-As:</span> <span id="log-runas" class="text-emerald-300">-</span></div>
+                <div class="col-span-2"><span class="text-slate-500">Runtime Params:</span> <span id="log-params" class="text-amber-300 font-mono">-</span></div>
             </div>
 
-            <!-- Terminal Output Tabs -->
             <div class="flex-1 flex flex-col min-h-0 space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Console Output</span>
-                </div>
+                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Console Output (Secrets Auto-Redacted)</span>
                 <div class="flex-1 overflow-y-auto bg-black/90 border border-slate-700 rounded-xl p-4 font-mono text-xs space-y-3">
                     <div>
                         <div class="text-slate-500 text-[10px] uppercase font-bold mb-1">Standard Output (stdout)</div>
                         <pre id="log-stdout" class="text-emerald-400 whitespace-pre-wrap leading-relaxed select-text">No output captured.</pre>
                     </div>
                     <div id="log-stderr-container">
-                        <div class="text-rose-400 text-[10px] uppercase font-bold mb-1">Standard Error (stderr)</div>
+                        <div class="text-rose-400 text-[10px] uppercase font-bold mb-1">Standard Error / Diagnostics (stderr)</div>
                         <pre id="log-stderr" class="text-rose-400 whitespace-pre-wrap leading-relaxed select-text"></pre>
                     </div>
                 </div>
             </div>
 
             <div class="flex justify-end border-t border-slate-700 pt-3">
-                <button onclick="closeLogModal()" class="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-medium">
-                    Close
-                </button>
+                <button onclick="closeLogModal()" class="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-medium">Close</button>
             </div>
         </div>
     </div>

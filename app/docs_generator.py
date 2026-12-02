@@ -502,6 +502,53 @@ aws ecs create-service --cluster scheduler-cluster --service-name scheduler-app 
         body_style
     ))
 
+    # =========================================================================
+    # CHAPTER 8: ENTERPRISE V2.0 ORCHESTRATION, VAULT, QUEUES & RBAC
+    # =========================================================================
+    story.append(PageBreak())
+    story.append(Paragraph("8. Enterprise Orchestration: Folders, Queues, Vault &amp; RBAC", h1_style))
+    story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor('#e2e8f0'), spaceAfter=10))
+
+    story.append(Paragraph("A. Customer Job Folders &amp; Inherited Customer Defaults", h2_style))
+    story.append(Paragraph(
+        "Jobs are organized into dedicated Customer Folders alongside a built-in <b>Generic / Internal Support</b> folder "
+        "(<code>GENERIC</code>) for internal IT and non-customer support automation. Each Customer Folder defines inheritable "
+        "defaults: Default Script Folder, Default Working Directory, Default Watch &amp; Archive Folders, Default Target Server, "
+        "Default Domain Account Permission, Default Batch Queue, Default Holiday Calendar, and Pre-Setup Variables.",
+        body_style
+    ))
+
+    story.append(Paragraph("B. Batch Queues (Single-Threaded Serial vs. Multi-Threaded Parallel)", h2_style))
+    story.append(Paragraph("• <b>Single-Thread-Serial (max_concurrency=1):</b> Strict FIFO serial execution preventing job collisions and resource overload.", bullet_style))
+    story.append(Paragraph("• <b>Default-MultiThread (max_concurrency=N):</b> Runs non-blocking jobs concurrently in parallel.", bullet_style))
+    story.append(Paragraph("• <b>Pause Controls:</b> Operators can pause/resume individual jobs, entire Batch Queues, or entire Customer Folders.", bullet_style))
+
+    story.append(Paragraph("C. M–F Weekday Filters, Holiday Logic &amp; Downtime Missed-Job Recovery", h2_style))
+    story.append(Paragraph("• <b>Weekday Filtering:</b> Restrict any interval (every X mins/hours), daily HH:MM schedule, cron, or file trigger to Monday–Friday or custom days.", bullet_style))
+    story.append(Paragraph("• <b>Holiday Calendars:</b> Optional per job/customer (e.g. Grant PRO ignores holidays while HELMS attaches the US Federal Holiday Calendar to Skip or Defer to Next Business Day).", bullet_style))
+    story.append(Paragraph("• <b>Downtime Recovery:</b> Persistent engine heartbeats detect missed schedules while the server was down and apply per-job recovery policies (<code>run_once_immediately</code>, <code>run_within_grace</code>, or <code>skip_and_log</code>).", bullet_style))
+
+    story.append(Paragraph("D. Internal WinSCP FTP/SFTP Polling &amp; Local/Remote Server Execution", h2_style))
+    story.append(Paragraph(
+        "Includes <code>scripts/sample_winscp_ftp_poll.ps1</code> for internal FTP/FTPS/SFTP file polling using WinSCP or PowerShell "
+        "without external MFT dependencies. Jobs can run locally or remotely via <b>WinRM PowerShell Remoting</b>, <b>OpenSSH</b>, or <b>Nexus Remote Agent</b>, "
+        "and scripts can reside purely on the hard drive (<code>script_path</code>) with zero script code stored inside the database.",
+        body_style
+    ))
+
+    story.append(Paragraph("E. Encrypted Credential Vault, Password Rotation &amp; RBAC Security", h2_style))
+    story.append(Paragraph("• <b>AES-Fernet Encryption at Rest:</b> Domain accounts, FTP logins, and file encryption passphrases are encrypted in the database.", bullet_style))
+    story.append(Paragraph("• <b>Automated External Domain Password Rotation:</b> External systems call <code>PUT /api/credentials/by-name/{name}/rotate-password</code> using a least-privilege <code>credential_rotator</code> API Key (see <code>scripts/rotate_domain_password.ps1</code>).", bullet_style))
+    story.append(Paragraph("• <b>Controlled Retrieval &amp; Redaction:</b> Secrets inject into job memory at runtime (auto-redacted from console logs) or can be retrieved by Admins via audited API endpoints.", bullet_style))
+    story.append(Paragraph("• <b>RBAC Roles:</b> <code>admin</code>, <code>operator</code>, <code>credential_rotator</code>, and <code>viewer</code> roles with an immutable Security Audit Trail.", bullet_style))
+
+    story.append(Paragraph("F. Pre-Setup Variables &amp; Interactive Runtime Prompt Parameters", h2_style))
+    story.append(Paragraph(
+        "Define Global and Customer variables (e.g. <code>{{PRIMARY_FTP_HOST}}</code>) and interactive Runtime Prompt Questions "
+        "that ask the operator for input values when launching a job via the Web Dashboard or REST API.",
+        body_style
+    ))
+
     doc.build(story, canvasmaker=NumberedCanvas)
     return output_path
 

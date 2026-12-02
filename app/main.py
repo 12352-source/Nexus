@@ -5,7 +5,7 @@ import sys
 import logging
 from fastapi import FastAPI, Depends
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
@@ -13,12 +13,18 @@ from app.config import settings
 from app.database import init_db, get_db
 from app.scheduler import scheduler_engine
 from app.executor import find_powershell_executable
-from app.models import Job, JobRun
+from app.models import Job, JobRun, Customer, BatchQueue, Credential
 from app.schemas import SystemStatusResponse
+from app.security import is_auth_enforced
 from app.api.jobs import router as jobs_router
 from app.api.runs import router as runs_router
+from app.api.customers import router as customers_router
+from app.api.queues import router as queues_router
+from app.api.holidays import router as holidays_router
+from app.api.variables import router as variables_router
+from app.api.credentials import router as credentials_router
+from app.api.auth import router as auth_router, agent_router
 
-# Setup logging
 logging.basicConfig(
     level=logging.INFO if not settings.DEBUG else logging.DEBUG,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
@@ -28,12 +34,10 @@ logger = logging.getLogger("scheduler.main")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
     logger.info(f"Starting {settings.APP_NAME} in {settings.APP_ENV} mode...")
     init_db()
     scheduler_engine.start()
     yield
-    # Shutdown
     logger.info("Stopping scheduler engine...")
     await scheduler_engine.stop()
     logger.info("Scheduler shutdown complete.")
@@ -41,12 +45,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    description="Cross-platform Cloud Job Scheduler for PowerShell, Batch, and Python scripts with PostgreSQL backend.",
-    version="1.0.0",
+    description=(
+        "Enterprise Multi-Cloud Script Orchestration & Batch Scheduling Platform supporting "
+        "Customer Folders, Single/Multi-Thread Queues, Holiday Logic, Encrypted Credential Vault, "
+        "Remote Execution, Downtime Misfire Recovery, Runtime Parameters, and RBAC."
+    ),
+    version="2.0.0",
     lifespan=lifespan
 )
 
-# CORS middleware for Cloud Run / browser access
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -55,11 +62,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include API Routers
+# Include Enterprise API Routers
 app.include_router(jobs_router)
 app.include_router(runs_router)
+app.include_router(customers_router)
+app.include_router(queues_router)
+app.include_router(holidays_router)
+app.include_router(variables_router)
+app.include_router(credentials_router)
+app.include_router(auth_router)
+app.include_router(agent_router)
 
-# Mount static files
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
@@ -71,12 +84,12 @@ def get_dashboard():
 
 @app.get("/health", tags=["System"])
 def health_check():
-    return {"status": "ok", "app": settings.APP_NAME, "env": settings.APP_ENV}
+    return {"status": "ok", "app": settings.APP_NAME, "env": settings.APP_ENV, "version": "2.0.0"}
 
 
 @app.get("/api/docs/pdf", tags=["Documentation"])
 def download_pdf_documentation():
-    """Serves the complete official Job Scheduler User Guide & Operations Manual as a downloadable PDF."""
+    """Serves the complete official NexusOrchestrator User Guide & Operations Manual as a downloadable PDF."""
     pdf_path = os.path.join(static_dir, "Job_Scheduler_User_Guide.pdf")
     if not os.path.exists(pdf_path):
         from app.docs_generator import generate_pdf_manual
@@ -85,8 +98,8 @@ def download_pdf_documentation():
     return FileResponse(
         pdf_path,
         media_type="application/pdf",
-        filename="Job_Scheduler_User_Guide.pdf",
-        headers={"Content-Disposition": "attachment; filename=Job_Scheduler_User_Guide.pdf"}
+        filename="NexusOrchestrator_User_Guide.pdf",
+        headers={"Content-Disposition": "attachment; filename=NexusOrchestrator_User_Guide.pdf"}
     )
 
 
@@ -99,7 +112,15 @@ def get_help_page():
 def get_system_status(db: Session = Depends(get_db)):
     total_jobs = db.query(Job).count()
     active_jobs = db.query(Job).filter(Job.is_enabled == True).count()
+    paused_jobs = db.query(Job).filter(Job.is_enabled == False).count()
     total_runs = db.query(JobRun).count()
+    queued_runs = db.query(JobRun).filter(JobRun.status == "queued").count()
+    missed_or_rec = db.query(JobRun).filter(
+        JobRun.trigger_type.in_(["misfire_recovery", "missed_downtime"])
+    ).count()
+    customers_cnt = db.query(Customer).count()
+    queues_cnt = db.query(BatchQueue).count()
+    creds_cnt = db.query(Credential).count()
 
     is_windows = platform.system().lower() == "windows"
     ps_detected = find_powershell_executable() is not None
@@ -110,8 +131,15 @@ def get_system_status(db: Session = Depends(get_db)):
         database_type="PostgreSQL" if settings.is_postgres else "SQLite",
         scheduler_running=scheduler_engine.is_running,
         active_jobs_count=active_jobs,
+        paused_jobs_count=paused_jobs,
         total_jobs_count=total_jobs,
         total_runs_count=total_runs,
+        queued_runs_count=queued_runs,
+        missed_or_recovered_count=missed_or_rec,
+        customers_count=customers_cnt,
+        queues_count=queues_cnt,
+        credentials_count=creds_cnt,
+        strict_auth_mode=is_auth_enforced(db),
         platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
         python_version=sys.version.split()[0],
         powershell_detected=ps_detected,

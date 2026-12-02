@@ -14,6 +14,18 @@ else:
     load_dotenv()
 
 
+def _resolve_database_url() -> str:
+    raw = os.getenv("DATABASE_URL", "").strip()
+    if not raw:
+        return f"sqlite:///{(PROJECT_DIR / 'scheduler.db').as_posix()}"
+    if raw.startswith("sqlite:///") and not raw.startswith("sqlite:///:memory:"):
+        rel_part = raw[len("sqlite:///"):]
+        p = Path(rel_part)
+        if not p.is_absolute():
+            return f"sqlite:///{(PROJECT_DIR / p).resolve().as_posix()}"
+    return raw
+
+
 class Settings:
     # Project & Server
     APP_NAME: str = os.getenv("APP_NAME", "NexusOrchestrator")
@@ -25,10 +37,7 @@ class Settings:
     # Database
     # Recommended for production: postgresql://user:password@host:5432/dbname
     # Supports Google Cloud SQL: postgresql+psycopg2://user:password@/dbname?host=/cloudsql/INSTANCE_CONNECTION_NAME
-    DATABASE_URL: str = os.getenv(
-        "DATABASE_URL", 
-        f"sqlite:///{PROJECT_DIR / 'scheduler.db'}"
-    )
+    DATABASE_URL: str = _resolve_database_url()
 
     # Directories
     SCRIPTS_DIR: Path = Path(os.getenv("SCRIPTS_DIR", str(PROJECT_DIR / "scripts")))
@@ -37,11 +46,21 @@ class Settings:
     # Execution paths
     POWERSHELL_PATH: str = os.getenv("POWERSHELL_PATH", "")
     PYTHON_PATH: str = os.getenv("PYTHON_PATH", sys.executable)
+    WINSCP_PATH: str = os.getenv("WINSCP_PATH", "")
+
+    # Security, Credential Encryption & RBAC
+    ENCRYPTION_MASTER_KEY: str = os.getenv("ENCRYPTION_MASTER_KEY", "")
+    MASTER_KEY_FILE: Path = PROJECT_DIR / ".master.key"
+    AUTH_SECRET_KEY: str = os.getenv("AUTH_SECRET_KEY", "nexus-orchestrator-hmac-signing-key-change-in-prod")
+    AUTH_REQUIRED: bool = os.getenv("AUTH_REQUIRED", "false").lower() in ("true", "1", "yes")
+    DEFAULT_ADMIN_PASSWORD: str = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin123!")
+    AGENT_SHARED_SECRET: str = os.getenv("AGENT_SHARED_SECRET", "nexus-remote-agent-secret")
 
     # Scheduler settings
     SCHEDULER_CHECK_INTERVAL_SECONDS: int = int(os.getenv("SCHEDULER_CHECK_INTERVAL_SECONDS", "5"))
     MAX_CONCURRENT_JOBS: int = int(os.getenv("MAX_CONCURRENT_JOBS", "10"))
     DEFAULT_JOB_TIMEOUT_SECONDS: int = int(os.getenv("DEFAULT_JOB_TIMEOUT_SECONDS", "3600"))
+    MISFIRE_THRESHOLD_SECONDS: int = int(os.getenv("MISFIRE_THRESHOLD_SECONDS", "30"))
 
     @property
     def is_postgres(self) -> bool:

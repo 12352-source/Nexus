@@ -1,4 +1,6 @@
 import asyncio
+from dataclasses import dataclass
+import getpass
 import os
 import platform
 import shutil
@@ -8,7 +10,8 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, List, Optional
+import httpx
 import logging
 
 from app.config import settings
@@ -17,12 +20,25 @@ logger = logging.getLogger("scheduler.executor")
 IS_WINDOWS = platform.system().lower() == "windows"
 
 
+@dataclass
+class RunAsAccount:
+    domain: Optional[str]
+    username: str
+    password: str
+    simulate_only: bool = False
+
+    @property
+    def qualified_name(self) -> str:
+        if self.domain and self.domain.upper() not in ("SIMULATE", "LOCAL"):
+            return f"{self.domain}\\{self.username}"
+        return self.username
+
+
 def find_powershell_executable() -> Optional[str]:
     """Detect available PowerShell executable (pwsh or powershell)."""
     if settings.POWERSHELL_PATH and os.path.exists(settings.POWERSHELL_PATH):
         return settings.POWERSHELL_PATH
 
-    # Prefer PowerShell 7+ (pwsh) if installed, fallback to Windows PowerShell
     candidates = ["pwsh", "powershell"] if IS_WINDOWS else ["pwsh"]
     for candidate in candidates:
         path = shutil.which(candidate)
@@ -36,6 +52,23 @@ def find_powershell_executable() -> Optional[str]:
     return None
 
 
+def find_winscp_executable() -> Optional[str]:
+    """Detect WinSCP CLI/COM executable if installed on Windows."""
+    if settings.WINSCP_PATH and os.path.exists(settings.WINSCP_PATH):
+        return settings.WINSCP_PATH
+    found = shutil.which("WinSCP.com") or shutil.which("WinSCP.exe")
+    if found:
+        return found
+    common_paths = [
+        r"C:\Program Files (x86)\WinSCP\WinSCP.com",
+        r"C:\Program Files\WinSCP\WinSCP.com",
+    ]
+    for p in common_paths:
+        if os.path.exists(p):
+            return p
+    return None
+
+
 class ExecutionResult:
     def __init__(self):
         self.exit_code: Optional[int] = None
@@ -46,6 +79,118 @@ class ExecutionResult:
         self.duration_seconds: float = 0.0
         self.status: str = "queued"
         self.error_message: Optional[str] = None
+        self.executed_on_server: str = "localhost"
+        self.executed_as_user: str = getpass.getuser()
+
+
+def _redact_secrets(text: str, secrets_list: Optional[List[str]]) -> str:
+    if not text or not secrets_list:
+        return text
+    redacted = text
+    for s in secrets_list:
+        if s and len(s) >= 3:
+            redacted = redacted.replace(s, "***REDACTED***")
+    return redacted
+
+
+def resolve_disk_script_path(
+    script_path: str,
+    customer_script_folder: Optional[str] = None
+) -> Path:
+    """
+    Resolves a script stored on disk (supports absolute/UNC paths, relative to Customer's
+    default_script_folder, or relative to global SCRIPTS_DIR).
+    """
+    p = Path(script_path)
+    if p.is_absolute():
+        return p
+    if customer_script_folder:
+        cust_candidate = Path(customer_script_folder) / p
+        if cust_candidate.exists():
+            return cust_candidate.resolve()
+    return (settings.SCRIPTS_DIR / p).resolve()
+
+
+async def _execute_via_remote_agent(
+    target_server: str,
+    script_type: str,
+    script_path: Optional[str],
+    script_content: Optional[str],
+    arguments: List[str],
+    working_dir: Optional[str],
+    env_vars: Dict[str, str],
+    timeout_seconds: int,
+    result: ExecutionResult,
+) -> ExecutionResult:
+    url_base = target_server.strip().rstrip("/")
+    if not url_base.startswith("http://") and not url_base.startswith("https://"):
+        url_base = f"http://{url_base}"
+        if ":" not in url_base.split("//", 1)[1]:
+            url_base = f"{url_base}:8080"
+
+    endpoint = f"{url_base}/api/agent/execute"
+    payload = {
+        "script_type": script_type,
+        "script_path": script_path,
+        "script_content": script_content,
+        "arguments": arguments,
+        "working_dir": working_dir,
+        "env_vars": env_vars,
+        "timeout_seconds": timeout_seconds,
+    }
+    headers = {"X-Agent-Secret": settings.AGENT_SHARED_SECRET}
+
+    async with httpx.AsyncClient(timeout=float(timeout_seconds + 15)) as client:
+        resp = await client.post(endpoint, json=payload, headers=headers)
+        if resp.status_code != 200:
+            raise RuntimeError(f"Remote agent {url_base} returned HTTP {resp.status_code}: {resp.text}")
+        data = resp.json()
+        result.exit_code = data.get("exit_code", -1)
+        result.stdout = data.get("stdout", "")
+        result.stderr = data.get("stderr", "")
+        result.status = data.get("status", "failed")
+        result.error_message = data.get("error_message")
+        result.executed_on_server = target_server
+        if data.get("executed_as_user"):
+            result.executed_as_user = data["executed_as_user"]
+    return result
+
+
+def _build_base_command(script_type_lower: str, target_script: str, args_list: List[str]) -> List[str]:
+    if script_type_lower == "powershell":
+        ps_exe = find_powershell_executable()
+        if not ps_exe:
+            raise RuntimeError("PowerShell executable ('pwsh' or 'powershell.exe') was not found on this system.")
+        return [
+            ps_exe,
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy", "Bypass",
+            "-File", target_script
+        ] + args_list
+
+    elif script_type_lower == "batch":
+        if not IS_WINDOWS:
+            wine = shutil.which("wine")
+            if wine:
+                return ["wine", "cmd.exe", "/c", target_script] + args_list
+            raise RuntimeError("Batch (.bat/.cmd) scripts require a Windows environment or remote Windows target.")
+        comspec = os.getenv("COMSPEC", r"C:\Windows\System32\cmd.exe")
+        return [comspec, "/c", target_script] + args_list
+
+    elif script_type_lower == "python":
+        python_exe = settings.PYTHON_PATH or sys.executable
+        return [python_exe, "-u", target_script] + args_list
+
+    elif script_type_lower == "shell":
+        sh_exe = shutil.which("bash") or shutil.which("sh")
+        if not sh_exe:
+            if IS_WINDOWS:
+                raise RuntimeError("Bash/Shell interpreter not found on this Windows host. Use PowerShell or Batch.")
+            sh_exe = "/bin/sh"
+        return [sh_exe, target_script] + args_list
+
+    raise ValueError(f"Unsupported script type: {script_type_lower}")
 
 
 async def run_script(
@@ -55,113 +200,242 @@ async def run_script(
     arguments: Optional[List[str]] = None,
     working_dir: Optional[str] = None,
     env_vars: Optional[Dict[str, str]] = None,
-    timeout_seconds: int = 3600
+    timeout_seconds: int = 3600,
+    execution_mode: str = "local",
+    target_server: Optional[str] = None,
+    run_as: Optional[RunAsAccount] = None,
+    customer_script_folder: Optional[str] = None,
+    secrets_to_redact: Optional[List[str]] = None,
 ) -> ExecutionResult:
     """
-    Executes a script of type 'powershell', 'batch', 'python', or 'shell'.
-    Captures stdout, stderr, exit code, and handles timeout & process termination.
+    Executes a script locally or on a remote server (WinRM, SSH, or Remote Agent),
+    with optional Windows Domain Run-As credentials and automatic secret redaction.
     """
     result = ExecutionResult()
     result.started_at = datetime.now(timezone.utc)
     result.status = "running"
     temp_script_path: Optional[Path] = None
+    temp_wrapper_path: Optional[Path] = None
+
+    redaction_list = list(secrets_to_redact or [])
+    if run_as and run_as.password:
+        redaction_list.append(run_as.password)
 
     try:
+        mode = (execution_mode or "local").lower().strip()
+        server = (target_server or "").strip()
+        args_list = arguments or []
+        merged_env_overrides = dict(env_vars or {})
+
+        winscp_exe = find_winscp_executable()
+        if winscp_exe and "WINSCP_PATH" not in merged_env_overrides:
+            merged_env_overrides["WINSCP_PATH"] = winscp_exe
+
+        if run_as:
+            result.executed_as_user = run_as.qualified_name
+            merged_env_overrides["NEXUS_RUN_AS_USER"] = run_as.qualified_name
+
+        # ----------------------------------------------------------------------
+        # MODE A: REMOTE NEXUS AGENT (HTTP/HTTPS DISPATCH)
+        # ----------------------------------------------------------------------
+        if mode == "remote_agent" and server:
+            # If script is on local disk and not an inline script, optionally read or pass path
+            effective_content = script_content
+            effective_path = script_path
+            if script_path and not script_content:
+                local_candidate = resolve_disk_script_path(script_path, customer_script_folder)
+                if local_candidate.exists():
+                    effective_content = local_candidate.read_text(encoding="utf-8")
+                    effective_path = None
+
+            await _execute_via_remote_agent(
+                target_server=server,
+                script_type=script_type,
+                script_path=effective_path,
+                script_content=effective_content,
+                arguments=args_list,
+                working_dir=working_dir,
+                env_vars=merged_env_overrides,
+                timeout_seconds=timeout_seconds,
+                result=result,
+            )
+            result.stdout = _redact_secrets(result.stdout, redaction_list)
+            result.stderr = _redact_secrets(result.stderr, redaction_list)
+            return result
+
         # Resolve working directory
         if working_dir and os.path.exists(working_dir):
             cwd = working_dir
+        elif customer_script_folder and os.path.exists(customer_script_folder):
+            cwd = customer_script_folder
         else:
             cwd = str(settings.SCRIPTS_DIR)
 
-        # Prepare environment
         execution_env = os.environ.copy()
-        if env_vars:
-            execution_env.update(env_vars)
+        execution_env.update(merged_env_overrides)
 
-        # Prepare script file
-        target_script = ""
-        if script_path:
-            p = Path(script_path)
-            if not p.is_absolute():
-                p = settings.SCRIPTS_DIR / p
-            if not p.exists():
-                raise FileNotFoundError(f"Script file not found: {p}")
-            target_script = str(p.resolve())
-        elif script_content:
-            # Inline script - write to temporary file
-            suffix_map = {
-                "powershell": ".ps1",
-                "batch": ".bat",
-                "python": ".py",
-                "shell": ".sh"
-            }
-            suffix = suffix_map.get(script_type.lower(), ".txt")
-            temp_file = tempfile.NamedTemporaryFile(
-                mode="w",
-                suffix=suffix,
-                dir=settings.TEMP_DIR,
-                delete=False,
-                encoding="utf-8"
-            )
-            temp_file.write(script_content)
-            temp_file.flush()
-            temp_file.close()
-            temp_script_path = Path(temp_file.name)
-            target_script = str(temp_script_path.resolve())
-        else:
-            raise ValueError("Either script_path or script_content must be provided.")
-
-        args_list = arguments or []
-
-        # Determine command invocation based on script_type
-        script_type_lower = script_type.lower()
-        cmd: List[str] = []
-
-        if script_type_lower == "powershell":
+        # ----------------------------------------------------------------------
+        # MODE B: REMOTE WINRM (POWERSHELL REMOTING INVOKE-COMMAND)
+        # ----------------------------------------------------------------------
+        if mode == "remote_winrm" and server and server.lower() not in ("localhost", "127.0.0.1"):
             ps_exe = find_powershell_executable()
             if not ps_exe:
-                raise RuntimeError("PowerShell executable ('pwsh' or 'powershell.exe') was not found on this system.")
-            cmd = [
-                ps_exe,
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy", "Bypass",
-                "-File", target_script
-            ] + args_list
+                raise RuntimeError("PowerShell is required for WinRM remote execution.")
+            result.executed_on_server = server
 
-        elif script_type_lower == "batch":
-            if not IS_WINDOWS:
-                # Check for wine or throw informative error
-                wine = shutil.which("wine")
-                if wine:
-                    cmd = ["wine", "cmd.exe", "/c", target_script] + args_list
-                else:
-                    raise RuntimeError("Batch (.bat/.cmd) scripts require a Windows environment or container.")
+            # Load script content from disk if script_path was specified locally
+            remote_script_body = script_content
+            if not remote_script_body and script_path:
+                local_file = resolve_disk_script_path(script_path, customer_script_folder)
+                if local_file.exists():
+                    remote_script_body = local_file.read_text(encoding="utf-8")
+
+            execution_env["_NEXUS_WINRM_HOST"] = server
+            execution_env["_NEXUS_WINRM_ARGS_JSON"] = subprocess.list2cmdline(args_list)
+            if run_as:
+                execution_env["_NEXUS_WINRM_USER"] = run_as.qualified_name
+                execution_env["_NEXUS_WINRM_PASS"] = run_as.password
+
+            if remote_script_body:
+                execution_env["_NEXUS_WINRM_CODE"] = remote_script_body
+                wrapper_code = r"""
+$ErrorActionPreference = 'Stop'
+$cred = $null
+if ($env:_NEXUS_WINRM_USER -and $env:_NEXUS_WINRM_PASS) {
+    $sec = ConvertTo-SecureString $env:_NEXUS_WINRM_PASS -AsPlainText -Force
+    $cred = New-Object System.Management.Automation.PSCredential($env:_NEXUS_WINRM_USER, $sec)
+}
+$sb = [ScriptBlock]::Create($env:_NEXUS_WINRM_CODE)
+$invokeParams = @{
+    ComputerName = $env:_NEXUS_WINRM_HOST
+    ScriptBlock  = $sb
+}
+if ($cred) { $invokeParams['Credential'] = $cred }
+Invoke-Command @invokeParams
+"""
             else:
-                comspec = os.getenv("COMSPEC", r"C:\Windows\System32\cmd.exe")
-                # Format cmd invocation
-                cmd = [comspec, "/c", target_script] + args_list
+                execution_env["_NEXUS_WINRM_REMOTE_PATH"] = script_path or ""
+                wrapper_code = r"""
+$ErrorActionPreference = 'Stop'
+$cred = $null
+if ($env:_NEXUS_WINRM_USER -and $env:_NEXUS_WINRM_PASS) {
+    $sec = ConvertTo-SecureString $env:_NEXUS_WINRM_PASS -AsPlainText -Force
+    $cred = New-Object System.Management.Automation.PSCredential($env:_NEXUS_WINRM_USER, $sec)
+}
+$invokeParams = @{
+    ComputerName = $env:_NEXUS_WINRM_HOST
+    ScriptBlock  = { param($p, $a) & $p $a }
+    ArgumentList = @($env:_NEXUS_WINRM_REMOTE_PATH, $env:_NEXUS_WINRM_ARGS_JSON)
+}
+if ($cred) { $invokeParams['Credential'] = $cred }
+Invoke-Command @invokeParams
+"""
+            wf = tempfile.NamedTemporaryFile(mode="w", suffix=".ps1", dir=settings.TEMP_DIR, delete=False, encoding="utf-8")
+            wf.write(wrapper_code)
+            wf.close()
+            temp_wrapper_path = Path(wf.name)
+            cmd = [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(temp_wrapper_path)]
 
-        elif script_type_lower == "python":
-            python_exe = settings.PYTHON_PATH or sys.executable
-            cmd = [python_exe, "-u", target_script] + args_list
+        # ----------------------------------------------------------------------
+        # MODE C: REMOTE OPENSSH (SSH TO LINUX OR WINDOWS SERVER)
+        # ----------------------------------------------------------------------
+        elif mode == "remote_ssh" and server and server.lower() not in ("localhost", "127.0.0.1"):
+            ssh_exe = shutil.which("ssh")
+            if not ssh_exe:
+                raise RuntimeError("OpenSSH client ('ssh') not found on scheduler host.")
+            result.executed_on_server = server
+            ssh_target = f"{run_as.username}@{server}" if (run_as and run_as.username) else server
+            remote_cmd = f"{script_path} {' '.join(args_list)}".strip() if script_path else "sh -s"
+            cmd = [ssh_exe, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", ssh_target, remote_cmd]
 
-        elif script_type_lower == "shell":
-            sh_exe = shutil.which("bash") or shutil.which("sh")
-            if not sh_exe:
-                if IS_WINDOWS:
-                    raise RuntimeError("Bash/Shell interpreter not found on this Windows host. Use PowerShell or Batch.")
-                else:
-                    sh_exe = "/bin/sh"
-            cmd = [sh_exe, target_script] + args_list
-
+        # ----------------------------------------------------------------------
+        # MODE D: LOCAL EXECUTION (WITH OPTIONAL WINDOWS DOMAIN RUN-AS)
+        # ----------------------------------------------------------------------
         else:
-            raise ValueError(f"Unsupported script type: {script_type}")
+            result.executed_on_server = server or "localhost"
+            target_script = ""
+            if script_path:
+                resolved = resolve_disk_script_path(script_path, customer_script_folder)
+                if not resolved.exists():
+                    raise FileNotFoundError(f"Script file not found on disk: {resolved}")
+                target_script = str(resolved)
+            elif script_content:
+                suffix_map = {
+                    "powershell": ".ps1",
+                    "batch": ".bat",
+                    "python": ".py",
+                    "shell": ".sh"
+                }
+                suffix = suffix_map.get(script_type.lower(), ".txt")
+                temp_file = tempfile.NamedTemporaryFile(
+                    mode="w",
+                    suffix=suffix,
+                    dir=settings.TEMP_DIR,
+                    delete=False,
+                    encoding="utf-8"
+                )
+                temp_file.write(script_content)
+                temp_file.flush()
+                temp_file.close()
+                temp_script_path = Path(temp_file.name)
+                target_script = str(temp_script_path.resolve())
+            else:
+                raise ValueError("Either script_path or script_content must be provided.")
 
-        logger.info(f"Executing command: {' '.join(cmd)} (cwd={cwd})")
+            base_cmd = _build_base_command(script_type.lower(), target_script, args_list)
 
-        # Launch process asynchronously
-        start_time = time.monotonic()
+            # Check if real Windows Domain Account impersonation is requested
+            current_os_user = getpass.getuser().lower()
+            should_impersonate = (
+                IS_WINDOWS
+                and run_as is not None
+                and not run_as.simulate_only
+                and (run_as.domain or "").upper() not in ("SIMULATE", "TEST_SIMULATE")
+                and run_as.username.lower() != current_os_user
+            )
+
+            if should_impersonate and run_as is not None:
+                ps_exe = find_powershell_executable()
+                if not ps_exe:
+                    raise RuntimeError("PowerShell is required for Windows Domain Run-As process invocation.")
+                execution_env["_NEXUS_RUNAS_DOMAIN"] = run_as.domain or ""
+                execution_env["_NEXUS_RUNAS_USER"] = run_as.username
+                execution_env["_NEXUS_RUNAS_PASS"] = run_as.password
+                execution_env["_NEXUS_RUNAS_EXE"] = base_cmd[0]
+                execution_env["_NEXUS_RUNAS_ARGS"] = subprocess.list2cmdline(base_cmd[1:])
+                execution_env["_NEXUS_RUNAS_CWD"] = cwd
+
+                runas_ps = r"""
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $env:_NEXUS_RUNAS_EXE
+$psi.Arguments = $env:_NEXUS_RUNAS_ARGS
+$psi.WorkingDirectory = $env:_NEXUS_RUNAS_CWD
+$psi.UseShellExecute = $false
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+if ($env:_NEXUS_RUNAS_DOMAIN) { $psi.Domain = $env:_NEXUS_RUNAS_DOMAIN }
+$psi.UserName = $env:_NEXUS_RUNAS_USER
+$sec = ConvertTo-SecureString $env:_NEXUS_RUNAS_PASS -AsPlainText -Force
+$psi.Password = $sec
+$proc = [System.Diagnostics.Process]::Start($psi)
+$stdout = $proc.StandardOutput.ReadToEnd()
+$stderr = $proc.StandardError.ReadToEnd()
+$proc.WaitForExit()
+if ($stdout) { [Console]::Out.Write($stdout) }
+if ($stderr) { [Console]::Error.Write($stderr) }
+exit $proc.ExitCode
+"""
+                wf = tempfile.NamedTemporaryFile(mode="w", suffix=".ps1", dir=settings.TEMP_DIR, delete=False, encoding="utf-8")
+                wf.write(runas_ps)
+                wf.close()
+                temp_wrapper_path = Path(wf.name)
+                cmd = [ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(temp_wrapper_path)]
+            else:
+                cmd = base_cmd
+
+        safe_cmd_log = _redact_secrets(" ".join(cmd), redaction_list)
+        logger.info(f"Executing ({mode} on {result.executed_on_server} as {result.executed_as_user}): {safe_cmd_log}")
+
         process = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
@@ -171,14 +445,13 @@ async def run_script(
         )
 
         try:
-            # Wait for execution with timeout
             stdout_data, stderr_data = await asyncio.wait_for(
                 process.communicate(),
                 timeout=float(timeout_seconds)
             )
             result.exit_code = process.returncode
-            result.stdout = stdout_data.decode("utf-8", errors="replace")
-            result.stderr = stderr_data.decode("utf-8", errors="replace")
+            result.stdout = _redact_secrets(stdout_data.decode("utf-8", errors="replace"), redaction_list)
+            result.stderr = _redact_secrets(stderr_data.decode("utf-8", errors="replace"), redaction_list)
 
             if result.exit_code == 0:
                 result.status = "success"
@@ -191,7 +464,6 @@ async def run_script(
             result.error_message = f"Job timed out after {timeout_seconds} seconds. Terminating process tree..."
             logger.warning(result.error_message)
 
-            # Terminate process tree
             try:
                 if IS_WINDOWS:
                     subprocess.run(
@@ -209,7 +481,7 @@ async def run_script(
     except Exception as e:
         logger.error(f"Error during job execution: {e}", exc_info=True)
         result.status = "failed"
-        result.error_message = str(e)
+        result.error_message = _redact_secrets(str(e), redaction_list)
         result.exit_code = -1
 
     finally:
@@ -218,11 +490,11 @@ async def run_script(
             result.duration_seconds = round(
                 (result.finished_at - result.started_at).total_seconds(), 3
             )
-        # Clean up temporary inline script file
-        if temp_script_path and temp_script_path.exists():
-            try:
-                temp_script_path.unlink()
-            except Exception:
-                pass
+        for tmp in (temp_script_path, temp_wrapper_path):
+            if tmp and tmp.exists():
+                try:
+                    tmp.unlink()
+                except Exception:
+                    pass
 
     return result
