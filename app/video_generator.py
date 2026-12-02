@@ -74,7 +74,7 @@ SCENES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "chapter": "CHAPTER 1 OF 7",
+        "chapter": "CHAPTER 1 OF 8",
         "step_badge": "VIDEO 1 • POWERSHELL & INTERNAL FTP",
         "title": "Disk-Based Scripts & Self-Service WinSCP FTP Polling",
         "narration": (
@@ -103,7 +103,7 @@ SCENES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "chapter": "CHAPTER 2 OF 7",
+        "chapter": "CHAPTER 2 OF 8",
         "step_badge": "VIDEO 2 • SCHEDULING & HOLIDAYS",
         "title": "M–F Weekdays, Intervals, Daily Schedules & Holiday Logic",
         "narration": (
@@ -132,7 +132,7 @@ SCENES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "chapter": "CHAPTER 3 OF 7",
+        "chapter": "CHAPTER 3 OF 8",
         "step_badge": "VIDEO 3 • FILE ARRIVAL TRIGGERS",
         "title": "Automated File Arrival Triggers & Safe Archiving",
         "narration": (
@@ -159,7 +159,7 @@ SCENES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "chapter": "CHAPTER 4 OF 7",
+        "chapter": "CHAPTER 4 OF 8",
         "step_badge": "VIDEO 4 • FOLDERS, QUEUES & DEFAULTS",
         "title": "Customer Job Folders, Inherited Defaults & Batch Queues",
         "narration": (
@@ -188,7 +188,7 @@ SCENES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "chapter": "CHAPTER 5 OF 7",
+        "chapter": "CHAPTER 5 OF 8",
         "step_badge": "VIDEO 5 • VAULT, RBAC & PROMPTS",
         "title": "Encrypted Vault, Password Rotation, RBAC & Runtime Prompts",
         "narration": (
@@ -215,7 +215,7 @@ SCENES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "chapter": "CHAPTER 6 OF 7",
+        "chapter": "CHAPTER 6 OF 8",
         "step_badge": "VIDEO 6 • RECOVERY & REMOTE SERVERS",
         "title": "Downtime Missed-Job Recovery, Remote Execution & Logs",
         "narration": (
@@ -242,32 +242,60 @@ SCENES: List[Dict[str, Any]] = [
         ],
     },
     {
-        "chapter": "CHAPTER 7 OF 7",
-        "step_badge": "VIDEO 7 • MULTI-CLOUD DEPLOYMENT",
-        "title": "Portable Deployment: AWS, Google Cloud & On-Premises",
+        "chapter": "CHAPTER 7 OF 8",
+        "step_badge": "VIDEO 7 • CLOUD DEPLOYMENT (GCP & AWS)",
+        "title": "Multi-Cloud Portability: Google Cloud & AWS",
         "narration": (
-            "Chapter Seven: Multi-Cloud and On-Premises Portability. "
+            "Chapter Seven: Multi-Cloud Portability on Google Cloud and Amazon Web Services. "
             "Because Nexus Orchestrator is built on open enterprise standards with PostgreSQL and SQLAlchemy, "
-            "it deploys seamlessly to Google Cloud Run and Cloud SQL, Amazon Web Services ECS Fargate, EC2 Windows Server, and Amazon RDS, "
-            "or on-premises servers behind your corporate firewall. "
-            "Complete documentation, field-level help bubbles, and a printable PDF operations manual are built directly into the application. "
-            "Thank you for watching this overview of Nexus Orchestrator."
+            "it deploys seamlessly to Google Cloud Run and Cloud SQL, or to Amazon Web Services using ECS Fargate, "
+            "EC2 Windows Server, and Amazon RDS PostgreSQL with zero vendor lock-in."
         ),
         "bullets": [
             "Google Cloud (GCP): Turnkey Cloud Run container or GCE Windows VM + Cloud SQL PostgreSQL",
             "Amazon Web Services (AWS): ECS Fargate or EC2 Windows Server 2022 + Amazon RDS PostgreSQL",
-            "On-Premises & Private Cloud: Native Windows Server service startup or 1-command Docker Compose",
-            "Built-in Help Bubbles on every field + Printable PDF Manual + Interactive API Docs",
+            "12-Factor Configuration: Environment-driven DATABASE_URL and ENCRYPTION_MASTER_KEY",
+            "Universal Docker Support: Single-command docker compose up for isolated container stacks",
         ],
-        "window_title": "Enterprise Deployment Targets — GCP, AWS & On-Premises",
+        "window_title": "Cloud Deployment Targets — GCP & AWS",
         "code_lines": [
-            ("header", "MULTI-CLOUD & ON-PREM DEPLOYMENT OPTIONS"),
+            ("header", "CLOUD DEPLOYMENT OPTIONS"),
             ("info",   "• Google Cloud : Cloud Run / GCE Windows VM + Cloud SQL Postgres 16"),
             ("amber",  "• AWS Cloud    : ECS Fargate / EC2 Windows + Amazon RDS Postgres 16"),
-            ("ok",     "• On-Premises  : Windows Server (setup_windows_startup.ps1) / Docker"),
+            ("ok",     "• Containers   : Docker & Docker Compose with PowerShell Core pwsh"),
             ("plain",  "------------------------------------------------------------"),
-            ("ok",     "✓ 37 Automated Verification Suites Passing (100%)"),
-            ("ok",     "✓ Ready for Enterprise Production Rollout"),
+            ("ok",     "✓ Zero Proprietary Cloud Lock-In"),
+            ("ok",     "✓ Portable Across Cloud Providers in Minutes"),
+        ],
+    },
+    {
+        "chapter": "CHAPTER 8 OF 8",
+        "step_badge": "VIDEO 8 • WINDOWS SERVER INSTALLATION",
+        "title": "On-Premises & Dedicated Windows Server Setup",
+        "narration": (
+            "Chapter Eight: Dedicated Windows Server Installation. "
+            "For on-premises datacenters, VMware, or dedicated Windows Server hosts, installation takes just minutes. "
+            "After verifying Python, WinSCP, and an Active Directory service account with Log On As A Service rights, "
+            "run install windows server dot P S 1. "
+            "The installer builds the virtual environment, generates a 256-bit encryption master key, configures Windows Firewall, "
+            "and registers Nexus Orchestrator as an automatic boot-time Windows Service. "
+            "Thank you for watching this complete overview of Nexus Orchestrator."
+        ),
+        "bullets": [
+            "Prerequisites: Windows Server 2019/2022/2025, 64-bit Python 3.11+, PowerShell & WinSCP",
+            "Active Directory Service Account with Log on as a service & UNC network share access",
+            "Turnkey Installer (install_windows_server.ps1) generates 256-bit Fernet key & firewall rule",
+            "Runs headless at server boot via NSSM Windows Service or Boot Scheduled Task + optional IIS SSL",
+        ],
+        "window_title": "Windows Server 2019 / 2022 / 2025 Production Setup",
+        "code_lines": [
+            ("header", "TURNKEY WINDOWS SERVER INSTALLATION"),
+            ("info",   "PS> git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\\NexusOrchestrator"),
+            ("amber",  "PS> cd C:\\NexusOrchestrator"),
+            ("ok",     "PS> .\\install_windows_server.ps1 -Port 8080"),
+            ("plain",  "------------------------------------------------------------"),
+            ("ok",     "✓ Registered Windows Service 'NexusOrchestrator' (SERVICE_AUTO_START)"),
+            ("ok",     "✓ 37 Automated Verification Suites Passing • Production Ready"),
         ],
     },
 ]
@@ -468,21 +496,21 @@ def _render_scene_frame(
     draw.rectangle((0, 955, WIDTH, HEIGHT), fill=(15, 23, 42))
     draw.line((0, 955, WIDTH, 955), fill=(51, 65, 85), width=2)
 
-    # Chapter Pills Row
+    # Chapter Pills Row (9 pills: Intro + 8 Chapters)
     pill_labels = [
-        "Intro", "1. PS & FTP", "2. M-F & Hol", "3. File Drop",
-        "4. Queues/Cust", "5. Vault/RBAC", "6. Recovery", "7. GCP & AWS"
+        "Intro", "1. PS/FTP", "2. M-F/Hol", "3. FileDrop",
+        "4. Queues", "5. Vault", "6. Recovery", "7. Cloud", "8. WinSrv"
     ]
     px = 56
-    pill_w = 212
+    pill_w = 190
     for idx, plabel in enumerate(pill_labels):
         is_curr = idx == scene_idx
         is_done = idx < scene_idx
         p_fill = (79, 70, 229) if is_curr else ((6, 78, 59) if is_done else (30, 41, 59))
         p_border = (129, 140, 248) if is_curr else ((16, 185, 129) if is_done else (51, 65, 85))
         _draw_rounded_box(draw, (px, 972, px + pill_w, 1012), radius=10, fill=p_fill, outline=p_border, width=2)
-        draw.text((px + 16, 980), plabel, font=FONT_BOLD_SM, fill=(255, 255, 255) if (is_curr or is_done) else (148, 163, 184))
-        px += pill_w + 15
+        draw.text((px + 14, 980), plabel, font=FONT_BOLD_SM, fill=(255, 255, 255) if (is_curr or is_done) else (148, 163, 184))
+        px += pill_w + 12
 
     # Progress Scrubber Bar
     bar_x1, bar_y1, bar_x2, bar_y2 = 56, 1032, 1680, 1048

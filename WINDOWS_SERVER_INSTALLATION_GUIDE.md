@@ -1,0 +1,274 @@
+# Windows Server Enterprise Installation Guide
+**NexusOrchestrator Enterprise Automation & Batch Scheduling Platform**
+*On-Premises, VMware / Hyper-V, and Dedicated Windows Server 2019 / 2022 / 2025 Deployment*
+
+---
+
+## Table of Contents
+1. [Architecture & Server Sizing](#1-architecture--server-sizing)
+2. [Pre-Installation Prerequisites Checklist](#2-pre-installation-prerequisites-checklist)
+3. [Step-by-Step Production Installation](#3-step-by-step-production-installation)
+   - [Step 1: Install Prerequisite Runtimes](#step-1-install-prerequisite-runtimes)
+   - [Step 2: Deploy Application Files to C:\NexusOrchestrator](#step-2-deploy-application-files-to-cnexusorchestrator)
+   - [Step 3: Build Virtual Environment & Install Packages](#step-3-build-virtual-environment--install-packages)
+   - [Step 4: Configure Production .env, PostgreSQL & Master Encryption Key](#step-4-configure-production-env-postgresql--master-encryption-key)
+   - [Step 5: Open Windows Defender Firewall Port](#step-5-open-windows-defender-firewall-port)
+   - [Step 6: Register as a Persistent Windows Service (Auto-Start on Boot)](#step-6-register-as-a-persistent-windows-service-auto-start-on-boot)
+4. [Optional: HTTPS / SSL Termination with IIS Reverse Proxy](#4-optional-https--ssl-termination-with-iis-reverse-proxy)
+5. [Post-Installation Verification, Backups & Upgrades](#5-post-installation-verification-backups--upgrades)
+
+---
+
+## 1. Architecture & Server Sizing
+
+Running **NexusOrchestrator** directly on Windows Server provides native access to **Windows PowerShell 5.1 & PowerShell 7 (`pwsh`)**, **Windows Command Prompt (`cmd.exe` / `.bat`)**, **WinSCP** `.NET/COM assemblies, **Active Directory Domain Accounts**, **WinRM Remote Execution**, and corporate **SMB/UNC network shares** (`\\fileserver\incoming`).
+
+```
+  [Corporate Browser / API Client]
+                 │
+                 ▼  HTTPS :443 (IIS Reverse Proxy) or HTTP :8080
+  ┌──────────────────────────────────────────────────────────────────┐
+  │            WINDOWS SERVER 2019 / 2022 / 2025 HOST                │
+  │                                                                  │
+  │  Windows Service: NexusOrchestrator (AD Service Account)         │
+  │   ├── FastAPI / Uvicorn Web & REST Control Plane                 │
+  │   ├── Cron, Interval, M-F Weekday & Holiday Scheduler Loop       │
+  │   ├── Local & UNC Folder File Arrival Watcher                    │
+  │   ├── Single-Thread & Multi-Thread Batch Queue Dispatcher        │
+  │   └── Subprocess & Remote Executor (PS, WinSCP, Batch, Python)   │
+  └──────────────┬───────────────────────────────────┬───────────────┘
+                 │                                   │
+                 ▼                                   ▼
+  [PostgreSQL 16 / SQLite DB]         [SMB Shares / Remote WinRM Hosts]
+  (AES-Fernet Encrypted Vault)        (\\corp-nas\drops, App Servers)
+```
+
+### Recommended Server Sizing
+| Environment Tier | Scheduled Jobs | vCPU / RAM | Disk Storage | Database |
+| :--- | :--- | :--- | :--- | :--- |
+| **Departmental / Pilot** | 1 – 30 jobs | 2 vCPU, 4 GB RAM | 40 GB SSD | Local SQLite or PostgreSQL 16 |
+| **Standard Production** | 30 – 200 jobs | 4 vCPU, 8 GB RAM | 80 GB SSD | PostgreSQL 16 (Dedicated or Local) |
+| **Enterprise Heavy** | 200+ jobs / heavy file ETL | 8 vCPU, 16 GB RAM | 150+ GB NVMe/SSD | High-Availability PostgreSQL 16 |
+
+---
+
+## 2. Pre-Installation Prerequisites Checklist
+
+Verify that all of the following prerequisites exist **prior to starting deployment**:
+
+### A. Operating System & Administrative Access
+- [ ] **Windows Server 2019, 2022, or 2025** (64-bit Standard or Datacenter) with latest cumulative updates applied.
+- [ ] Local **Administrator** privileges on the server to install runtimes, configure firewall rules, and register the Windows Service.
+
+### B. Required Software Runtimes on the Host
+- [ ] **Python 3.11 – 3.13 (64-bit Windows Installer):**
+  - Install for **All Users** into `C:\Program Files\Python313` (check *"Add python.exe to PATH"*).
+  - Verify in PowerShell: `python --version`
+- [ ] **PowerShell:**
+  - Windows PowerShell 5.1 is built into Windows Server; **PowerShell 7+ (`pwsh`)** is also supported and recommended (`msiexec` or `winget install Microsoft.PowerShell`).
+- [ ] **WinSCP (Required for internal FTP / FTPS / SFTP polling jobs):**
+  - Install standard free **WinSCP** (`https://winscp.net`) to `C:\Program Files (x86)\WinSCP\` so both `WinSCP.com` and `WinSCPnet.dll` are available to PowerShell jobs.
+- [ ] **Git for Windows** (if cloning/updating directly from corporate GitLab) **OR** access to copy the release ZIP package.
+- [ ] **NSSM (`nssm.exe` — Non-Sucking Service Manager)** *(Recommended)*:
+  - Lightweight service wrapper used to run Python/Uvicorn as a native resilient Windows Service in `services.msc` with automatic restart-on-failure and stdout/stderr log rotation.
+
+### C. Active Directory Service Account & Windows Rights
+- [ ] Provision a dedicated Active Directory domain service account (e.g., `CORP\svc_nexus_orch`) with a non-expiring or managed password.
+- [ ] Grant `CORP\svc_nexus_orch` the following rights in **Local Security Policy (`secpol.msc` &rarr; Local Policies &rarr; User Rights Assignment)**:
+  - **Log on as a service** (`SeServiceLogonRight`) — required for running the Windows Service headless at boot without an interactive user login.
+  - **Log on as a batch job** (`SeBatchLogonRight`) — required if using Windows Task Scheduler boot mode or Domain Run-As child jobs.
+  - **Adjust memory quotas for a process** & **Replace a process level token** — recommended if jobs impersonate secondary domain accounts via Run-As credentials.
+- [ ] Grant `CORP\svc_nexus_orch` **Modify / Read & Execute** NTFS permissions on:
+  - `C:\NexusOrchestrator` (application, `.venv`, `temp`, and logs)
+  - Customer script directories (e.g., `D:\Jobs\...`)
+  - Any watched corporate UNC network shares (e.g., `\\fileserver\incoming` and `\\fileserver\archive`).
+
+### D. Database Backend Prerequisite
+- [ ] **Production Recommended — PostgreSQL 15 or 16+:**
+  - Either an existing enterprise PostgreSQL server/cluster or PostgreSQL 16 installed on Windows.
+  - Pre-create an empty database and dedicated application user:
+    ```sql
+    CREATE USER scheduler_app WITH PASSWORD 'YourStrongDbPassword!';
+    CREATE DATABASE scheduler_db OWNER scheduler_app;
+    ```
+- [ ] **Alternative — Built-In SQLite (Single-Server Turnkey):**
+  - Requires zero external database installation; automatically creates `C:\NexusOrchestrator\scheduler.db`.
+
+### E. Network & Firewall Clearances
+- [ ] **Inbound TCP `8080`** (direct dashboard/API) or **Inbound TCP `443`** (when using IIS Reverse Proxy with SSL).
+- [ ] **Outbound TCP `5432`** to PostgreSQL host (if database is on a separate server).
+- [ ] **Outbound TCP `21` / `22` / `990`** to partner FTP/FTPS/SFTP servers (if running internal FTP polling jobs).
+- [ ] **Outbound TCP `5985` / `5986`** (WinRM) or **`22`** (SSH) to target internal servers (if dispatching remote server jobs).
+
+---
+
+## 3. Step-by-Step Production Installation
+
+Open an **Elevated PowerShell (Run as Administrator)** window on the Windows Server and complete the steps below (or run the automated installer script `.\install_windows_server.ps1`).
+
+### Step 1: Install Prerequisite Runtimes
+If Python 3.13, Git, WinSCP, or NSSM are not yet installed and `winget` / internet access is available (otherwise run their standard `.msi`/`.exe` installers offline):
+```powershell
+winget install --id Python.Python.3.13 -e --scope machine
+winget install --id Git.Git -e --scope machine
+winget install --id WinSCP.WinSCP -e --scope machine
+winget install --id NSSM.NSSM -e --scope machine
+```
+*(Close and reopen Administrative PowerShell so updated `PATH` variables load).*
+
+---
+
+### Step 2: Deploy Application Files to `C:\NexusOrchestrator`
+Clone from GitLab (or extract your deployment archive into `C:\NexusOrchestrator`):
+```powershell
+git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\NexusOrchestrator
+Set-Location C:\NexusOrchestrator
+```
+
+---
+
+### Step 3: Build Virtual Environment & Install Packages
+```powershell
+cd C:\NexusOrchestrator
+
+# Create isolated virtual environment
+python -m venv .venv
+
+# Upgrade pip and install locked production dependencies
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\pip.exe install -r requirements.txt
+```
+*(For air-gapped Windows Servers without internet access: build a `wheels\` folder on a connected workstation using `pip download -r requirements.txt -d wheels` and install offline via `.\.venv\Scripts\pip.exe install --no-index --find-links=wheels -r requirements.txt`).*
+
+---
+
+### Step 4: Configure Production `.env`, PostgreSQL & Master Encryption Key
+1. Copy the template configuration file:
+   ```powershell
+   Copy-Item C:\NexusOrchestrator\.env.example C:\NexusOrchestrator\.env
+   ```
+2. Generate a dedicated 256-bit **Vault Encryption Master Key** and strong signing secrets:
+   ```powershell
+   .\.venv\Scripts\python.exe -c "from cryptography.fernet import Fernet; import secrets; print('ENCRYPTION_MASTER_KEY=' + Fernet.generate_key().decode()); print('AUTH_SECRET_KEY=' + secrets.token_urlsafe(48))"
+   ```
+   > **IMPORTANT:** Back up your `ENCRYPTION_MASTER_KEY` in your corporate password vault! It encrypts and decrypts all passwords stored inside the NexusOrchestrator database.
+3. Edit `C:\NexusOrchestrator\.env` in Notepad or VS Code with your production values:
+   ```ini
+   APP_NAME=NexusOrchestrator
+   APP_ENV=production
+   HOST=0.0.0.0
+   PORT=8080
+   DEBUG=false
+
+   # PostgreSQL Production Connection String:
+   DATABASE_URL=postgresql+psycopg2://scheduler_app:YourStrongDbPassword!@postgres-host.corp.local:5432/scheduler_db
+
+   # Security & RBAC Enforcement:
+   ENCRYPTION_MASTER_KEY=<PASTE_GENERATED_FERNET_KEY>
+   AUTH_REQUIRED=true
+   AUTH_SECRET_KEY=<PASTE_GENERATED_AUTH_SECRET>
+   DEFAULT_ADMIN_PASSWORD=<SET_INITIAL_ADMIN_PASSWORD>
+   AGENT_SHARED_SECRET=<SET_SHARED_AGENT_SECRET>
+
+   # Optional explicit executable paths:
+   WINSCP_PATH=C:\Program Files (x86)\WinSCP\WinSCP.com
+   ```
+4. Initialize and verify database connectivity before registering the service:
+   ```powershell
+   .\.venv\Scripts\python.exe -c "from app.database import init_db; init_db(); print('Database initialized successfully!')"
+   ```
+
+---
+
+### Step 5: Open Windows Defender Firewall Port
+Allow inbound corporate network traffic to reach port `8080` (skip if binding `HOST=127.0.0.1` behind local IIS Reverse Proxy on port `443`):
+```powershell
+New-NetFirewallRule `
+  -DisplayName "NexusOrchestrator Web & API (TCP 8080)" `
+  -Direction Inbound `
+  -Protocol TCP `
+  -LocalPort 8080 `
+  -Action Allow `
+  -Profile Domain,Private
+```
+
+---
+
+### Step 6: Register as a Persistent Windows Service (Auto-Start on Boot)
+
+Choose **Option A (NSSM Windows Service — Recommended)** or **Option B (Windows Boot Scheduled Task)**:
+
+#### Option A (Recommended): Native Windows Service via NSSM (`services.msc`)
+Runs continuously in the background from server boot, automatically restarts if the process ever crashes, and rotates service stdout/stderr logs:
+```powershell
+New-Item -ItemType Directory -Path "C:\NexusOrchestrator\logs" -Force | Out-Null
+
+# Register service
+nssm install NexusOrchestrator "C:\NexusOrchestrator\.venv\Scripts\python.exe" "C:\NexusOrchestrator\run.py"
+nssm set NexusOrchestrator AppDirectory "C:\NexusOrchestrator"
+nssm set NexusOrchestrator DisplayName "NexusOrchestrator Automation Platform"
+nssm set NexusOrchestrator Description "Enterprise Script Orchestration, File Triggers, and Batch Queue Engine"
+nssm set NexusOrchestrator Start SERVICE_AUTO_START
+
+# Configure Rotating Service Logs (10 MB rotation)
+nssm set NexusOrchestrator AppStdout "C:\NexusOrchestrator\logs\service-stdout.log"
+nssm set NexusOrchestrator AppStderr "C:\NexusOrchestrator\logs\service-stderr.log"
+nssm set NexusOrchestrator AppRotateFiles 1
+nssm set NexusOrchestrator AppRotateBytes 10485760
+
+# Optional: Run under dedicated Active Directory Domain Service Account
+# nssm set NexusOrchestrator ObjectName "CORP\svc_nexus_orch" "ServiceAccountPasswordHere"
+
+# Start the Windows Service
+Start-Service NexusOrchestrator
+Get-Service NexusOrchestrator
+```
+
+#### Option B: Built-In Windows Boot Scheduled Task (Zero Third-Party Tools)
+If NSSM is not installed, run the included PowerShell registration script to register an automatic boot-time task (`-AtStartup`):
+```powershell
+cd C:\NexusOrchestrator
+.\setup_windows_startup.ps1 -InstallMode AtStartup
+Start-ScheduledTask -TaskName "NexusOrchestrator"
+```
+
+---
+
+## 4. Optional: HTTPS / SSL Termination with IIS Reverse Proxy
+
+To serve NexusOrchestrator on **`https://scheduler.yourcompany.com` (Port 443)** using a corporate TLS certificate:
+1. Install **IIS** on the Windows Server along with the **IIS URL Rewrite** and **Application Request Routing (ARR)** modules.
+2. In `.env`, set `HOST=127.0.0.1` so Uvicorn listens only locally while IIS handles external TLS.
+3. In **IIS Manager**:
+   - Open **Application Request Routing Cache** &rarr; *Server Proxy Settings* &rarr; check **Enable proxy**.
+   - Create an IIS Site bound to `https` (`443`) with your domain SSL certificate.
+   - Add an Inbound URL Rewrite Rule forwarding `(.*)` to `http://127.0.0.1:8080/{R:1}`.
+
+---
+
+## 5. Post-Installation Verification, Backups & Upgrades
+
+### Verify Service Health
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/health"
+```
+Expected response:
+```json
+{"status": "ok", "app": "NexusOrchestrator", "env": "production", "version": "2.0.0"}
+```
+Then open **`http://<SERVER_HOSTNAME>:8080`**, sign in with `admin`, rotate the default admin password under **Vault & Access Control**, and generate a `credential_rotator` API key if connecting external AD password rotation.
+
+### Backup Checklist
+1. **Encryption Master Key:** Store `ENCRYPTION_MASTER_KEY` (from `.env` or `.master.key`) in your enterprise secret vault — without it, encrypted credentials in the DB cannot be decrypted during disaster recovery.
+2. **Database:** Enable automated nightly `pg_dump` backups for PostgreSQL (or snapshot `scheduler.db` if using SQLite).
+3. **Disk Scripts:** Back up `C:\NexusOrchestrator\scripts` and any Customer script directories (`D:\Jobs\...`).
+
+### Zero-Friction Upgrade Procedure
+```powershell
+Stop-Service NexusOrchestrator
+cd C:\NexusOrchestrator
+git pull origin main
+.\.venv\Scripts\pip.exe install -r requirements.txt
+Start-Service NexusOrchestrator
+```
+*(Database schema migrations run automatically on startup without overwriting existing jobs, queues, customers, or encrypted credentials).*

@@ -1959,10 +1959,62 @@ const videoTutorials = {
                 screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400">✓ AWS ECS Fargate / EC2 Windows Service Active &amp; Connected to RDS</div>`
             }
         ]
+    },
+    windows_server_deploy: {
+        id: 'windows_server_deploy',
+        title: 'Video 8: Installing on On-Premises / Dedicated Windows Server (2019–2025)',
+        duration: 120,
+        badgeColor: 'bg-sky-900 text-sky-300',
+        steps: [
+            {
+                step: 1,
+                timeRange: [0, 30],
+                heading: 'Step 1: Verify Windows Server Prerequisites & AD Service Account',
+                description: 'Install 64-bit Python 3.11+, WinSCP, and optional NSSM on Windows Server 2019, 2022, or 2025. Grant your AD Service Account Log on as a service and UNC share permissions.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-sky-500 rounded-xl p-3 text-left font-mono text-[11px] text-sky-300 space-y-1">
+                    <div>• Host OS: Windows Server 2019 / 2022 / 2025 (64-bit)</div>
+                    <div>• Runtimes: Python 3.13 + PowerShell + WinSCP + NSSM</div>
+                    <div>• AD Rights: CORP\\svc_nexus_orch (SeServiceLogonRight)</div>
+                </div>`
+            },
+            {
+                step: 2,
+                timeRange: [30, 60],
+                heading: 'Step 2: Clone Repository & Build Isolated Virtual Environment',
+                description: 'Clone or extract NexusOrchestrator into C:\\NexusOrchestrator and install locked production dependencies inside .venv.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-slate-700 rounded-xl p-3 text-left font-mono text-[11px] text-slate-300 space-y-1">
+                    <div class="text-sky-300">git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\\NexusOrchestrator</div>
+                    <div>python -m venv C:\\NexusOrchestrator\\.venv</div>
+                    <div>C:\\NexusOrchestrator\\.venv\\Scripts\\pip.exe install -r requirements.txt</div>
+                </div>`
+            },
+            {
+                step: 3,
+                timeRange: [60, 90],
+                heading: 'Step 3: Configure .env, PostgreSQL & 256-Bit Encryption Key',
+                description: 'Set DATABASE_URL to your PostgreSQL 16 server, enable AUTH_REQUIRED=true, and generate a dedicated 256-bit Fernet ENCRYPTION_MASTER_KEY.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-indigo-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400 space-y-1">
+                    <div>DATABASE_URL=postgresql+psycopg2://scheduler_app:***@pg-prod:5432/scheduler_db</div>
+                    <div>ENCRYPTION_MASTER_KEY=&lt;256-Bit-Fernet-Key-Backed-Up-In-Vault&gt;</div>
+                    <div>AUTH_REQUIRED=true</div>
+                </div>`
+            },
+            {
+                step: 4,
+                timeRange: [90, 120],
+                heading: 'Step 4: Run Turnkey Windows Service Installer & Optional IIS SSL',
+                description: 'Execute install_windows_server.ps1 to open firewall port 8080 and register NexusOrchestrator as an automatic boot-time Windows Service via NSSM or Task Scheduler.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400 space-y-1">
+                    <div class="text-sky-300">.\\install_windows_server.ps1 -Port 8080</div>
+                    <div>✓ Windows Service 'NexusOrchestrator' Registered (SERVICE_AUTO_START)</div>
+                    <div>✓ Health Check OK -> http://localhost:8080/health</div>
+                </div>`
+            }
+        ]
     }
 };
 
-const ALL_VIDEO_IDS = ['ps1_quickstart', 'interval_scheduling', 'file_triggers', 'enterprise_ops', 'log_diagnostics', 'gcp_deploy', 'aws_deploy'];
+const ALL_VIDEO_IDS = ['ps1_quickstart', 'interval_scheduling', 'file_triggers', 'enterprise_ops', 'log_diagnostics', 'gcp_deploy', 'aws_deploy', 'windows_server_deploy'];
 
 // Build Master Combined Video concatenating all 7 chapters sequentially
 (function buildMasterCombinedTutorial() {

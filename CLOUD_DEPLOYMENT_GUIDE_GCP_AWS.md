@@ -350,13 +350,46 @@ aws ec2 run-instances \
    Copy-Item .env.example .env
    # Update DATABASE_URL=postgresql+psycopg2://scheduler_admin:pass@rds-endpoint:5432/scheduler_db
 
-   # 4. Install automatic startup task on Windows boot
-   .\setup_windows_startup.ps1
+   # 4. Install automatic startup service / boot task on Windows Server
+   .\install_windows_server.ps1
    ```
 
 ---
 
-## 4. Environment Variables & Configuration Matrix
+## 4. On-Premises / Dedicated Windows Server Installation (2019 / 2022 / 2025)
+
+*(For the complete dedicated Windows Server manual, also see [`WINDOWS_SERVER_INSTALLATION_GUIDE.md`](WINDOWS_SERVER_INSTALLATION_GUIDE.md)).*
+
+### 4.1 Windows Server Prerequisites Checklist
+1. **Host OS & Access:** Windows Server 2019, 2022, or 2025 (64-bit, 2–4+ vCPU, 4–8+ GB RAM) with local Administrator rights.
+2. **Required Runtimes:**
+   - **Python 3.11 – 3.13 (64-bit)** installed system-wide (`C:\Program Files\Python313`) on system `PATH`.
+   - **Windows PowerShell 5.1** (built-in) and/or **PowerShell 7 (`pwsh`)**.
+   - **WinSCP** (`C:\Program Files (x86)\WinSCP\`) for internal self-service FTP/FTPS/SFTP polling jobs.
+   - **NSSM (`nssm.exe`)** *(recommended)* for native `services.msc` registration and automatic crash recovery.
+3. **Active Directory Service Account (`CORP\svc_nexus_orch`):**
+   - Granted **Log on as a service** (`SeServiceLogonRight`) and **Log on as a batch job** in `secpol.msc`.
+   - Granted **Modify** NTFS/SMB permissions on `C:\NexusOrchestrator` and watched corporate UNC paths (`\\fileserver\incoming`).
+4. **Database & Firewall:**
+   - PostgreSQL 15/16+ (`scheduler_db`) or standalone local SQLite (`scheduler.db`).
+   - Inbound TCP `8080` (or `443` via IIS Reverse Proxy with SSL); Outbound TCP `5432` (Postgres), `21`/`22` (FTP/SFTP), `5985`/`5986` (WinRM).
+
+### 4.2 Turnkey Windows Server Installation Steps
+```powershell
+# 1. Clone or extract repository to C:\NexusOrchestrator (Run in Elevated PowerShell)
+git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\NexusOrchestrator
+cd C:\NexusOrchestrator
+
+# 2. Run automated installer (builds .venv, generates 256-bit Fernet key, opens firewall & registers service)
+.\install_windows_server.ps1 -Port 8080 -DatabaseUrl "postgresql+psycopg2://scheduler_app:Pass!@pg-host:5432/scheduler_db"
+
+# 3. Verify health
+Invoke-RestMethod -Uri "http://localhost:8080/health"
+```
+
+---
+
+## 5. Environment Variables & Configuration Matrix
 
 Both GCP and AWS deployments share identical configuration parameters:
 

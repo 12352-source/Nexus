@@ -1,28 +1,56 @@
 <#
 .SYNOPSIS
-    Registers the Job Scheduler in Windows Task Scheduler to run automatically in the background.
+    Registers NexusOrchestrator in Windows Task Scheduler for automatic background startup.
+.DESCRIPTION
+    Supports both headless Windows Server boot startup (-InstallMode AtStartup, running under SYSTEM
+    or a Domain Service Account before any user logs in) and workstation logon (-InstallMode AtLogOn).
 #>
+param(
+    [ValidateSet("AtStartup", "AtLogOn")]
+    [string]$InstallMode = "AtStartup",
 
-$ProjectDir = "C:\neldevsrc\AntiGravity\JobScheduler"
+    [string]$TaskName = "NexusOrchestrator",
+    [string]$ServiceAccount = "SYSTEM",
+    [string]$ServicePassword = ""
+)
+
+$ErrorActionPreference = "Stop"
+$ProjectDir = $PSScriptRoot
 $PythonExe = Join-Path $ProjectDir ".venv\Scripts\python.exe"
-$TaskName = "LocalJobScheduler"
 
-Write-Host "Registering Windows Scheduled Task: $TaskName..." -ForegroundColor Cyan
+if (-not (Test-Path $PythonExe)) {
+    throw "Python virtual environment not found at $PythonExe. Run install_windows_server.ps1 or 'python -m venv .venv' first."
+}
+
+Write-Host "Registering Windows Scheduled Task '$TaskName' ($InstallMode) for $ProjectDir..." -ForegroundColor Cyan
 
 $Action = New-ScheduledTaskAction `
     -Execute $PythonExe `
-    -Argument "run.py" `
+    -Argument "`"$ProjectDir\run.py`"" `
     -WorkingDirectory $ProjectDir
 
-$Trigger = New-ScheduledTaskTrigger -AtLogOn
-$Principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+$Settings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -RestartCount 3 `
+    -RestartInterval (New-TimeSpan -Minutes 1) `
+    -StartWhenAvailable
 
-Register-ScheduledTask `
-    -TaskName $TaskName `
-    -Action $Action `
-    -Trigger $Trigger `
-    -Principal $Principal `
-    -Force
+if ($InstallMode -eq "AtStartup") {
+    $Trigger = New-ScheduledTaskTrigger -AtStartup
+    if ($ServiceAccount -eq "SYSTEM") {
+        $Principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+        Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
+    } else {
+        Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Settings $Settings -User $ServiceAccount -Password $ServicePassword -RunLevel Highest -Force | Out-Null
+    }
+    Write-Host "Registered '$TaskName' to start automatically at Windows Server boot (no user login required)!" -ForegroundColor Green
+} else {
+    $Trigger = New-ScheduledTaskTrigger -AtLogOn
+    $Principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+    Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
+    Write-Host "Registered '$TaskName' to start automatically at user logon!" -ForegroundColor Green
+}
 
-Write-Host "Task registered successfully! It will automatically start whenever you log into Windows." -ForegroundColor Green
-Write-Host "To start it immediately, run: Start-ScheduledTask -TaskName '$TaskName'" -ForegroundColor Yellow
+Write-Host "Start immediately via: Start-ScheduledTask -TaskName '$TaskName'" -ForegroundColor Yellow

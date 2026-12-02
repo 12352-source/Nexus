@@ -60,3 +60,4 @@ python -m venv .venv
 - **Downloadable PDF Manual:** `http://localhost:8080/api/docs/pdf`
 - **Interactive OpenAPI / Swagger Docs:** `http://localhost:8080/docs`
 - **Multi-Cloud GCP & AWS Deployment Guide:** [`CLOUD_DEPLOYMENT_GUIDE_GCP_AWS.md`](CLOUD_DEPLOYMENT_GUIDE_GCP_AWS.md)
+- **Windows Server Installation Guide (2019/2022/2025):** [`WINDOWS_SERVER_INSTALLATION_GUIDE.md`](WINDOWS_SERVER_INSTALLATION_GUIDE.md)

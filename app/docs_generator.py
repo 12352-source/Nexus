@@ -494,13 +494,26 @@ aws ecs create-service --cluster scheduler-cluster --service-name scheduler-app 
     story.append(Paragraph(aws_steps.replace('\n', '<br/>').replace(' ', '&nbsp;'), code_style))
 
     story.append(Spacer(1, 10))
-    story.append(Paragraph("C. On-Premises &amp; Windows Server EC2 Setup", h2_style))
+    story.append(Paragraph("C. On-Premises &amp; Dedicated Windows Server Installation (2019 / 2022 / 2025)", h2_style))
     story.append(Paragraph(
-        "For clients running legacy Windows Command Prompt (.bat) scripts or accessing corporate Active Directory UNC "
-        "file shares (e.g. <code>\\\\fileshare\\incoming\\*.csv</code>), launch a Windows Server 2022 instance on EC2 or on-prem "
-        "and run <code>setup_windows_startup.ps1</code> to register automatic boot persistence.",
+        "<b>Prerequisites:</b> Windows Server 2019/2022/2025 (64-bit, local Admin), 64-bit Python 3.11–3.13 on PATH, "
+        "PowerShell 5.1/7, WinSCP (for internal FTP/SFTP jobs), NSSM (recommended service wrapper), PostgreSQL 16 (or local SQLite), "
+        "inbound TCP port 8080/443, and an Active Directory Service Account (e.g. <code>CORP\\svc_nexus_orch</code>) granted "
+        "<b>Log on as a service</b> (<code>SeServiceLogonRight</code>) plus Modify NTFS/SMB access to <code>C:\\NexusOrchestrator</code> "
+        "and watched UNC shares (<code>\\\\fileshare\\incoming</code>).",
         body_style
     ))
+    win_steps = """# 1. Clone or extract repository into C:\\NexusOrchestrator (Elevated PowerShell)
+git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\\NexusOrchestrator
+cd C:\\NexusOrchestrator
+
+# 2. Run Turnkey Production Installer (creates .venv, generates 256-bit Fernet key, opens firewall & registers service)
+.\\install_windows_server.ps1 -Port 8080 -DatabaseUrl "postgresql+psycopg2://scheduler_app:Pass!@pg-host:5432/scheduler_db"
+
+# 3. Verify Windows Service & Health Endpoint (Optional: front with IIS Reverse Proxy for HTTPS :443)
+Get-Service NexusOrchestrator
+Invoke-RestMethod -Uri "http://localhost:8080/health" """
+    story.append(Paragraph(win_steps.replace('\n', '<br/>').replace(' ', '&nbsp;'), code_style))
 
     # =========================================================================
     # CHAPTER 8: ENTERPRISE V2.0 ORCHESTRATION, VAULT, QUEUES & RBAC
