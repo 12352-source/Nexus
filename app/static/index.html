@@ -289,9 +289,9 @@
                     <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                         <div>
                             <h3 class="text-sm font-bold text-white flex items-center">
-                                <i class="fa-solid fa-calendar-xmark text-rose-400 mr-2"></i> Holiday Logic Calendars (e.g. HELMS)
+                                <i class="fa-solid fa-calendar-xmark text-rose-400 mr-2"></i> Holiday Logic Calendars
                             </h3>
-                            <p class="text-[11px] text-slate-400 mt-0.5">Optional per customer/job: Grant PRO jobs can ignore holidays while HELMS jobs skip or defer to next business day.</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Optional per customer/job: Software 1 jobs can ignore holidays while Software 2 workflows skip or defer to next business day.</p>
                         </div>
                     </div>
 
@@ -439,10 +439,13 @@
                     </div>
                     <h2 class="text-xl font-bold text-white">Documentation, Voice-Narrated Videos &amp; Enterprise Reference</h2>
                     <p class="text-xs text-slate-300 max-w-2xl">
-                        Complete guide covering Customer Job Folders, Single/Multi-Thread Batch Queues, HELMS Holiday Calendars, WinSCP FTP/SFTP Polling, Encrypted Credential Vault, Domain Password Rotation, Remote Execution, Downtime Recovery, and GCP/AWS Deployment.
+                        Complete guide covering Customer Job Folders, Single/Multi-Thread Batch Queues, Business Holiday Calendars, WinSCP FTP/SFTP Polling, Encrypted Credential Vault, Domain Password Rotation, Remote Execution, Downtime Recovery, and GCP/AWS Deployment.
                     </p>
                 </div>
                 <div class="flex items-center flex-wrap gap-2.5">
+                    <a href="/api/docs/video" download="NexusOrchestrator_Complete_Overview.mp4" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium text-xs shadow-lg transition flex items-center">
+                        <i class="fa-solid fa-film mr-2 text-sm"></i> Download Combined MP4 Video
+                    </a>
                     <a href="/api/docs/pdf" download="NexusOrchestrator_User_Guide.pdf" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-lg transition flex items-center">
                         <i class="fa-solid fa-file-pdf mr-2 text-sm"></i> Download PDF Manual
                     </a>
@@ -455,6 +458,29 @@
                 </div>
             </div>
 
+            <!-- COMBINED MANAGEMENT MP4 SHOWCASE PLAYER -->
+            <div class="bg-slate-800 border border-indigo-500/50 rounded-2xl p-6 shadow-md space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
+                    <div class="flex items-center space-x-3">
+                        <div class="p-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+                            <i class="fa-solid fa-clapperboard text-base"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-white">Complete Executive Overview — All 7 Videos Combined (1080p HD MP4 with Voiceover)</h3>
+                            <p class="text-xs text-slate-400">Ready to share via Outlook Email, Microsoft Teams, or SharePoint (~5 MB Full HD H.264 + AAC Audio)</p>
+                        </div>
+                    </div>
+                    <a href="/api/docs/video" download="NexusOrchestrator_Complete_Overview.mp4" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow flex items-center">
+                        <i class="fa-solid fa-download mr-2"></i> Download .MP4 File for Management
+                    </a>
+                </div>
+                <div class="bg-black rounded-xl overflow-hidden border border-slate-700 shadow-inner">
+                    <video controls preload="metadata" class="w-full max-h-[520px]" src="/static/NexusOrchestrator_Complete_Overview.mp4">
+                        Your browser does not support HTML5 video playback.
+                    </video>
+                </div>
+            </div>
+
             <!-- SECTION 1: INTERACTIVE HOW-TO VIDEO WALKTHROUGHS -->
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-5 video-player-container">
                 <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-700 pb-3">
@@ -463,12 +489,15 @@
                             <i class="fa-solid fa-play"></i>
                         </div>
                         <div>
-                            <h3 class="text-base font-bold text-white">Interactive How-To Video Walkthroughs (With Voice Narration)</h3>
-                            <p class="text-xs text-slate-400">Select any of the 7 guided walkthroughs below</p>
+                            <h3 class="text-base font-bold text-white">Interactive Chapter-by-Chapter Walkthrough Simulator</h3>
+                            <p class="text-xs text-slate-400">Play the combined all-in-one reel or jump directly to any individual chapter</p>
                         </div>
                     </div>
-                    <div class="flex items-center space-x-1 text-xs">
-                        <span class="text-slate-400 mr-2">Speed:</span>
+                    <div class="flex items-center space-x-2 text-xs">
+                        <button onclick="loadVideoTutorial('master_all'); if (!isVideoPlaying) toggleVideoPlay();" id="vid-btn-master_all" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold mr-2">
+                            <i class="fa-solid fa-circle-play mr-1"></i> Play All 7 Combined
+                        </button>
+                        <span class="text-slate-400 mr-1">Speed:</span>
                         <button onclick="setVideoSpeed(1)" id="spd-1x" class="px-2 py-0.5 rounded bg-indigo-600 text-white font-semibold">1x</button>
                         <button onclick="setVideoSpeed(1.5)" id="spd-15x" class="px-2 py-0.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600">1.5x</button>
                         <button onclick="setVideoSpeed(2)" id="spd-2x" class="px-2 py-0.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600">2x</button>
@@ -595,7 +624,7 @@
                             <tr>
                                 <td class="px-4 py-2.5 font-mono text-rose-300 font-semibold">Holiday Calendar &amp; Behavior</td>
                                 <td class="px-4 py-2.5 text-slate-400">Ignore / Skip</td>
-                                <td class="px-4 py-2.5">Grant PRO jobs can select <b>None (Ignore)</b>; HELMS jobs can attach <b>HELMS / US Federal Holidays</b> and either <b>Skip</b> or <b>Defer to Next Business Day</b>.</td>
+                                <td class="px-4 py-2.5">Software 1 jobs can select <b>None (Ignore)</b>; Software 2 jobs can attach <b>US Federal &amp; Business Holidays</b> and either <b>Skip</b> or <b>Defer to Next Business Day</b>.</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-2.5 font-mono text-amber-300 font-semibold">Downtime Misfire Policy</td>
@@ -678,10 +707,10 @@ aws ecs create-service --cluster nexus-cluster --service-name nexus --task-defin
                         <label class="block text-slate-300 font-medium mb-1">
                             Job Name *
                             <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box"><strong>Job Name</strong><br/>Unique identifier for this job (e.g. <code>helms-ftp-poll</code>, <code>grantpro-daily-export</code>).</span>
+                                <span class="tooltip-box"><strong>Job Name</strong><br/>Unique identifier for this job (e.g. <code>partner-ftp-poll</code>, <code>software1-daily-export</code>).</span>
                             </span>
                         </label>
-                        <input type="text" id="form-name" required placeholder="e.g. helms-sftp-poll" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                        <input type="text" id="form-name" required placeholder="e.g. software1-sftp-poll" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
@@ -909,7 +938,7 @@ aws ecs create-service --cluster nexus-cluster --service-name nexus --task-defin
                             <label class="block text-slate-300 mb-1">
                                 Holiday Calendar
                                 <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
-                                    <span class="tooltip-box"><strong>Holiday Logic</strong><br/>Select <b>None</b> for Grant PRO (runs on holidays), or select <b>HELMS / US Federal Holidays</b> to skip or defer holiday runs.</span>
+                                    <span class="tooltip-box"><strong>Holiday Logic</strong><br/>Select <b>None</b> for Software 1 (runs on holidays), or select <b>US Federal &amp; Business Holidays</b> to skip or defer holiday runs.</span>
                                 </span>
                             </label>
                             <select id="form-holiday-cal" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
@@ -1078,11 +1107,11 @@ aws ecs create-service --cluster nexus-cluster --service-name nexus --task-defin
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-slate-300 mb-1">Customer / Folder Name *</label>
-                        <input type="text" id="cust-form-name" required placeholder="e.g. HELMS Production" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                        <input type="text" id="cust-form-name" required placeholder="e.g. Software 1 Production" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-slate-300 mb-1">Short Code *</label>
-                        <input type="text" id="cust-form-code" required placeholder="e.g. HELMS" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono uppercase">
+                        <input type="text" id="cust-form-code" required placeholder="e.g. SOFTWARE1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono uppercase">
                     </div>
                 </div>
                 <div>
@@ -1092,25 +1121,25 @@ aws ecs create-service --cluster nexus-cluster --service-name nexus --task-defin
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-slate-300 mb-1">Default Script Folder Path</label>
-                        <input type="text" id="cust-form-script-dir" placeholder="e.g. scripts/customers/helms or D:\Jobs\HELMS" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        <input type="text" id="cust-form-script-dir" placeholder="e.g. scripts/customers/software1 or D:\Jobs\Software1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                     <div>
                         <label class="block text-slate-300 mb-1">Default Working Directory</label>
-                        <input type="text" id="cust-form-work-dir" placeholder="e.g. D:\Jobs\HELMS\Work" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        <input type="text" id="cust-form-work-dir" placeholder="e.g. D:\Jobs\Software1\Work" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                     <div>
                         <label class="block text-slate-300 mb-1">Default Incoming Watch Folder</label>
-                        <input type="text" id="cust-form-watch-dir" placeholder="e.g. D:\Jobs\HELMS\Incoming" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        <input type="text" id="cust-form-watch-dir" placeholder="e.g. D:\Jobs\Software1\Incoming" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                     <div>
                         <label class="block text-slate-300 mb-1">Default Archive Folder</label>
-                        <input type="text" id="cust-form-arch-dir" placeholder="e.g. D:\Jobs\HELMS\Archive" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        <input type="text" id="cust-form-arch-dir" placeholder="e.g. D:\Jobs\Software1\Archive" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-slate-300 mb-1">Default Target Server Name (Optional)</label>
-                        <input type="text" id="cust-form-server" placeholder="e.g. app-srv-helms01.corp.local" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        <input type="text" id="cust-form-server" placeholder="e.g. app-srv-software101.corp.local" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                     <div>
                         <label class="block text-slate-300 mb-1">Default Execution Mode</label>
@@ -1138,7 +1167,7 @@ aws ecs create-service --cluster nexus-cluster --service-name nexus --task-defin
                 </div>
                 <div>
                     <label class="block text-slate-300 mb-1">Customer Pre-Setup Variables (JSON Key-Value)</label>
-                    <input type="text" id="cust-form-vars" placeholder='{"DB_HOST": "sql-helms", "FTP_FOLDER": "/helms/in"}' class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    <input type="text" id="cust-form-vars" placeholder='{"DB_HOST": "sql-software1", "FTP_FOLDER": "/software1/in"}' class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                 </div>
                 <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
                     <button type="button" onclick="closeCustomerModal()" class="px-4 py-2 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
@@ -1161,7 +1190,7 @@ aws ecs create-service --cluster nexus-cluster --service-name nexus --task-defin
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-slate-300 mb-1">Credential Name *</label>
-                        <input type="text" id="cred-form-name" required placeholder="e.g. CORP_SVC_HELMS or FTP_MAIN" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        <input type="text" id="cred-form-name" required placeholder="e.g. CORP_SVC_SOFTWARE1 or FTP_MAIN" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                     <div>
                         <label class="block text-slate-300 mb-1">Credential Type *</label>

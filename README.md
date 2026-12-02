@@ -12,7 +12,7 @@ NexusOrchestrator is a zero-lock-in enterprise automation engine built to orches
 - **Repeat Every X Minutes / Hours**: Native human-friendly intervals (`15m`, `2h`) without writing raw cron math.
 - **Monday–Friday & Specific Days of the Week**: Restrict any interval, daily schedule, cron job, or file trigger to `Mon–Fri` or specific weekdays (e.g. `Tue, Thu`).
 - **Daily Wall-Clock Schedules & Full 5-Part Cron**: Schedule exact local times (`08:30`) or complex cron expressions (`0 8 * * 1-5`).
-- **Opt-In Holiday Logic (e.g., HELMS vs. Grant PRO)**: Named Holiday Calendars (`HELMS / US Federal Holidays` seeded out-of-the-box) with per-job/per-customer behavior (`Skip`, `Defer to Next Business Day`, or `Ignore`).
+- **Opt-In Holiday Logic (e.g., Software 1 vs. Software 2)**: Named Holiday Calendars (`US Federal & Business Holidays` seeded out-of-the-box) with per-job/per-customer behavior (`Skip`, `Defer to Next Business Day`, or `Ignore` for systems like Software 1).
 
 ### 2. Internal FTP / SFTP Polling (PowerShell + WinSCP) & File Arrival Triggers
 - **Self-Service FTP/FTPS/SFTP Polling**: Includes [`scripts/sample_winscp_ftp_poll.ps1`](scripts/sample_winscp_ftp_poll.ps1) supporting both **WinSCP** (`.NET Assembly` & `WinSCP.com` CLI — free) and PowerShell, automatically pulling encrypted credentials from the Vault without needing external MFT team intervention.

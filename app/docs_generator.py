@@ -525,7 +525,7 @@ aws ecs create-service --cluster scheduler-cluster --service-name scheduler-app 
 
     story.append(Paragraph("C. M–F Weekday Filters, Holiday Logic &amp; Downtime Missed-Job Recovery", h2_style))
     story.append(Paragraph("• <b>Weekday Filtering:</b> Restrict any interval (every X mins/hours), daily HH:MM schedule, cron, or file trigger to Monday–Friday or custom days.", bullet_style))
-    story.append(Paragraph("• <b>Holiday Calendars:</b> Optional per job/customer (e.g. Grant PRO ignores holidays while HELMS attaches the US Federal Holiday Calendar to Skip or Defer to Next Business Day).", bullet_style))
+    story.append(Paragraph("• <b>Holiday Calendars:</b> Optional per job/customer (e.g. Software 1 jobs can ignore holidays while Software 2 workflows attach the US Federal &amp; Business Holiday Calendar to Skip or Defer to Next Business Day).", bullet_style))
     story.append(Paragraph("• <b>Downtime Recovery:</b> Persistent engine heartbeats detect missed schedules while the server was down and apply per-job recovery policies (<code>run_once_immediately</code>, <code>run_within_grace</code>, or <code>skip_and_log</code>).", bullet_style))
 
     story.append(Paragraph("D. Internal WinSCP FTP/SFTP Polling &amp; Local/Remote Server Execution", h2_style))

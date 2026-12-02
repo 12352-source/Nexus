@@ -111,7 +111,7 @@ class BatchQueue(Base):
 
 
 class HolidayCalendar(Base):
-    """Named holiday calendars (e.g. HELMS US Federal Holidays) that jobs can optionally observe."""
+    """Named holiday calendars (e.g. US Federal & Business Holidays) that jobs can optionally observe."""
     __tablename__ = "holiday_calendars"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -224,7 +224,7 @@ class Job(Base):
     # Day-of-week filter: comma-separated e.g. "mon,tue,wed,thu,fri" or None/empty for all days
     allowed_days = Column(String(50), nullable=True)
 
-    # Holiday Logic (opt-in per job or inherited from customer; e.g. HELMS uses calendar, Grant PRO ignores)
+    # Holiday Logic (opt-in per job or inherited from customer; e.g. Software 1 can ignore holidays)
     holiday_calendar_id = Column(Integer, ForeignKey("holiday_calendars.id", ondelete="SET NULL"), nullable=True)
     # holiday_behavior: "ignore", "skip", "next_business_day"
     holiday_behavior = Column(String(30), default="skip", nullable=False)

@@ -1659,7 +1659,7 @@ const videoTutorials = {
                 description: 'Click New Job, choose a Customer Folder or Generic Support, and select Hard Drive File Path so the script stays on disk rather than inside the database.',
                 screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-indigo-500/80 rounded-xl p-4 text-left shadow-2xl space-y-2 text-xs">
                     <div class="text-indigo-400 font-semibold border-b border-slate-800 pb-1">Disk-Based PowerShell Configuration</div>
-                    <div>Customer Folder: <code class="text-cyan-300">HELMS Production</code></div>
+                    <div>Customer Folder: <code class="text-cyan-300">Software 1 Production</code></div>
                     <div>Script Path on Disk: <code class="text-emerald-400">sample_winscp_ftp_poll.ps1</code></div>
                 </div>`
             },
@@ -1699,7 +1699,7 @@ const videoTutorials = {
     },
     interval_scheduling: {
         id: 'interval_scheduling',
-        title: 'Video 2: M–F Weekdays, Intervals, Daily Times & HELMS Holiday Logic',
+        title: 'Video 2: M–F Weekdays, Intervals, Daily Times & Holiday Logic',
         duration: 105,
         badgeColor: 'bg-emerald-900 text-emerald-300',
         steps: [
@@ -1726,11 +1726,11 @@ const videoTutorials = {
             {
                 step: 3,
                 timeRange: [52, 78],
-                heading: 'Step 3: Optional Holiday Logic (HELMS vs Grant PRO)',
-                description: 'Grant PRO jobs leave Holiday Calendar set to None, while HELMS jobs attach the HELMS US Federal Holiday Calendar to skip or defer runs to the next business day.',
+                heading: 'Step 3: Optional Holiday Logic (Software 1 vs Software 2)',
+                description: 'Software 1 jobs leave Holiday Calendar set to None, while Software 2 jobs attach the US Federal & Business Holiday Calendar to skip or defer runs to the next business day.',
                 screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-rose-500/80 rounded-xl p-4 text-left text-xs space-y-2">
                     <div class="text-rose-300 font-semibold">Holiday Calendar Behavior</div>
-                    <div>Calendar: <code>HELMS / US Federal Holidays</code></div>
+                    <div>Calendar: <code>US Federal & Business Holidays</code></div>
                     <div>On Holiday: <span class="text-emerald-300">Defer to Next Business Day</span></div>
                 </div>`
             },
@@ -1759,7 +1759,7 @@ const videoTutorials = {
                 description: 'Configure a dedicated Watch Folder or leave it blank to inherit the Customer Folder default incoming and archive directories.',
                 screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left text-xs space-y-2">
                     <div class="text-amber-400 font-semibold">Watch Folder Configuration</div>
-                    <div>Watch Path: <code>D:\\Jobs\\HELMS\\Incoming</code> • Filter: <code class="text-amber-300">*.csv</code></div>
+                    <div>Watch Path: <code>D:\\Jobs\\Software1\\Incoming</code> • Filter: <code class="text-amber-300">*.csv</code></div>
                 </div>`
             },
             {
@@ -1788,7 +1788,7 @@ const videoTutorials = {
                 heading: 'Step 4: Auto-Archive on Exit Code 0',
                 description: 'Processed files are automatically moved to the Archive folder with timestamp collision protection.',
                 screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] space-y-1">
-                    <div class="text-emerald-400">✓ Archived processed file to D:\\Jobs\\HELMS\\Archive</div>
+                    <div class="text-emerald-400">✓ Archived processed file to D:\\Jobs\\Software1\\Archive</div>
                 </div>`
             }
         ]
@@ -1963,6 +1963,35 @@ const videoTutorials = {
 };
 
 const ALL_VIDEO_IDS = ['ps1_quickstart', 'interval_scheduling', 'file_triggers', 'enterprise_ops', 'log_diagnostics', 'gcp_deploy', 'aws_deploy'];
+
+// Build Master Combined Video concatenating all 7 chapters sequentially
+(function buildMasterCombinedTutorial() {
+    let cursor = 0;
+    let stepCounter = 1;
+    const combinedSteps = [];
+    ALL_VIDEO_IDS.forEach((vidId, chIdx) => {
+        const tut = videoTutorials[vidId];
+        if (!tut) return;
+        tut.steps.forEach(s => {
+            const segLen = Math.max(10, s.timeRange[1] - s.timeRange[0]);
+            combinedSteps.push({
+                step: stepCounter++,
+                timeRange: [cursor, cursor + segLen],
+                heading: `[Chapter ${chIdx + 1}] ${s.heading}`,
+                description: s.description,
+                screenContent: s.screenContent
+            });
+            cursor += segLen;
+        });
+    });
+    videoTutorials.master_all = {
+        id: 'master_all',
+        title: 'Complete Executive Overview: All 7 Chapters Combined',
+        duration: cursor,
+        badgeColor: 'bg-rose-900 text-rose-200',
+        steps: combinedSteps
+    };
+})();
 
 function loadVideoTutorial(id) {
     if (!videoTutorials[id]) return;

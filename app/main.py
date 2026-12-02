@@ -103,6 +103,22 @@ def download_pdf_documentation():
     )
 
 
+@app.get("/api/docs/video", tags=["Documentation"])
+def download_combined_overview_video():
+    """Serves the combined 1080p HD voice-narrated MP4 executive showcase combining all tutorials into one file."""
+    mp4_path = os.path.join(static_dir, "NexusOrchestrator_Complete_Overview.mp4")
+    if not os.path.exists(mp4_path):
+        from app.video_generator import generate_combined_overview_mp4
+        generate_combined_overview_mp4(mp4_path)
+
+    return FileResponse(
+        mp4_path,
+        media_type="video/mp4",
+        filename="NexusOrchestrator_Complete_Overview.mp4",
+        headers={"Content-Disposition": "attachment; filename=NexusOrchestrator_Complete_Overview.mp4"}
+    )
+
+
 @app.get("/help", include_in_schema=False)
 def get_help_page():
     return FileResponse(os.path.join(static_dir, "index.html"))

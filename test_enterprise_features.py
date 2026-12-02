@@ -38,9 +38,9 @@ def run_all_enterprise_tests():
 
     with httpx.Client(timeout=20.0) as client:
         # ------------------------------------------------------------------
-        # 1. M-F & SPECIFIC DAYS OF THE WEEK + HOLIDAY LOGIC (HELMS vs GRANT PRO)
+        # 1. M-F & SPECIFIC DAYS OF THE WEEK + HOLIDAY LOGIC (HOLIDAY CALENDARS vs SOFTWARE1)
         # ------------------------------------------------------------------
-        print("\n[1/9] Testing M-F Weekday Filters & Holiday Calendar Logic (HELMS vs Grant PRO)...")
+        print("\n[1/9] Testing M-F Weekday Filters & Holiday Calendar Logic (Holiday Calendars vs Software1)...")
         # Dec 4, 2026 is Friday. Test from Friday 2026-12-04 23:00 local -> should skip Sat/Sun to Monday Dec 7!
         local_tz = datetime.now().astimezone().tzinfo
         fri_late = datetime(2026, 12, 4, 23, 0, 0, tzinfo=local_tz).astimezone(timezone.utc)
@@ -51,13 +51,13 @@ def run_all_enterprise_tests():
         # Christmas Day Dec 25, 2026 is a Friday!
         dec24_morning = datetime(2026, 12, 24, 10, 0, 0, tzinfo=local_tz).astimezone(timezone.utc)
         hols = [("*-12-25", "Christmas Day")]
-        # Grant PRO (no holiday calendar) -> runs Friday Dec 25
-        next_grantpro = calculate_next_run("daily", "08:00", from_time=dec24_morning, allowed_days="mon,tue,wed,thu,fri", holiday_entries=[])
-        assert next_grantpro.astimezone(local_tz).strftime("%Y-%m-%d") == "2026-12-25"
-        # HELMS (with holiday calendar) -> skips Dec 25 (holiday) and Sat/Sun -> lands on Monday Dec 28!
-        next_helms = calculate_next_run("daily", "08:00", from_time=dec24_morning, allowed_days="mon,tue,wed,thu,fri", holiday_entries=hols, holiday_behavior="next_business_day")
-        assert next_helms.astimezone(local_tz).strftime("%Y-%m-%d") == "2026-12-28", f"Expected 2026-12-28, got {next_helms.astimezone(local_tz)}"
-        print("  -> PASS: M-F weekday skipping & HELMS Holiday deferral verified!")
+        # Software1 (no holiday calendar) -> runs Friday Dec 25
+        next_software1 = calculate_next_run("daily", "08:00", from_time=dec24_morning, allowed_days="mon,tue,wed,thu,fri", holiday_entries=[])
+        assert next_software1.astimezone(local_tz).strftime("%Y-%m-%d") == "2026-12-25"
+        # Holiday-sensitive workflow (with holiday calendar) -> skips Dec 25 (holiday) and Sat/Sun -> lands on Monday Dec 28!
+        next_holiday_aware = calculate_next_run("daily", "08:00", from_time=dec24_morning, allowed_days="mon,tue,wed,thu,fri", holiday_entries=hols, holiday_behavior="next_business_day")
+        assert next_holiday_aware.astimezone(local_tz).strftime("%Y-%m-%d") == "2026-12-28", f"Expected 2026-12-28, got {next_holiday_aware.astimezone(local_tz)}"
+        print("  -> PASS: M-F weekday skipping & Holiday deferral verified!")
 
         # ------------------------------------------------------------------
         # 2. ENCRYPTED CREDENTIAL VAULT & SQLITE CIPHERTEXT AUDIT
@@ -69,7 +69,7 @@ def run_all_enterprise_tests():
             "name": f"TEST_DOMAIN_SVC_{ts}",
             "credential_type": "domain_account",
             "domain": "SIMULATE",
-            "username": "svc_helms_batch",
+            "username": "svc_software1_batch",
             "secret": raw_pw,
             "extra": {"simulate_only": True}
         })
@@ -80,7 +80,7 @@ def run_all_enterprise_tests():
         r_ftp = client.post(f"{BASE_URL}/api/credentials", json={
             "name": f"FTP_PARTNER_{ts}",
             "credential_type": "ftp_sftp",
-            "username": "ftp_helms_user",
+            "username": "ftp_software1_user",
             "host": "sftp.internal.test",
             "port": 22,
             "secret": f"FtpSecret_{ts}!",
@@ -151,9 +151,9 @@ def run_all_enterprise_tests():
         # 4. CUSTOMER FOLDERS, DEFAULTS, DISK SCRIPT, VARIABLES, PROMPTS & REMOTE EXECUTION
         # ------------------------------------------------------------------
         print("[4/9] Testing Customer Defaults, Disk Script, Variables, Runtime Prompts & Remote Agent...")
-        cust_dir = Path(__file__).resolve().parent / "temp" / f"cust_helms_{ts}"
+        cust_dir = Path(__file__).resolve().parent / "temp" / f"cust_software1_{ts}"
         cust_dir.mkdir(parents=True, exist_ok=True)
-        temp_disk_script = cust_dir / "helms_disk_job.py"
+        temp_disk_script = cust_dir / "software1_disk_job.py"
         temp_disk_script.write_text(
             "import os, sys\n"
             "print('ARGS:', ' '.join(sys.argv[1:]))\n"
@@ -169,14 +169,14 @@ def run_all_enterprise_tests():
 
         # Create Customer Folder with Defaults (including Remote Agent target 127.0.0.1:8080!)
         r_cust = client.post(f"{BASE_URL}/api/customers", json={
-            "name": f"HELMS Customer {ts}",
-            "code": f"HELMS_{ts}",
+            "name": f"Software 1 Customer {ts}",
+            "code": f"SOFTWARE1_{ts}",
             "default_script_folder": str(cust_dir),
             "default_working_dir": str(cust_dir),
             "default_target_server": "127.0.0.1:8080",
             "default_execution_mode": "remote_agent",
             "default_run_as_credential_id": dom_cred["id"],
-            "default_variables": {"CUST_ENV": "HELMS-PROD"}
+            "default_variables": {"CUST_ENV": "SOFTWARE1-PROD"}
         })
         assert r_cust.status_code == 201, r_cust.text
         cust = r_cust.json()
@@ -184,10 +184,10 @@ def run_all_enterprise_tests():
 
         # Create Job storing ONLY script_path on hard drive (script_content=None) + Runtime Prompt Schema
         r_job = client.post(f"{BASE_URL}/api/jobs", json={
-            "name": f"helms-remote-prompt-job-{ts}",
+            "name": f"software1-remote-prompt-job-{ts}",
             "customer_id": cust["id"],
             "script_type": "python",
-            "script_path": "helms_disk_job.py",  # Resolved from Customer's default_script_folder on disk!
+            "script_path": "software1_disk_job.py",  # Resolved from Customer's default_script_folder on disk!
             "arguments": "--sql {{GLOBAL_SQL_SERVER}} --env {{CUST_ENV}} --date {{TargetDate}}",
             "parameters_schema": [
                 {"name": "TargetDate", "label": "Enter Processing Date", "default": "2026-01-01", "required": True}
@@ -209,7 +209,7 @@ def run_all_enterprise_tests():
         assert run_res["status"] == "success", f"Run failed: {run_res}"
         assert run_res["executed_on_server"] == "127.0.0.1:8080"
         assert "sql-prod-cluster.internal" in run_res["stdout"]
-        assert "HELMS-PROD" in run_res["stdout"]
+        assert "SOFTWARE1-PROD" in run_res["stdout"]
         assert "2026-12-02" in run_res["stdout"]
         assert rotated_pw not in run_res["stdout"], "Secret should be redacted from stdout!"
         print("  -> PASS: Customer inheritance, Disk script, Variables, Runtime Prompts & Remote execution verified!")
@@ -236,7 +236,7 @@ def run_all_enterprise_tests():
         ftp_run_res = wait_for_run(client, r_ftp_run.json()["run_id"])
         assert ftp_run_res["status"] == "success", ftp_run_res
         assert "sftp.internal.test:22" in ftp_run_res["stdout"]
-        assert "ftp_helms_user" in ftp_run_res["stdout"]
+        assert "ftp_software1_user" in ftp_run_res["stdout"]
         print("  -> PASS: PowerShell + WinSCP FTP/SFTP polling with Vault credentials verified!")
 
         # ------------------------------------------------------------------

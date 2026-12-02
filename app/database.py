@@ -56,7 +56,7 @@ def _ensure_column(conn, table_name: str, col_name: str, col_def_sql: str, exist
 
 
 def _seed_defaults() -> None:
-    """Seeds built-in queues, Generic support folder, HELMS holiday calendar, variables, and RBAC accounts."""
+    """Seeds built-in queues, Generic support folder, US Federal holiday calendar, variables, and RBAC accounts."""
     from app.models import (
         BatchQueue, HolidayCalendar, HolidayDate, Customer, User, GlobalVariable
     )
@@ -85,14 +85,20 @@ def _seed_defaults() -> None:
             db.add(multi_q)
         db.flush()
 
-        # 2. Seed Default Holiday Calendar (for HELMS & holiday-aware workflows)
-        helms_cal = db.query(HolidayCalendar).filter(HolidayCalendar.name == "HELMS / US Federal Holidays").first()
-        if not helms_cal:
-            helms_cal = HolidayCalendar(
-                name="HELMS / US Federal Holidays",
-                description="Standard US Federal & business holiday calendar (used by HELMS; optional per customer/job)."
+        # 2. Seed Default Holiday Calendar (Migrate legacy calendar name if present)
+        legacy_cal = db.query(HolidayCalendar).filter(HolidayCalendar.name.like("%US Federal Holidays%")).first()
+        if legacy_cal and legacy_cal.name != "US Federal & Business Holidays":
+            legacy_cal.name = "US Federal & Business Holidays"
+            legacy_cal.description = "Standard US Federal & business holiday calendar (optional per customer or job; e.g. Software 1 jobs can ignore holidays)."
+            db.flush()
+
+        fed_cal = db.query(HolidayCalendar).filter(HolidayCalendar.name == "US Federal & Business Holidays").first()
+        if not fed_cal:
+            fed_cal = HolidayCalendar(
+                name="US Federal & Business Holidays",
+                description="Standard US Federal & business holiday calendar (optional per customer or job; e.g. Software 1 jobs can ignore holidays)."
             )
-            db.add(helms_cal)
+            db.add(fed_cal)
             db.flush()
 
             default_holidays = [
@@ -111,7 +117,7 @@ def _seed_defaults() -> None:
                 ("2027-11-25", "Thanksgiving Day 2027"),
             ]
             for d_str, h_name in default_holidays:
-                db.add(HolidayDate(calendar_id=helms_cal.id, date_str=d_str, name=h_name))
+                db.add(HolidayDate(calendar_id=fed_cal.id, date_str=d_str, name=h_name))
 
         # 3. Seed Built-In "Generic / Internal Support" Job Folder
         generic_cust = db.query(Customer).filter(Customer.code == "GENERIC").first()
