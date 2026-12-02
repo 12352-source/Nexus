@@ -1,0 +1,45 @@
+steps:
+  # 1. Build Docker image using the Dockerfile
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '$_IMAGE_NAME:$COMMIT_SHA'
+      - '-t'
+      - '$_IMAGE_NAME:latest'
+      - '-f'
+      - 'gcp/Dockerfile'
+      - '.'
+
+  # 2. Push image to Google Artifact Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', '--all-tags', '$_IMAGE_NAME']
+
+  # 3. Deploy container image to Google Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - '$_SERVICE_NAME'
+      - '--image'
+      - '$_IMAGE_NAME:$COMMIT_SHA'
+      - '--region'
+      - '$_REGION'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--add-cloudsql-instances'
+      - '$_CLOUD_SQL_INSTANCE'
+      - '--set-env-vars'
+      - 'APP_ENV=production'
+
+substitutions:
+  _IMAGE_NAME: 'gcr.io/$PROJECT_ID/cloud-job-scheduler'
+  _SERVICE_NAME: 'cloud-job-scheduler'
+  _REGION: 'us-central1'
+  _CLOUD_SQL_INSTANCE: '' # e.g. project:region:instance-name
+
+images:
+  - '$_IMAGE_NAME:$COMMIT_SHA'
+  - '$_IMAGE_NAME:latest'

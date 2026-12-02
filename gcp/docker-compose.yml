@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # ============================================================================
+  # PostgreSQL Database Service
+  # ============================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: jobscheduler-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: scheduler_user
+      POSTGRES_PASSWORD: scheduler_password_change_me
+      POSTGRES_DB: scheduler_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scheduler_user -d scheduler_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # Job Scheduler Application Service
+  # ============================================================================
+  scheduler:
+    build:
+      context: ..
+      dockerfile: gcp/Dockerfile
+    container_name: jobscheduler-app
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://scheduler_user:scheduler_password_change_me@postgres:5432/scheduler_db
+      - APP_NAME=Cloud Job Scheduler
+      - APP_ENV=production
+      - PORT=8080
+      - SCHEDULER_CHECK_INTERVAL_SECONDS=5
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../scripts:/app/scripts
+
+volumes:
+  pgdata:
+    driver: local
