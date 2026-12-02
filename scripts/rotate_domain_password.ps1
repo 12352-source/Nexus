@@ -19,6 +19,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Ensure TLS 1.2 is enabled for Windows Server 2016 PowerShell 5.1 compatibility
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Headers = @{
     "Content-Type" = "application/json"

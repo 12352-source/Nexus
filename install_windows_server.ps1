@@ -14,6 +14,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Ensure TLS 1.2 is enabled on Windows Server 2016 PowerShell 5.1
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ProjectDir = $PSScriptRoot
 Set-Location $ProjectDir
 

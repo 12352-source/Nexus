@@ -687,7 +687,7 @@ gcloud run deploy nexus-orchestrator --image ... --min-instances 1 --add-cloudsq
 aws ecs create-service --cluster nexus-cluster --service-name nexus --task-definition nexus-task --desired-count 1 --launch-type FARGATE</pre>
                     </div>
                     <div class="bg-slate-900/80 border border-sky-500/50 rounded-xl p-4 space-y-2">
-                        <div class="font-bold text-sky-300 flex items-center"><i class="fa-brands fa-windows mr-2"></i> Windows Server (2019 / 2022 / 2025)</div>
+                        <div class="font-bold text-sky-300 flex items-center"><i class="fa-brands fa-windows mr-2"></i> Windows Server (2016 / 2019 / 2022 / 2025)</div>
                         <p class="text-slate-400">Prerequisites: 64-bit Python 3.11–3.13, PowerShell, WinSCP, AD Service Account (<i>Log on as a service</i> &amp; UNC share access), PostgreSQL 16 or SQLite, TCP 8080/443.</p>
                         <pre class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-sky-300 overflow-x-auto">git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\NexusOrchestrator
 cd C:\NexusOrchestrator

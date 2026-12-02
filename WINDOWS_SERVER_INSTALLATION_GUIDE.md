@@ -1,6 +1,6 @@
 # Windows Server Enterprise Installation Guide
 **NexusOrchestrator Enterprise Automation & Batch Scheduling Platform**
-*On-Premises, VMware / Hyper-V, and Dedicated Windows Server 2019 / 2022 / 2025 Deployment*
+*On-Premises, VMware / Hyper-V, and Dedicated Windows Server 2016 / 2019 / 2022 / 2025 Deployment*
 
 ---
 
@@ -57,7 +57,8 @@ Running **NexusOrchestrator** directly on Windows Server provides native access 
 Verify that all of the following prerequisites exist **prior to starting deployment**:
 
 ### A. Operating System & Administrative Access
-- [ ] **Windows Server 2019, 2022, or 2025** (64-bit Standard or Datacenter) with latest cumulative updates applied.
+- [ ] **Windows Server 2016, 2019, 2022, or 2025** (64-bit Standard or Datacenter) with latest cumulative updates applied.
+- [ ] **Microsoft Visual C++ 2015–2022 Redistributable (x64)** (`vc_redist.x64.exe`) — especially important on **Windows Server 2016** for Python 3.11/3.12+, `cryptography`, and `psycopg2`.
 - [ ] Local **Administrator** privileges on the server to install runtimes, configure firewall rules, and register the Windows Service.
 
 ### B. Required Software Runtimes on the Host
@@ -107,9 +108,27 @@ Verify that all of the following prerequisites exist **prior to starting deploym
 Open an **Elevated PowerShell (Run as Administrator)** window on the Windows Server and complete the steps below (or run the automated installer script `.\install_windows_server.ps1`).
 
 ### Step 1: Install Prerequisite Runtimes
-If Python 3.13, Git, WinSCP, or NSSM are not yet installed and `winget` / internet access is available (otherwise run their standard `.msi`/`.exe` installers offline):
+
+#### On Windows Server 2016 / 2019 (Direct Silent Installers — No `winget` Required)
+Windows Server 2016 and 2019 do not include `winget` out of the box, and PowerShell 5.1 defaults to older TLS unless TLS 1.2 is enabled. Run the following in **Elevated PowerShell** (or run the `.exe` installers manually):
 ```powershell
-winget install --id Python.Python.3.13 -e --scope machine
+# 1. Enable TLS 1.2 for PowerShell 5.1 downloads & enable Win32 Long Paths (>260 chars)
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1
+
+# 2. Install Microsoft Visual C++ 2015-2022 Redistributable (x64) — required on Server 2016
+Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile "$env:TEMP\vc_redist.x64.exe"
+Start-Process -FilePath "$env:TEMP\vc_redist.x64.exe" -ArgumentList "/install /quiet /norestart" -Wait
+
+# 3. Install 64-bit Python 3.12 for All Users + Add to PATH
+Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe" -OutFile "$env:TEMP\python-installer.exe"
+Start-Process -FilePath "$env:TEMP\python-installer.exe" -ArgumentList "/quiet InstallAllUsers=1 PrependPath=1 Include_test=0" -Wait
+```
+*(Also install Git for Windows, WinSCP, and optional `nssm.exe` via their standard installers, then close and reopen Administrative PowerShell so `PATH` refreshes).*
+
+#### On Windows Server 2022 / 2025 (`winget` Available)
+```powershell
+winget install --id Python.Python.3.12 -e --scope machine
 winget install --id Git.Git -e --scope machine
 winget install --id WinSCP.WinSCP -e --scope machine
 winget install --id NSSM.NSSM -e --scope machine
