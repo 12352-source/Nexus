@@ -16,7 +16,7 @@ else:
 
 class Settings:
     # Project & Server
-    APP_NAME: str = os.getenv("APP_NAME", "Cloud Job Scheduler")
+    APP_NAME: str = os.getenv("APP_NAME", "NexusOrchestrator")
     APP_ENV: str = os.getenv("APP_ENV", "development")
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8080"))

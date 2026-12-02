@@ -38,7 +38,7 @@ class NumberedCanvas(canvas.Canvas):
         self.setFillColor(colors.HexColor("#64748b"))
 
         # Running Header
-        self.drawString(54, 11 * inch - 36, "Cloud Job Scheduler — Enterprise Operations & User Manual")
+        self.drawString(54, 11 * inch - 36, "NexusOrchestrator — Enterprise Operations & User Manual")
         self.setStrokeColor(colors.HexColor("#cbd5e1"))
         self.setLineWidth(0.5)
         self.line(54, 11 * inch - 42, 8.5 * inch - 54, 11 * inch - 42)
@@ -202,7 +202,7 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
     # COVER PAGE
     # =========================================================================
     story.append(Spacer(1, 40))
-    story.append(Paragraph("CLOUD JOB SCHEDULER", subtitle_style))
+    story.append(Paragraph("NEXUSORCHESTRATOR", subtitle_style))
     story.append(Paragraph("Enterprise Operations &amp; User Manual", title_style))
     story.append(HRFlowable(width="100%", thickness=3, color=colors.HexColor('#4f46e5'), spaceBefore=8, spaceAfter=20))
     story.append(Paragraph(
@@ -229,7 +229,7 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
     story.append(Paragraph("1. System Overview &amp; Architecture", h1_style))
     story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor('#e2e8f0'), spaceAfter=10))
     story.append(Paragraph(
-        "The Cloud Job Scheduler provides a centralized, robust engine to automate scripts without relying on "
+        "NexusOrchestrator provides a centralized, robust engine to automate scripts without relying on "
         "fragmented local schedulers. It consists of three decoupled layers:",
         body_style
     ))

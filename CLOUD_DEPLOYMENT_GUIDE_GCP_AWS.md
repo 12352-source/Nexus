@@ -1,5 +1,5 @@
 # Multi-Cloud Enterprise Deployment Guide: GCP & AWS
-**Cloud Job Scheduler & Automation Platform**
+**NexusOrchestrator Enterprise Automation Platform**
 *Production Architecture, Prerequisites, Security, and Step-by-Step Deployment*
 
 ---
