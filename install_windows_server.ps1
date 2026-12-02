@@ -2,9 +2,10 @@
 .SYNOPSIS
     Automated Windows Server Production Installer for NexusOrchestrator
 .DESCRIPTION
-    Verifies Python runtime, builds .venv, installs requirements, generates .env with a fresh
-    256-bit Fernet ENCRYPTION_MASTER_KEY if missing, opens Windows Firewall port, and registers
-    either an NSSM Windows Service (if nssm.exe is available) or a boot-time Scheduled Task.
+    Supports Windows Server 2016, 2019, 2022, and 2025 with Python 3.11, 3.12, or 3.13.
+    Automatically refreshes PATH, detects copied/stale .venv folders from other machines
+    (e.g. pointing to a missing Python313 path), rebuilds .venv cleanly with the server's
+    installed Python, generates a 256-bit Fernet key, opens firewall port, and registers service.
 #>
 param(
     [int]$Port = 8080,
@@ -24,20 +25,59 @@ Write-Host " NexusOrchestrator — Windows Server Production Installer" -Foregro
 Write-Host " Target Directory : $ProjectDir"
 Write-Host "============================================================" -ForegroundColor Cyan
 
-# 1. Verify Python 3.10+
-$PyCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $PyCmd) {
-    throw "Python 3.11+ was not found on PATH. Install 64-bit Python for All Users first."
-}
-Write-Host "[1/5] Found Python: $(python --version)" -ForegroundColor Green
+# Refresh PATH in case Python was just installed in the current session
+$MachinePath = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+$UserPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
+$env:Path = "$MachinePath;$UserPath"
 
-# 2. Build Virtual Environment & Install Dependencies
-if (-not (Test-Path "$ProjectDir\.venv\Scripts\python.exe")) {
-    Write-Host "[2/5] Creating Python virtual environment (.venv)..." -ForegroundColor Cyan
-    python -m venv "$ProjectDir\.venv"
+# 1. Locate Installed System Python (3.11, 3.12, or 3.13 — 64-bit)
+$BasePythonExe = $null
+$PyCmd = Get-Command python.exe -ErrorAction SilentlyContinue
+if ($PyCmd -and (Test-Path $PyCmd.Source) -and ($PyCmd.Source -notmatch "WindowsApps")) {
+    $BasePythonExe = $PyCmd.Source
 }
+if (-not $BasePythonExe) {
+    $CandidatePaths = @(
+        "C:\Program Files\Python312\python.exe",
+        "C:\Program Files\Python313\python.exe",
+        "C:\Program Files\Python311\python.exe",
+        "C:\Program Files\Python310\python.exe"
+    )
+    $BasePythonExe = $CandidatePaths | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $BasePythonExe) {
+    throw "Python 3.11+ (64-bit) was not found on PATH or under C:\Program Files\Python3xx. Please install 64-bit Python first."
+}
+Write-Host "[1/5] Using System Python: $BasePythonExe ($(& $BasePythonExe --version))" -ForegroundColor Green
+
+# 2. Validate or Rebuild Virtual Environment (.venv)
+$VenvPython = "$ProjectDir\.venv\Scripts\python.exe"
+$NeedsVenvRebuild = $true
+
+if (Test-Path $VenvPython) {
+    # Verify .venv is actually runnable on THIS machine (catches .venv copied from another workstation with Python313!)
+    try {
+        $null = & $VenvPython -c "import sys; print(sys.version)" 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $NeedsVenvRebuild = $false
+        }
+    } catch {
+        $NeedsVenvRebuild = $true
+    }
+
+    if ($NeedsVenvRebuild) {
+        Write-Host "[2/5] Detected stale/copied .venv pointing to a missing Python path. Rebuilding .venv cleanly..." -ForegroundColor Yellow
+        Remove-Item -Recurse -Force "$ProjectDir\.venv"
+    }
+}
+
+if ($NeedsVenvRebuild) {
+    Write-Host "[2/5] Creating fresh Python virtual environment (.venv) using $BasePythonExe..." -ForegroundColor Cyan
+    & $BasePythonExe -m venv "$ProjectDir\.venv"
+}
+
 Write-Host "[2/5] Installing Python dependencies from requirements.txt..." -ForegroundColor Cyan
-& "$ProjectDir\.venv\Scripts\python.exe" -m pip install --upgrade pip --quiet
+& $VenvPython -m pip install --upgrade pip --quiet
 & "$ProjectDir\.venv\Scripts\pip.exe" install -r "$ProjectDir\requirements.txt" --quiet
 
 # 3. Initialize Production .env & Encryption Key if not present
@@ -45,8 +85,8 @@ $EnvPath = "$ProjectDir\.env"
 if (-not (Test-Path $EnvPath)) {
     Write-Host "[3/5] Generating .env with fresh 256-bit Vault Encryption Master Key..." -ForegroundColor Cyan
     Copy-Item "$ProjectDir\.env.example" $EnvPath
-    $FernetKey = & "$ProjectDir\.venv\Scripts\python.exe" -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-    $AuthSecret = & "$ProjectDir\.venv\Scripts\python.exe" -c "import secrets; print(secrets.token_urlsafe(48))"
+    $FernetKey = & $VenvPython -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    $AuthSecret = & $VenvPython -c "import secrets; print(secrets.token_urlsafe(48))"
 
     $EnvContent = Get-Content $EnvPath -Raw
     $EnvContent = $EnvContent -replace "# ENCRYPTION_MASTER_KEY=", "ENCRYPTION_MASTER_KEY=$FernetKey"
@@ -62,7 +102,7 @@ if (-not (Test-Path $EnvPath)) {
 }
 
 # Verify database schema initialization
-& "$ProjectDir\.venv\Scripts\python.exe" -c "from app.database import init_db; init_db()"
+& $VenvPython -c "from app.database import init_db; init_db()"
 Write-Host "      Database schema & seed defaults verified." -ForegroundColor Green
 
 # 4. Configure Windows Defender Firewall Rule
@@ -82,7 +122,7 @@ if (-not $SkipServiceRegistration) {
     if ($NssmCmd) {
         Write-Host "[5/5] Registering native Windows Service 'NexusOrchestrator' via NSSM..." -ForegroundColor Cyan
         New-Item -ItemType Directory -Path "$ProjectDir\logs" -Force | Out-Null
-        & nssm install NexusOrchestrator "$ProjectDir\.venv\Scripts\python.exe" "$ProjectDir\run.py"
+        & nssm install NexusOrchestrator $VenvPython "$ProjectDir\run.py"
         & nssm set NexusOrchestrator AppDirectory $ProjectDir
         & nssm set NexusOrchestrator DisplayName "NexusOrchestrator Automation Platform"
         & nssm set NexusOrchestrator Start SERVICE_AUTO_START

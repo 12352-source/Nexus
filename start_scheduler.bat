@@ -1,14 +1,14 @@
 @echo off
-title Cloud Job Scheduler
+title NexusOrchestrator
 echo ==========================================================
-echo Starting Job Scheduler on Windows...
-echo Project Directory: C:\neldevsrc\AntiGravity\JobScheduler
+echo Starting NexusOrchestrator on Windows...
+echo Project Directory: %~dp0
 echo ==========================================================
 
-cd /d "C:\neldevsrc\AntiGravity\JobScheduler"
+cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
-    echo Error: Virtual environment not found in .venv!
+    echo Error: Virtual environment not found in .venv! Run install_windows_server.ps1 first.
     pause
     exit /b 1
 )

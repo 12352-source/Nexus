@@ -179,7 +179,7 @@ def _build_base_command(script_type_lower: str, target_script: str, args_list: L
         return [comspec, "/c", target_script] + args_list
 
     elif script_type_lower == "python":
-        python_exe = settings.PYTHON_PATH or sys.executable
+        python_exe = settings.PYTHON_PATH if (settings.PYTHON_PATH and os.path.exists(settings.PYTHON_PATH)) else sys.executable
         return [python_exe, "-u", target_script] + args_list
 
     elif script_type_lower == "shell":
