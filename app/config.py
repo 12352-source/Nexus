@@ -33,6 +33,8 @@ class Settings:
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8080"))
     DEBUG: bool = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes")
+    SSL_CERTFILE: str = os.getenv("SSL_CERTFILE", "").strip()
+    SSL_KEYFILE: str = os.getenv("SSL_KEYFILE", "").strip()
 
     # Database
     # Recommended for production: postgresql://user:password@host:5432/dbname

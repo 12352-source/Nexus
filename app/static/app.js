@@ -1,11 +1,21 @@
 let allJobs = [];
+let allRuns = [];
 let allCustomers = [];
 let allQueues = [];
 let allHolidays = [];
 let allCredentials = [];
 let allVariables = [];
 
-let selectedCustomerFilter = null; // null = All folders
+let selectedCustomerFilter = null; // legacy single-id compatibility
+let selectedJobShortCodes = new Set(); // empty = All Short Codes
+let selectedRunShortCodes = new Set(); // empty = All Short Codes
+
+let jobSortField = null;
+let jobSortDir = 'asc';
+
+let runSortField = 'id';
+let runSortDir = 'desc';
+
 let activeTab = 'jobs';
 let refreshTimer = null;
 let authToken = localStorage.getItem('nexus_auth_token') || '';
@@ -23,6 +33,19 @@ async function apiFetch(url, options = {}) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    document.addEventListener('click', (e) => {
+        const jobWrap = document.getElementById('job-shortcode-filter-wrap');
+        const jobMenu = document.getElementById('job-shortcode-menu');
+        if (jobWrap && jobMenu && !jobWrap.contains(e.target)) {
+            jobMenu.classList.add('hidden');
+        }
+        const runWrap = document.getElementById('run-shortcode-filter-wrap');
+        const runMenu = document.getElementById('run-shortcode-menu');
+        if (runWrap && runMenu && !runWrap.contains(e.target)) {
+            runMenu.classList.add('hidden');
+        }
+    });
+
     await refreshAuthSession();
     await loadReferenceData();
     await checkStatus();
@@ -87,6 +110,8 @@ async function loadReferenceData() {
 
         renderCustomerFolderPills();
         populateQueueFilterDropdown();
+        syncShortCodeFilterUI('job');
+        syncShortCodeFilterUI('run');
     } catch (e) {
         console.warn('Reference load notice:', e);
     }
@@ -131,29 +156,230 @@ async function checkStatus() {
 }
 
 // =============================================================================
-// 1. CUSTOMER FOLDERS & JOBS TABLE
+// 1. CUSTOMER FOLDERS, SHORT CODE MULTI-FILTER, SORTING & JOBS TABLE
 // =============================================================================
+function getJobShortCode(job) {
+    if (job && job.customer_code) return String(job.customer_code).toUpperCase();
+    const c = allCustomers.find(x => x.id === job?.customer_id);
+    return c && c.code ? String(c.code).toUpperCase() : 'GENERIC';
+}
+
+function getJobCustomerName(job) {
+    if (job && job.customer_name) return job.customer_name;
+    const c = allCustomers.find(x => x.id === job?.customer_id);
+    return c && c.name ? c.name : 'Generic / Internal Support';
+}
+
+function getJobEffectiveStatus(job) {
+    const live = job?.latest_run?.status;
+    if (live === 'running' || live === 'queued') return live;
+    if (job?.last_status === 'running' || job?.last_status === 'queued') return job.last_status;
+    if (job?.last_status) return job.last_status.toLowerCase();
+    return job?.is_enabled ? 'idle' : 'paused';
+}
+
+function getAvailableShortCodes() {
+    const map = new Map();
+    allCustomers.forEach(c => {
+        const code = String(c.code || 'GENERIC').toUpperCase();
+        map.set(code, {
+            code,
+            id: c.id,
+            name: c.name || code,
+            job_count: c.job_count || 0,
+            is_generic: !!c.is_generic,
+            is_paused: !!c.is_paused
+        });
+    });
+    allJobs.forEach(j => {
+        const code = getJobShortCode(j);
+        if (!map.has(code)) {
+            map.set(code, {
+                code,
+                id: j.customer_id || null,
+                name: getJobCustomerName(j),
+                job_count: 1,
+                is_generic: code === 'GENERIC',
+                is_paused: false
+            });
+        }
+    });
+    return Array.from(map.values());
+}
+
+function getShortCodeSet(scope) {
+    return scope === 'run' ? selectedRunShortCodes : selectedJobShortCodes;
+}
+
+function toggleShortCodeMenu(scope, event) {
+    if (event) event.stopPropagation();
+    const otherScope = scope === 'job' ? 'run' : 'job';
+    document.getElementById(`${otherScope}-shortcode-menu`)?.classList.add('hidden');
+
+    const menu = document.getElementById(`${scope}-shortcode-menu`);
+    if (!menu) return;
+    const willOpen = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+        renderShortCodeMenuItems(scope);
+        setTimeout(() => document.getElementById(`${scope}-shortcode-search`)?.focus(), 30);
+    }
+}
+
+function renderShortCodeMenuItems(scope) {
+    const listEl = document.getElementById(`${scope}-shortcode-list`);
+    if (!listEl) return;
+    const searchVal = (document.getElementById(`${scope}-shortcode-search`)?.value || '').trim().toLowerCase();
+    const activeSet = getShortCodeSet(scope);
+    const items = getAvailableShortCodes().filter(item =>
+        !searchVal ||
+        item.code.toLowerCase().includes(searchVal) ||
+        item.name.toLowerCase().includes(searchVal)
+    );
+
+    if (!items.length) {
+        listEl.innerHTML = '<div class="py-3 text-center text-slate-500 text-[11px]">No matching short codes</div>';
+        return;
+    }
+
+    listEl.innerHTML = items.map(item => {
+        const checked = activeSet.has(item.code) ? 'checked' : '';
+        return `
+            <div class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-800/90 group">
+                <label class="flex items-center space-x-2 cursor-pointer flex-1 min-w-0">
+                    <input type="checkbox" ${checked} onchange="toggleShortCodeSelection('${scope}', '${escapeHtml(item.code)}')" class="rounded bg-slate-800 border-slate-600 text-cyan-500 focus:ring-0">
+                    <span class="font-mono font-bold text-cyan-300 text-[11px] shrink-0">${escapeHtml(item.code)}</span>
+                    <span class="text-slate-300 text-[11px] truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+                </label>
+                <div class="flex items-center space-x-1.5 shrink-0 ml-2">
+                    <button type="button" onclick="selectOnlyShortCode('${scope}', '${escapeHtml(item.code)}')" class="opacity-0 group-hover:opacity-100 text-[10px] text-indigo-400 hover:text-indigo-300 px-1 transition" title="Select only ${escapeHtml(item.code)}">only</button>
+                    <span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">${item.job_count}</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function syncShortCodeFilterUI(scope) {
+    const activeSet = getShortCodeSet(scope);
+    const btn = document.getElementById(`${scope}-shortcode-btn`);
+    const lbl = document.getElementById(`${scope}-shortcode-btn-label`);
+    const chips = document.getElementById(`${scope}-active-code-chips`);
+
+    if (lbl) {
+        if (activeSet.size === 0) {
+            lbl.textContent = 'Short Codes: All';
+        } else if (activeSet.size === 1) {
+            lbl.textContent = `Short Code: ${Array.from(activeSet)[0]}`;
+        } else {
+            lbl.textContent = `Short Codes: ${activeSet.size} Selected`;
+        }
+    }
+    if (btn) {
+        btn.className = activeSet.size > 0
+            ? 'bg-cyan-950/60 border border-cyan-600 rounded-lg px-3 py-1.5 text-xs text-cyan-200 flex items-center transition font-medium'
+            : 'bg-slate-800 border border-slate-700 hover:border-cyan-500/70 rounded-lg px-3 py-1.5 text-xs text-slate-200 flex items-center transition';
+    }
+
+    if (chips) {
+        if (activeSet.size === 0) {
+            chips.classList.add('hidden');
+            chips.innerHTML = '';
+        } else {
+            chips.classList.remove('hidden');
+            const codes = Array.from(activeSet);
+            chips.innerHTML = `<span class="text-slate-400 text-[11px] mr-1">Filtered Short Code${codes.length > 1 ? 's' : ''}:</span>` +
+                codes.map(code => `
+                    <span class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-cyan-950/80 border border-cyan-700/80 text-cyan-200 font-mono text-[11px]">
+                        <span>${escapeHtml(code)}</span>
+                        <button type="button" onclick="toggleShortCodeSelection('${scope}', '${escapeHtml(code)}')" class="text-cyan-400 hover:text-white ml-1" title="Remove ${escapeHtml(code)}">&times;</button>
+                    </span>
+                `).join('') +
+                `<button type="button" onclick="clearShortCodeFilter('${scope}')" class="text-[11px] text-slate-400 hover:text-white underline ml-1.5">Show All</button>`;
+        }
+    }
+
+    const menu = document.getElementById(`${scope}-shortcode-menu`);
+    if (menu && !menu.classList.contains('hidden')) {
+        renderShortCodeMenuItems(scope);
+    }
+
+    if (scope === 'job') {
+        if (activeSet.size === 1) {
+            const onlyCode = Array.from(activeSet)[0];
+            selectedCustomerFilter = allCustomers.find(c => String(c.code).toUpperCase() === onlyCode)?.id || null;
+        } else {
+            selectedCustomerFilter = null;
+        }
+        renderCustomerFolderPills();
+    }
+}
+
+function toggleShortCodeSelection(scope, rawCode) {
+    const code = String(rawCode || 'GENERIC').toUpperCase();
+    const activeSet = getShortCodeSet(scope);
+    if (activeSet.has(code)) {
+        activeSet.delete(code);
+    } else {
+        activeSet.add(code);
+    }
+    syncShortCodeFilterUI(scope);
+    if (scope === 'run') renderRunsTable();
+    else filterJobs();
+}
+
+function selectOnlyShortCode(scope, rawCode) {
+    const code = String(rawCode || 'GENERIC').toUpperCase();
+    const activeSet = getShortCodeSet(scope);
+    activeSet.clear();
+    activeSet.add(code);
+    syncShortCodeFilterUI(scope);
+    if (scope === 'run') renderRunsTable();
+    else filterJobs();
+}
+
+function selectAllShortCodes(scope) {
+    const activeSet = getShortCodeSet(scope);
+    getAvailableShortCodes().forEach(item => activeSet.add(item.code));
+    syncShortCodeFilterUI(scope);
+    if (scope === 'run') renderRunsTable();
+    else filterJobs();
+}
+
+function clearShortCodeFilter(scope) {
+    const activeSet = getShortCodeSet(scope);
+    activeSet.clear();
+    syncShortCodeFilterUI(scope);
+    if (scope === 'run') renderRunsTable();
+    else filterJobs();
+}
+
 function renderCustomerFolderPills() {
     const container = document.getElementById('customer-folder-pills');
     if (!container) return;
 
+    const allActive = selectedJobShortCodes.size === 0;
     let html = `
-        <button onclick="selectCustomerFilter(null)" class="px-3 py-1 rounded-lg transition font-medium ${
-            selectedCustomerFilter === null ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-700'
+        <button onclick="clearShortCodeFilter('job')" class="px-3 py-1 rounded-lg transition font-medium ${
+            allActive ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
         }">
             <i class="fa-solid fa-layer-group mr-1"></i> All Folders
         </button>
     `;
 
     allCustomers.forEach(c => {
-        const active = selectedCustomerFilter === c.id;
-        const icon = c.is_generic ? 'fa-screwdriver-wrench text-amber-400' : 'fa-folder text-cyan-400';
+        const code = String(c.code || 'GENERIC').toUpperCase();
+        const active = selectedJobShortCodes.has(code);
+        const icon = active
+            ? 'fa-check text-cyan-200'
+            : (c.is_generic ? 'fa-screwdriver-wrench text-amber-400' : 'fa-folder text-cyan-400');
         const pausedTag = c.is_paused ? ' <span class="text-[10px] text-rose-400">(PAUSED)</span>' : '';
         html += `
-            <button onclick="selectCustomerFilter(${c.id})" class="px-3 py-1 rounded-lg transition font-medium flex items-center space-x-1.5 ${
-                active ? 'bg-cyan-700 text-white border border-cyan-500' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
+            <button onclick="toggleShortCodeSelection('job', '${escapeHtml(code)}')" title="${escapeHtml(c.name)} (${escapeHtml(code)}) — click to toggle filter" class="px-2.5 py-1 rounded-lg transition font-medium flex items-center space-x-1.5 ${
+                active ? 'bg-cyan-700 text-white border border-cyan-400 shadow-sm' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
             }">
-                <i class="fa-solid ${icon}"></i>
+                <i class="fa-solid ${icon} text-[11px]"></i>
+                <span class="font-mono text-[11px] ${active ? 'text-cyan-100 font-bold' : 'text-cyan-400'}">[${escapeHtml(code)}]</span>
                 <span>${escapeHtml(c.name)}</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded bg-black/40 text-slate-300">${c.job_count}</span>
                 ${pausedTag}
@@ -164,8 +390,14 @@ function renderCustomerFolderPills() {
 }
 
 function selectCustomerFilter(custId) {
-    selectedCustomerFilter = custId;
-    renderCustomerFolderPills();
+    selectedJobShortCodes.clear();
+    if (custId !== null && custId !== undefined) {
+        const c = allCustomers.find(x => x.id === custId);
+        if (c && c.code) {
+            selectedJobShortCodes.add(String(c.code).toUpperCase());
+        }
+    }
+    syncShortCodeFilterUI('job');
     filterJobs();
 }
 
@@ -182,40 +414,129 @@ function populateQueueFilterDropdown() {
 async function loadJobs(showLoading = true) {
     const tbody = document.getElementById('jobs-table-body');
     if (showLoading && allJobs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...</td></tr>`;
     }
 
     try {
         const res = await apiFetch('/api/jobs');
         if (res.status === 401) {
-            tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-amber-400">Authentication required. Click the user shield button in the navbar to sign in.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-amber-400">Authentication required. Click the user shield button in the navbar to sign in.</td></tr>`;
             return;
         }
         allJobs = await res.json();
+        syncShortCodeFilterUI('job');
         filterJobs();
     } catch (e) {
         console.error('Error loading jobs:', e);
     }
 }
 
+function sortJobsBy(field) {
+    if (jobSortField === field) {
+        jobSortDir = jobSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+        jobSortField = field;
+        jobSortDir = 'asc';
+    }
+    updateJobSortIcons();
+    filterJobs();
+}
+
+function updateJobSortIcons() {
+    const fields = ['code', 'name', 'type_target', 'queue', 'schedule', 'next_run', 'status'];
+    fields.forEach(f => {
+        const icon = document.getElementById(`job-sort-icon-${f}`);
+        if (!icon) return;
+        if (jobSortField === f) {
+            icon.className = `fa-solid ${jobSortDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down'} sort-icon ml-1 text-indigo-400`;
+        } else {
+            icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-500';
+        }
+    });
+}
+
+function sortJobsList(jobs) {
+    if (!jobSortField) return jobs;
+    const dir = jobSortDir === 'asc' ? 1 : -1;
+    const statusPriority = {
+        running: 1,
+        queued: 2,
+        failed: 3,
+        timeout: 4,
+        missed: 5,
+        success: 6,
+        idle: 7,
+        paused: 8
+    };
+
+    return [...jobs].sort((a, b) => {
+        let cmp = 0;
+        if (jobSortField === 'code') {
+            cmp = getJobShortCode(a).localeCompare(getJobShortCode(b), undefined, { sensitivity: 'base' });
+        } else if (jobSortField === 'name') {
+            cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+        } else if (jobSortField === 'type_target') {
+            const ka = `${a.script_type || ''}|${a.effective_server || 'localhost'}`;
+            const kb = `${b.script_type || ''}|${b.effective_server || 'localhost'}`;
+            cmp = ka.localeCompare(kb, undefined, { sensitivity: 'base' });
+        } else if (jobSortField === 'queue') {
+            cmp = (a.effective_queue_name || 'Default').localeCompare(b.effective_queue_name || 'Default', undefined, { sensitivity: 'base' });
+        } else if (jobSortField === 'schedule') {
+            const ka = `${a.schedule_type || ''}|${a.schedule_value || ''}|${a.allowed_days || ''}`;
+            const kb = `${b.schedule_type || ''}|${b.schedule_value || ''}|${b.allowed_days || ''}`;
+            cmp = ka.localeCompare(kb, undefined, { sensitivity: 'base' });
+        } else if (jobSortField === 'next_run') {
+            const ta = a.next_run_at ? new Date(a.next_run_at).getTime() : null;
+            const tb = b.next_run_at ? new Date(b.next_run_at).getTime() : null;
+            if (ta === null && tb === null) cmp = 0;
+            else if (ta === null) return 1; // keep unscheduled/paused at bottom
+            else if (tb === null) return -1;
+            else cmp = ta - tb;
+        } else if (jobSortField === 'status') {
+            const sa = statusPriority[getJobEffectiveStatus(a)] || 99;
+            const sb = statusPriority[getJobEffectiveStatus(b)] || 99;
+            cmp = sa - sb;
+        }
+        if (cmp === 0) {
+            cmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+        }
+        return cmp * dir;
+    });
+}
+
 function filterJobs() {
-    const q = (document.getElementById('job-search')?.value || '').toLowerCase();
+    const q = (document.getElementById('job-search')?.value || '').trim().toLowerCase();
     const qFilter = document.getElementById('job-queue-filter')?.value || '';
+    const statusFilter = document.getElementById('job-status-filter')?.value || '';
 
     const filtered = allJobs.filter(j => {
-        if (selectedCustomerFilter !== null && j.customer_id !== selectedCustomerFilter) return false;
+        const shortCode = getJobShortCode(j);
+        const custName = getJobCustomerName(j);
+        const effStatus = getJobEffectiveStatus(j);
+
+        if (selectedJobShortCodes.size > 0 && !selectedJobShortCodes.has(shortCode)) return false;
         if (qFilter && (j.effective_queue_name || '') !== qFilter) return false;
+
+        if (statusFilter) {
+            if (statusFilter === 'enabled' && !j.is_enabled) return false;
+            else if (statusFilter === 'paused' && j.is_enabled) return false;
+            else if (statusFilter === 'failed' && !['failed', 'timeout', 'missed'].includes(effStatus)) return false;
+            else if (['running', 'queued', 'success'].includes(statusFilter) && effStatus !== statusFilter) return false;
+        }
+
         if (!q) return true;
         return (
             j.name.toLowerCase().includes(q) ||
+            shortCode.toLowerCase().includes(q) ||
+            custName.toLowerCase().includes(q) ||
             (j.description && j.description.toLowerCase().includes(q)) ||
             j.script_type.toLowerCase().includes(q) ||
-            (j.customer_name && j.customer_name.toLowerCase().includes(q)) ||
             (j.effective_server && j.effective_server.toLowerCase().includes(q)) ||
-            (j.effective_queue_name && j.effective_queue_name.toLowerCase().includes(q))
+            (j.effective_queue_name && j.effective_queue_name.toLowerCase().includes(q)) ||
+            (j.script_path && j.script_path.toLowerCase().includes(q))
         );
     });
-    renderJobsTable(filtered);
+    renderJobsTable(sortJobsList(filtered));
 }
 
 function parsePromptSchema(raw) {
@@ -231,11 +552,16 @@ function parsePromptSchema(raw) {
 function renderJobsTable(jobs) {
     const tbody = document.getElementById('jobs-table-body');
     if (!jobs || jobs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-slate-500">No jobs match the current folder or filter. Click "+ New Job" to create one.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-slate-500">No jobs match the current Short Code or filter selection.</td></tr>`;
         return;
     }
 
     tbody.innerHTML = jobs.map(job => {
+        const shortCode = getJobShortCode(job);
+        const custName = getJobCustomerName(job);
+        const effStatus = getJobEffectiveStatus(job);
+        const codeSelected = selectedJobShortCodes.has(shortCode);
+
         const typeColors = {
             powershell: 'bg-blue-900/60 text-blue-300 border-blue-700',
             batch: 'bg-amber-900/60 text-amber-300 border-amber-700',
@@ -250,11 +576,21 @@ function renderJobsTable(jobs) {
             success: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
             failed: 'bg-rose-900/60 text-rose-300 border-rose-700',
             timeout: 'bg-orange-900/60 text-orange-300 border-orange-700',
-            missed: 'bg-rose-950 text-rose-300 border-rose-800'
+            missed: 'bg-rose-950 text-rose-300 border-rose-800',
+            paused: 'bg-slate-800 text-amber-300/90 border-amber-800/70',
+            idle: 'bg-slate-800 text-slate-400 border-slate-700'
         };
-        const statusBadge = job.last_status
-            ? `<span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${statusColors[job.last_status] || 'bg-slate-700 text-slate-300'}">${job.last_status.toUpperCase()}</span>`
-            : '<span class="text-slate-500 text-xs">Never</span>';
+        const statusLabels = {
+            queued: 'WAITING (QUEUED)',
+            running: 'RUNNING',
+            success: 'SUCCESS',
+            failed: 'FAILED',
+            timeout: 'TIMEOUT',
+            missed: 'MISSED',
+            paused: 'PAUSED',
+            idle: 'IDLE'
+        };
+        const statusBadge = `<span class="px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${statusColors[effStatus] || 'bg-slate-700 text-slate-300'}">${statusLabels[effStatus] || effStatus.toUpperCase()}</span>`;
 
         const prompts = parsePromptSchema(job.parameters_schema);
         const promptBadge = prompts.length > 0
@@ -314,6 +650,13 @@ function renderJobsTable(jobs) {
 
         return `
             <tr class="hover:bg-slate-800/70 transition ${job.is_enabled ? '' : 'opacity-60'}">
+                <td class="px-4 py-3 whitespace-nowrap">
+                    <button type="button" onclick="toggleShortCodeSelection('job', '${escapeHtml(shortCode)}')" title="${escapeHtml(custName)} — click to filter by ${escapeHtml(shortCode)}" class="px-2.5 py-1 rounded-md border font-mono text-xs font-bold tracking-wide transition inline-flex items-center ${
+                        codeSelected ? 'bg-cyan-700 text-white border-cyan-400' : 'bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-300 border-cyan-800/80'
+                    }">
+                        ${escapeHtml(shortCode)}
+                    </button>
+                </td>
                 <td class="px-4 py-3">
                     <div class="font-semibold text-slate-100 flex items-center flex-wrap gap-1.5">
                         <span>${escapeHtml(job.name)}</span>
@@ -321,8 +664,9 @@ function renderJobsTable(jobs) {
                         ${promptBadge}
                     </div>
                     <div class="text-[11px] text-slate-400 flex items-center space-x-2 mt-0.5">
-                        <span class="text-cyan-400 font-medium"><i class="fa-regular fa-folder mr-1"></i>${escapeHtml(job.customer_code || 'GENERIC')}</span>
-                        <span class="truncate max-w-[200px]">${escapeHtml(job.script_path ? 'Disk: ' + job.script_path : 'Inline DB Script')}</span>
+                        <span class="text-slate-300/90 truncate max-w-[160px]" title="${escapeHtml(custName)}">${escapeHtml(custName)}</span>
+                        <span class="text-slate-600">&bull;</span>
+                        <span class="truncate max-w-[190px]">${escapeHtml(job.script_path ? 'Disk: ' + job.script_path : 'Inline DB Script')}</span>
                     </div>
                 </td>
                 <td class="px-4 py-3">
@@ -476,75 +820,158 @@ async function deleteJob(jobId, name) {
 // =============================================================================
 // 3. EXECUTION HISTORY & LOG CONSOLE
 // =============================================================================
+function getRunShortCode(run) {
+    const jobObj = allJobs.find(j => j.id === run.job_id);
+    return jobObj ? getJobShortCode(jobObj) : 'GENERIC';
+}
+
+function getRunCustomerName(run) {
+    const jobObj = allJobs.find(j => j.id === run.job_id);
+    return jobObj ? getJobCustomerName(jobObj) : 'Generic / Internal Support';
+}
+
+function sortRunsBy(field) {
+    if (runSortField === field) {
+        runSortDir = runSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+        runSortField = field;
+        runSortDir = field === 'id' || field === 'started' ? 'desc' : 'asc';
+    }
+    updateRunSortIcons();
+    renderRunsTable();
+}
+
+function updateRunSortIcons() {
+    const fields = ['id', 'code', 'job', 'trigger', 'queue', 'status', 'started', 'duration', 'exit_code'];
+    fields.forEach(f => {
+        const icon = document.getElementById(`run-sort-icon-${f}`);
+        if (!icon) return;
+        if (runSortField === f) {
+            icon.className = `fa-solid ${runSortDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down'} sort-icon ml-1 text-indigo-400`;
+        } else {
+            icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-500';
+        }
+    });
+}
+
 async function loadRuns(showLoading = true) {
     const tbody = document.getElementById('runs-table-body');
     if (!tbody) return;
     const statusFilter = document.getElementById('run-status-filter')?.value || '';
-    let url = '/api/runs?limit=60';
+    let url = '/api/runs?limit=100';
     if (statusFilter) url += `&status=${statusFilter}`;
 
     try {
         const res = await apiFetch(url);
         if (!res.ok) return;
-        const runs = await res.json();
-
-        if (!runs || runs.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="9" class="px-5 py-8 text-center text-slate-500">No execution logs recorded yet.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = runs.map(run => {
-            const statusColors = {
-                queued: 'bg-purple-900/60 text-purple-300 border-purple-700',
-                running: 'bg-amber-900/60 text-amber-300 border-amber-700 animate-pulse',
-                success: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
-                failed: 'bg-rose-900/60 text-rose-300 border-rose-700',
-                timeout: 'bg-orange-900/60 text-orange-300 border-orange-700',
-                missed: 'bg-rose-950 text-rose-300 border-rose-800'
-            };
-            const started = run.started_at ? new Date(run.started_at).toLocaleTimeString() : (run.queued_at ? 'Queued' : '-');
-            const duration = run.duration_seconds !== null ? `${run.duration_seconds}s` : (run.status === 'queued' ? 'Waiting...' : 'Running...');
-            const exitCode = run.exit_code !== null ? run.exit_code : '-';
-
-            let triggerDisplay = `<span class="uppercase text-[10px] text-slate-400">${escapeHtml(run.trigger_type)}</span>`;
-            if (run.trigger_type === 'file_watch' && run.triggered_file) {
-                const fname = run.triggered_file.split(/[\\/]/).pop();
-                triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px]" title="${escapeHtml(run.triggered_file)}"><i class="fa-solid fa-file-arrow-up mr-1"></i>${escapeHtml(fname)}</span>`;
-            } else if (run.trigger_type === 'misfire_recovery') {
-                triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Downtime Catch-Up</span>`;
-            } else if (run.trigger_type === 'missed_downtime') {
-                triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]">Missed Window</span>`;
-            }
-
-            const jobObj = allJobs.find(j => j.id === run.job_id);
-            const jobLabel = jobObj ? jobObj.name : `Job #${run.job_id}`;
-
-            return `
-                <tr class="hover:bg-slate-800/70 transition text-xs">
-                    <td class="px-4 py-2.5 font-mono text-slate-400">#${run.id}</td>
-                    <td class="px-4 py-2.5 font-semibold text-slate-200">${escapeHtml(jobLabel)}</td>
-                    <td class="px-4 py-2.5">${triggerDisplay}</td>
-                    <td class="px-4 py-2.5 text-[11px]">
-                        <div class="text-purple-300">${escapeHtml(run.queue_name || '-')}</div>
-                        <div class="text-slate-500 font-mono">${escapeHtml(run.executed_on_server || 'localhost')}</div>
-                    </td>
-                    <td class="px-4 py-2.5">
-                        <span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${statusColors[run.status] || 'bg-slate-700 text-slate-300'}">${run.status.toUpperCase()}</span>
-                    </td>
-                    <td class="px-4 py-2.5 text-slate-400">${started}</td>
-                    <td class="px-4 py-2.5 text-slate-300 font-mono">${duration}</td>
-                    <td class="px-4 py-2.5 font-mono ${run.exit_code === 0 ? 'text-emerald-400' : 'text-rose-400'}">${exitCode}</td>
-                    <td class="px-4 py-2.5 text-right">
-                        <button onclick="viewRunLog(${run.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-indigo-300 text-xs transition">
-                            <i class="fa-solid fa-terminal mr-1"></i> Log
-                        </button>
-                    </td>
-                </tr>
-            `;
-        }).join('');
+        allRuns = await res.json();
+        syncShortCodeFilterUI('run');
+        renderRunsTable();
     } catch (e) {
         console.error('Error loading runs:', e);
     }
+}
+
+function renderRunsTable() {
+    const tbody = document.getElementById('runs-table-body');
+    if (!tbody) return;
+
+    const filtered = (allRuns || []).filter(run => {
+        const code = getRunShortCode(run);
+        if (selectedRunShortCodes.size > 0 && !selectedRunShortCodes.has(code)) return false;
+        return true;
+    });
+
+    if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="px-5 py-8 text-center text-slate-500">No execution logs match the current Short Code or status filter.</td></tr>`;
+        return;
+    }
+
+    const dir = runSortDir === 'asc' ? 1 : -1;
+    const statusPriority = { running: 1, queued: 2, failed: 3, timeout: 4, missed: 5, success: 6 };
+    const sorted = [...filtered].sort((a, b) => {
+        let cmp = 0;
+        if (runSortField === 'id') cmp = (a.id || 0) - (b.id || 0);
+        else if (runSortField === 'code') cmp = getRunShortCode(a).localeCompare(getRunShortCode(b));
+        else if (runSortField === 'job') {
+            const ja = allJobs.find(j => j.id === a.job_id)?.name || `Job #${a.job_id}`;
+            const jb = allJobs.find(j => j.id === b.job_id)?.name || `Job #${b.job_id}`;
+            cmp = ja.localeCompare(jb, undefined, { sensitivity: 'base' });
+        } else if (runSortField === 'trigger') cmp = (a.trigger_type || '').localeCompare(b.trigger_type || '');
+        else if (runSortField === 'queue') cmp = `${a.queue_name || ''}|${a.executed_on_server || ''}`.localeCompare(`${b.queue_name || ''}|${b.executed_on_server || ''}`);
+        else if (runSortField === 'status') cmp = (statusPriority[a.status] || 99) - (statusPriority[b.status] || 99);
+        else if (runSortField === 'started') {
+            const ta = new Date(a.started_at || a.queued_at || 0).getTime();
+            const tb = new Date(b.started_at || b.queued_at || 0).getTime();
+            cmp = ta - tb;
+        } else if (runSortField === 'duration') {
+            cmp = (a.duration_seconds ?? -1) - (b.duration_seconds ?? -1);
+        } else if (runSortField === 'exit_code') {
+            cmp = (a.exit_code ?? 9999) - (b.exit_code ?? 9999);
+        }
+        if (cmp === 0) cmp = (b.id || 0) - (a.id || 0);
+        return cmp * dir;
+    });
+
+    tbody.innerHTML = sorted.map(run => {
+        const statusColors = {
+            queued: 'bg-purple-900/60 text-purple-300 border-purple-700',
+            running: 'bg-amber-900/60 text-amber-300 border-amber-700 animate-pulse',
+            success: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
+            failed: 'bg-rose-900/60 text-rose-300 border-rose-700',
+            timeout: 'bg-orange-900/60 text-orange-300 border-orange-700',
+            missed: 'bg-rose-950 text-rose-300 border-rose-800'
+        };
+        const started = run.started_at ? new Date(run.started_at).toLocaleTimeString() : (run.queued_at ? 'Queued' : '-');
+        const duration = run.duration_seconds !== null ? `${run.duration_seconds}s` : (run.status === 'queued' ? 'Waiting...' : 'Running...');
+        const exitCode = run.exit_code !== null ? run.exit_code : '-';
+
+        let triggerDisplay = `<span class="uppercase text-[10px] text-slate-400">${escapeHtml(run.trigger_type)}</span>`;
+        if (run.trigger_type === 'file_watch' && run.triggered_file) {
+            const fname = run.triggered_file.split(/[\\/]/).pop();
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px]" title="${escapeHtml(run.triggered_file)}"><i class="fa-solid fa-file-arrow-up mr-1"></i>${escapeHtml(fname)}</span>`;
+        } else if (run.trigger_type === 'misfire_recovery') {
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Downtime Catch-Up</span>`;
+        } else if (run.trigger_type === 'missed_downtime') {
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]">Missed Window</span>`;
+        }
+
+        const jobObj = allJobs.find(j => j.id === run.job_id);
+        const jobLabel = jobObj ? jobObj.name : `Job #${run.job_id}`;
+        const shortCode = getRunShortCode(run);
+        const custName = getRunCustomerName(run);
+        const codeSelected = selectedRunShortCodes.has(shortCode);
+
+        return `
+            <tr class="hover:bg-slate-800/70 transition text-xs">
+                <td class="px-4 py-2.5 font-mono text-slate-400">#${run.id}</td>
+                <td class="px-4 py-2.5 whitespace-nowrap">
+                    <button type="button" onclick="toggleShortCodeSelection('run', '${escapeHtml(shortCode)}')" title="${escapeHtml(custName)}" class="px-2 py-0.5 rounded border font-mono text-[11px] font-bold transition ${
+                        codeSelected ? 'bg-cyan-700 text-white border-cyan-400' : 'bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-300 border-cyan-800/80'
+                    }">
+                        ${escapeHtml(shortCode)}
+                    </button>
+                </td>
+                <td class="px-4 py-2.5 font-semibold text-slate-200">${escapeHtml(jobLabel)}</td>
+                <td class="px-4 py-2.5">${triggerDisplay}</td>
+                <td class="px-4 py-2.5 text-[11px]">
+                    <div class="text-purple-300">${escapeHtml(run.queue_name || '-')}</div>
+                    <div class="text-slate-500 font-mono">${escapeHtml(run.executed_on_server || 'localhost')}</div>
+                </td>
+                <td class="px-4 py-2.5">
+                    <span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${statusColors[run.status] || 'bg-slate-700 text-slate-300'}">${run.status.toUpperCase()}</span>
+                </td>
+                <td class="px-4 py-2.5 text-slate-400">${started}</td>
+                <td class="px-4 py-2.5 text-slate-300 font-mono">${duration}</td>
+                <td class="px-4 py-2.5 font-mono ${run.exit_code === 0 ? 'text-emerald-400' : 'text-rose-400'}">${exitCode}</td>
+                <td class="px-4 py-2.5 text-right">
+                    <button onclick="viewRunLog(${run.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-indigo-300 text-xs transition">
+                        <i class="fa-solid fa-terminal mr-1"></i> Log
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
 }
 
 async function clearHistory() {

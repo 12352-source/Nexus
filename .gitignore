@@ -14,6 +14,9 @@ ENV/
 !.env.example
 .master.key
 *.key
+*.crt
+*.pfx
+certs/
 
 # Local SQLite databases
 *.db
@@ -21,7 +24,9 @@ ENV/
 *.sqlite3
 scheduler.db
 
-# Runtime temporary directories & dropped test files
+# Runtime temporary directories, logs & dropped test files
+logs/
+*.log
 temp/*
 !temp/.gitkeep
 temp_incoming/*

@@ -98,7 +98,13 @@ if (-not (Test-Path $EnvPath)) {
     Set-Content -Path $EnvPath -Value $EnvContent -Encoding UTF8
     Write-Host "      IMPORTANT: Back up ENCRYPTION_MASTER_KEY from $EnvPath in your password vault!" -ForegroundColor Yellow
 } else {
-    Write-Host "[3/5] Existing .env preserved at $EnvPath" -ForegroundColor Green
+    Write-Host "[3/5] Existing .env found at $EnvPath — updating PORT=$Port..." -ForegroundColor Green
+    $EnvContent = Get-Content $EnvPath -Raw
+    $EnvContent = $EnvContent -replace "(?m)^PORT=\d+", "PORT=$Port"
+    if ($DatabaseUrl) {
+        $EnvContent = $EnvContent -replace "(?m)^DATABASE_URL=.*", "DATABASE_URL=$DatabaseUrl"
+    }
+    Set-Content -Path $EnvPath -Value $EnvContent -Encoding UTF8
 }
 
 # Verify database schema initialization
@@ -134,7 +140,33 @@ if (-not $SkipServiceRegistration) {
         Write-Host "[5/5] NSSM not detected; registering Boot-Time Windows Scheduled Task..." -ForegroundColor Cyan
         & "$ProjectDir\setup_windows_startup.ps1" -InstallMode AtStartup
         Start-ScheduledTask -TaskName "NexusOrchestrator"
-        Write-Host "      Scheduled Task 'NexusOrchestrator' started!" -ForegroundColor Green
+        Write-Host "      Scheduled Task 'NexusOrchestrator' triggered! Verifying port $Port..." -ForegroundColor Cyan
+    }
+
+    # Wait briefly and verify health endpoint responds
+    $Healthy = $false
+    for ($i = 1; $i -le 8; $i++) {
+        Start-Sleep -Seconds 1
+        try {
+            $Resp = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2 -ErrorAction Stop
+            if ($Resp.status -eq "ok") {
+                $Healthy = $true
+                break
+            }
+        } catch {}
+    }
+
+    if ($Healthy) {
+        Write-Host "      VERIFIED: NexusOrchestrator is UP and responding at http://localhost:$Port" -ForegroundColor Green
+    } else {
+        Write-Warning "Service did not respond on port $Port within 8 seconds. Checking startup logs:"
+        if (Test-Path "$ProjectDir\logs\task_startup.log") {
+            Get-Content "$ProjectDir\logs\task_startup.log" -Tail 25
+        }
+        if (Test-Path "$ProjectDir\logs\service-stderr.log") {
+            Get-Content "$ProjectDir\logs\service-stderr.log" -Tail 25
+        }
+        Write-Host "Tip: Run '.\.venv\Scripts\python.exe run.py' directly in PowerShell to inspect foreground output." -ForegroundColor Yellow
     }
 }
 

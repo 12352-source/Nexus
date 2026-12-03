@@ -19,6 +19,26 @@ pre {
     scrollbar-color: #334155 #000000;
 }
 
+/* Sortable Table Column Headers */
+.sortable-th {
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+.sortable-th:hover {
+    color: #f8fafc;
+    background-color: rgba(51, 65, 85, 0.45);
+}
+.sortable-th .sort-icon {
+    font-size: 10px;
+    transition: color 0.15s ease;
+}
+
+/* Multi-select Short Code Dropdown */
+.shortcode-menu-panel {
+    box-shadow: 0 18px 32px -8px rgba(0, 0, 0, 0.78), 0 8px 14px -6px rgba(0, 0, 0, 0.65);
+}
+
 /* Field Help Bubble Tooltip */
 .help-bubble {
     display: inline-flex;

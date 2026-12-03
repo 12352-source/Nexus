@@ -6,7 +6,7 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/style.css?v=2.1">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
@@ -139,18 +139,55 @@
             <!-- Customer Folder Pills Bar -->
             <div class="bg-slate-800/70 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between flex-wrap gap-2">
                 <div class="flex items-center flex-wrap gap-1.5 text-xs" id="customer-folder-pills">
-                    <button onclick="selectCustomerFilter(null)" class="px-3 py-1 rounded-lg bg-indigo-600 text-white font-medium">All Folders</button>
+                    <button onclick="clearShortCodeFilter('job')" class="px-3 py-1 rounded-lg bg-indigo-600 text-white font-medium">All Folders</button>
                 </div>
-                <button onclick="openCustomerModal()" class="text-xs text-cyan-400 hover:text-cyan-300 font-medium flex items-center">
-                    <i class="fa-solid fa-folder-plus mr-1"></i> + Customer Folder
-                </button>
+                <div class="flex items-center space-x-3">
+                    <span class="text-[11px] text-slate-400 hidden sm:inline" title="Click one or multiple client folders to combine filters">
+                        <i class="fa-solid fa-hand-pointer mr-1 text-slate-500"></i>Click 1 or multiple clients to filter
+                    </span>
+                    <button onclick="openCustomerModal()" class="text-xs text-cyan-400 hover:text-cyan-300 font-medium flex items-center">
+                        <i class="fa-solid fa-folder-plus mr-1"></i> + Customer Folder
+                    </button>
+                </div>
             </div>
 
             <div class="flex items-center justify-between flex-wrap gap-2">
                 <div class="flex items-center flex-wrap gap-2">
-                    <input type="text" id="job-search" placeholder="Search jobs, servers, scripts, queues..." oninput="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 w-64">
+                    <input type="text" id="job-search" placeholder="Search jobs, short codes, servers, scripts..." oninput="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 w-60">
+
+                    <!-- Multi-Select Short Code Filter Dropdown -->
+                    <div class="relative" id="job-shortcode-filter-wrap">
+                        <button type="button" id="job-shortcode-btn" onclick="toggleShortCodeMenu('job', event)" class="bg-slate-800 border border-slate-700 hover:border-cyan-500/70 rounded-lg px-3 py-1.5 text-xs text-slate-200 flex items-center transition">
+                            <i class="fa-solid fa-tags mr-1.5 text-cyan-400"></i>
+                            <span id="job-shortcode-btn-label">Short Codes: All</span>
+                            <i class="fa-solid fa-chevron-down ml-2 text-[10px] text-slate-400"></i>
+                        </button>
+                        <div id="job-shortcode-menu" class="shortcode-menu-panel hidden absolute left-0 mt-1.5 w-72 bg-slate-900 border border-slate-700 rounded-xl p-2.5 z-40 space-y-2 text-xs">
+                            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                                <span class="text-[11px] font-semibold text-slate-300">Filter by Short Code(s)</span>
+                                <div class="space-x-2 text-[11px]">
+                                    <button type="button" onclick="selectAllShortCodes('job')" class="text-cyan-400 hover:text-cyan-300">Check All</button>
+                                    <span class="text-slate-600">|</span>
+                                    <button type="button" onclick="clearShortCodeFilter('job')" class="text-slate-400 hover:text-white">Clear</button>
+                                </div>
+                            </div>
+                            <input type="text" id="job-shortcode-search" placeholder="Search code or client name..." oninput="renderShortCodeMenuItems('job')" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+                            <div id="job-shortcode-list" class="max-h-56 overflow-y-auto space-y-1 pr-0.5"></div>
+                        </div>
+                    </div>
+
                     <select id="job-queue-filter" onchange="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                         <option value="">All Batch Queues</option>
+                    </select>
+
+                    <select id="job-status-filter" onchange="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                        <option value="">All Job States</option>
+                        <option value="running">Running Now</option>
+                        <option value="queued">Waiting / Queued</option>
+                        <option value="enabled">Active (Scheduled)</option>
+                        <option value="paused">Paused</option>
+                        <option value="success">Last Run: Success</option>
+                        <option value="failed">Last Run: Failed / Timeout</option>
                     </select>
                 </div>
                 <div class="flex items-center space-x-3">
@@ -163,24 +200,42 @@
                 </div>
             </div>
 
+            <!-- Active Short Code Chips Strip -->
+            <div id="job-active-code-chips" class="hidden flex items-center flex-wrap gap-1.5 text-xs"></div>
+
             <!-- Jobs List Table -->
             <div class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                             <tr>
-                                <th class="px-4 py-3 font-semibold">Job &amp; Folder</th>
-                                <th class="px-4 py-3 font-semibold">Type &amp; Target</th>
-                                <th class="px-4 py-3 font-semibold">Batch Queue</th>
-                                <th class="px-4 py-3 font-semibold">Schedule &amp; Days</th>
-                                <th class="px-4 py-3 font-semibold">Next Run</th>
-                                <th class="px-4 py-3 font-semibold">Status</th>
+                                <th onclick="sortJobsBy('code')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Client Short Code">
+                                    Short Code <i id="job-sort-icon-code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortJobsBy('name')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Job Name">
+                                    Job <i id="job-sort-icon-name" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortJobsBy('type_target')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Script Type & Target Server">
+                                    Type &amp; Target <i id="job-sort-icon-type_target" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortJobsBy('queue')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Batch Queue">
+                                    Batch Queue <i id="job-sort-icon-queue" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortJobsBy('schedule')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Schedule">
+                                    Schedule &amp; Days <i id="job-sort-icon-schedule" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortJobsBy('next_run')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Next Scheduled Run">
+                                    Next Run <i id="job-sort-icon-next_run" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortJobsBy('status')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Job Status (Running / Waiting / Last Result)">
+                                    Status <i id="job-sort-icon-status" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
                                 <th class="px-4 py-3 font-semibold text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="jobs-table-body" class="divide-y divide-slate-700/60 text-slate-300">
                             <tr>
-                                <td colspan="7" class="px-5 py-8 text-center text-slate-400">
+                                <td colspan="8" class="px-5 py-8 text-center text-slate-400">
                                     <i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...
                                 </td>
                             </tr>
@@ -195,7 +250,28 @@
         <!-- ================================================================= -->
         <section id="view-runs" class="space-y-4 hidden">
             <div class="flex items-center justify-between flex-wrap gap-2">
-                <div class="flex items-center space-x-3">
+                <div class="flex items-center flex-wrap gap-2">
+                    <!-- Multi-Select Short Code Filter Dropdown for Runs -->
+                    <div class="relative" id="run-shortcode-filter-wrap">
+                        <button type="button" id="run-shortcode-btn" onclick="toggleShortCodeMenu('run', event)" class="bg-slate-800 border border-slate-700 hover:border-cyan-500/70 rounded-lg px-3 py-1.5 text-xs text-slate-200 flex items-center transition">
+                            <i class="fa-solid fa-tags mr-1.5 text-cyan-400"></i>
+                            <span id="run-shortcode-btn-label">Short Codes: All</span>
+                            <i class="fa-solid fa-chevron-down ml-2 text-[10px] text-slate-400"></i>
+                        </button>
+                        <div id="run-shortcode-menu" class="shortcode-menu-panel hidden absolute left-0 mt-1.5 w-72 bg-slate-900 border border-slate-700 rounded-xl p-2.5 z-40 space-y-2 text-xs">
+                            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                                <span class="text-[11px] font-semibold text-slate-300">Filter Runs by Short Code(s)</span>
+                                <div class="space-x-2 text-[11px]">
+                                    <button type="button" onclick="selectAllShortCodes('run')" class="text-cyan-400 hover:text-cyan-300">Check All</button>
+                                    <span class="text-slate-600">|</span>
+                                    <button type="button" onclick="clearShortCodeFilter('run')" class="text-slate-400 hover:text-white">Clear</button>
+                                </div>
+                            </div>
+                            <input type="text" id="run-shortcode-search" placeholder="Search code or client name..." oninput="renderShortCodeMenuItems('run')" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+                            <div id="run-shortcode-list" class="max-h-56 overflow-y-auto space-y-1 pr-0.5"></div>
+                        </div>
+                    </div>
+
                     <select id="run-status-filter" onchange="loadRuns()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                         <option value="">All Statuses</option>
                         <option value="queued">Queued (Waiting in Batch Queue)</option>
@@ -216,19 +292,40 @@
                 </div>
             </div>
 
+            <div id="run-active-code-chips" class="hidden flex items-center flex-wrap gap-1.5 text-xs"></div>
+
             <div class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                             <tr>
-                                <th class="px-4 py-3 font-semibold">Run</th>
-                                <th class="px-4 py-3 font-semibold">Job</th>
-                                <th class="px-4 py-3 font-semibold">Trigger</th>
-                                <th class="px-4 py-3 font-semibold">Queue &amp; Server</th>
-                                <th class="px-4 py-3 font-semibold">Status</th>
-                                <th class="px-4 py-3 font-semibold">Started</th>
-                                <th class="px-4 py-3 font-semibold">Duration</th>
-                                <th class="px-4 py-3 font-semibold">Exit</th>
+                                <th onclick="sortRunsBy('id')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Run <i id="run-sort-icon-id" class="fa-solid fa-sort-down sort-icon ml-1 text-indigo-400"></i>
+                                </th>
+                                <th onclick="sortRunsBy('code')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Short Code <i id="run-sort-icon-code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortRunsBy('job')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Job <i id="run-sort-icon-job" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortRunsBy('trigger')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Trigger <i id="run-sort-icon-trigger" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortRunsBy('queue')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Queue &amp; Server <i id="run-sort-icon-queue" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortRunsBy('status')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Status <i id="run-sort-icon-status" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortRunsBy('started')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Started <i id="run-sort-icon-started" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortRunsBy('duration')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Duration <i id="run-sort-icon-duration" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
+                                <th onclick="sortRunsBy('exit_code')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Exit <i id="run-sort-icon-exit_code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                </th>
                                 <th class="px-4 py-3 font-semibold text-right">Console</th>
                             </tr>
                         </thead>
@@ -1327,6 +1424,6 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js"></script>
+    <script src="/static/app.js?v=2.1"></script>
 </body>
 </html>

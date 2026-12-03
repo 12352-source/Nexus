@@ -23,10 +23,14 @@ if (-not (Test-Path $PythonExe)) {
 }
 
 Write-Host "Registering Windows Scheduled Task '$TaskName' ($InstallMode) for $ProjectDir..." -ForegroundColor Cyan
+New-Item -ItemType Directory -Path "$ProjectDir\logs" -Force | Out-Null
+
+$CmdExe = "$env:SystemRoot\System32\cmd.exe"
+$CmdArgs = "/c `"`"$PythonExe`" `"$ProjectDir\run.py`" >> `"$ProjectDir\logs\task_startup.log`" 2>&1`""
 
 $Action = New-ScheduledTaskAction `
-    -Execute $PythonExe `
-    -Argument "`"$ProjectDir\run.py`"" `
+    -Execute $CmdExe `
+    -Argument $CmdArgs `
     -WorkingDirectory $ProjectDir
 
 $Settings = New-ScheduledTaskSettingsSet `
