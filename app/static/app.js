@@ -91,6 +91,15 @@ async function refreshAuthSession() {
             ? 'px-2.5 py-1 rounded-lg bg-emerald-900 text-emerald-300 border border-emerald-700 text-[11px] font-semibold'
             : 'px-2.5 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-semibold';
     }
+    const kpBadge = document.getElementById('vault-key-protection-badge');
+    if (kpBadge && currentUser.key_protection) {
+        kpBadge.textContent = currentUser.key_protection;
+    }
+    const dpapiBtn = document.getElementById('btn-dpapi-wrap-env');
+    if (dpapiBtn) {
+        const canWrap = currentUser.is_windows && currentUser.key_protection && !currentUser.key_protection.includes('DPAPI');
+        dpapiBtn.classList.toggle('hidden', !canWrap);
+    }
 }
 
 async function loadReferenceData() {
@@ -566,6 +575,8 @@ function renderJobsTable(jobs) {
             powershell: 'bg-blue-900/60 text-blue-300 border-blue-700',
             batch: 'bg-amber-900/60 text-amber-300 border-amber-700',
             python: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
+            bash: 'bg-cyan-900/60 text-cyan-300 border-cyan-700',
+            perl: 'bg-fuchsia-900/60 text-fuchsia-300 border-fuchsia-700',
             shell: 'bg-purple-900/60 text-purple-300 border-purple-700'
         };
         const badgeClass = typeColors[job.script_type.toLowerCase()] || 'bg-slate-700 text-slate-300';
@@ -1395,7 +1406,7 @@ function renderCredentialsTable() {
                             ${c.domain ? escapeHtml(c.domain) + '\\' : ''}${escapeHtml(c.username || '-')}
                             ${c.host ? ` @ ${escapeHtml(c.host)}${c.port ? ':' + c.port : ''}` : ''}
                         </td>
-                        <td class="px-4 py-2.5"><span class="text-emerald-400"><i class="fa-solid fa-lock mr-1"></i>AES-Fernet</span></td>
+                        <td class="px-4 py-2.5"><span class="text-emerald-400 font-mono text-[11px]"><i class="fa-solid fa-lock mr-1"></i>AES-256-GCM</span></td>
                         <td class="px-4 py-2.5 text-slate-400">
                             ${new Date(c.password_updated_at).toLocaleString()}
                             ${c.rotated_by ? `<span class="text-[10px] text-indigo-300 block">by ${escapeHtml(c.rotated_by)}</span>` : ''}
@@ -1416,6 +1427,18 @@ function renderCredentialsTable() {
             </tbody>
         </table>
     `;
+}
+
+async function wrapEnvKeyWithDpapi() {
+    if (!confirm('Bind ENCRYPTION_MASTER_KEY in .env to this Windows Server using Windows DPAPI (Crypt32)?\n\nExisting credentials remain 100% decryptable on this server, while the .env key becomes undecryptable if copied to another machine.')) return;
+    const res = await apiFetch('/api/auth/dpapi-wrap-key', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+        alert('DPAPI wrap error: ' + (data.detail || res.statusText));
+        return;
+    }
+    alert(data.message);
+    await loadSecurityTab();
 }
 
 function openCredentialModal() {
@@ -1919,7 +1942,9 @@ function updateScriptSourceLabels() {
     if (type === 'powershell') pathInput.placeholder = 'e.g. sample_winscp_ftp_poll.ps1 or D:\\Jobs\\sync.ps1';
     else if (type === 'batch') pathInput.placeholder = 'e.g. sample_batch.bat';
     else if (type === 'python') pathInput.placeholder = 'e.g. sample_python.py';
-    else pathInput.placeholder = 'e.g. script.sh';
+    else if (type === 'bash') pathInput.placeholder = 'e.g. sample_bash.sh or /opt/jobs/etl.sh';
+    else if (type === 'perl') pathInput.placeholder = 'e.g. sample_perl.pl or D:\\Scripts\\report.pl';
+    else pathInput.placeholder = 'e.g. sample_bash.sh';
 }
 
 function updateSchedulePlaceholder() {

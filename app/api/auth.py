@@ -14,8 +14,8 @@ from app.schemas import (
 )
 from app.security import (
     Principal, ROLE_PERMISSIONS, get_current_principal, require_permission,
-    hash_password, verify_password, create_access_token, generate_api_key,
-    is_auth_enforced, log_audit_event
+    hash_password, password_needs_rehash, verify_password, create_access_token, generate_api_key,
+    is_auth_enforced, log_audit_event, vault_crypto, wrap_env_master_key_with_dpapi, IS_WINDOWS
 )
 
 router = APIRouter(prefix="/api/auth", tags=["RBAC & Access Control"])
@@ -32,6 +32,10 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
             request.client.host if request.client else None
         )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password.")
+
+    if password_needs_rehash(user.password_hash):
+        user.password_hash = hash_password(req.password)
+        db.commit()
 
     token = create_access_token(user.id, user.username, user.role)
     perms = sorted(list(ROLE_PERMISSIONS.get(user.role, set())))
@@ -62,7 +66,30 @@ def get_me(
         "auth_method": principal.auth_method,
         "permissions": perms,
         "strict_auth_mode": is_auth_enforced(db),
+        "encryption_cipher": "AES-256-GCM (Envelope DEK + HKDF-SHA512)",
+        "key_protection": vault_crypto.key_protection_mode,
+        "is_windows": IS_WINDOWS,
     }
+
+
+@router.post("/dpapi-wrap-key")
+def protect_env_key_with_dpapi(
+    request: Request,
+    principal: Principal = Depends(require_permission("manage_users")),
+    db: Session = Depends(get_db),
+):
+    """Wraps a plaintext ENCRYPTION_MASTER_KEY in .env on Windows Server using Machine-Bound Windows DPAPI."""
+    try:
+        message = wrap_env_master_key_with_dpapi()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    log_audit_event(
+        db, principal, "MASTER_KEY_DPAPI_WRAPPED", "system", "encryption_master_key",
+        message,
+        request.client.host if request.client else None,
+    )
+    return {"status": "ok", "message": message, "key_protection": vault_crypto.key_protection_mode}
 
 
 @router.post("/strict-mode")

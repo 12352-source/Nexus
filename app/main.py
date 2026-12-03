@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import init_db, get_db
 from app.scheduler import scheduler_engine
-from app.executor import find_powershell_executable
+from app.executor import find_powershell_executable, find_bash_executable, find_perl_executable
 from app.models import Job, JobRun, Customer, BatchQueue, Credential
 from app.notifications import is_smtp_ready
 from app.schemas import SystemStatusResponse
-from app.security import is_auth_enforced
+from app.security import is_auth_enforced, vault_crypto
 from app.api.jobs import router as jobs_router
 from app.api.runs import router as runs_router
 from app.api.customers import router as customers_router
@@ -158,8 +158,12 @@ def get_system_status(db: Session = Depends(get_db)):
         credentials_count=creds_cnt,
         strict_auth_mode=is_auth_enforced(db),
         smtp_configured=is_smtp_ready(db),
+        encryption_cipher="AES-256-GCM (Envelope DEK + HKDF-SHA512)",
+        key_protection=vault_crypto.key_protection_mode,
         platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
         python_version=sys.version.split()[0],
         powershell_detected=ps_detected,
-        batch_supported=is_windows
+        batch_supported=is_windows,
+        bash_detected=find_bash_executable() is not None,
+        perl_detected=find_perl_executable() is not None,
     )

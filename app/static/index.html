@@ -6,7 +6,7 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css?v=2.2">
+    <link rel="stylesheet" href="/static/style.css?v=2.3">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
@@ -437,16 +437,23 @@
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
                 <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
                     <div>
-                        <h3 class="text-base font-bold text-white flex items-center">
-                            <i class="fa-solid fa-vault text-emerald-400 mr-2"></i> Encrypted Credential Vault (AES / Fernet Encrypted at Rest)
+                        <h3 class="text-base font-bold text-white flex items-center flex-wrap gap-2">
+                            <span><i class="fa-solid fa-vault text-emerald-400 mr-2"></i> Encrypted Credential Vault</span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/80 text-[11px] font-mono">AES-256-GCM Envelope</span>
+                            <span id="vault-key-protection-badge" class="px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 text-[11px] font-mono">HKDF-SHA512</span>
                         </h3>
                         <p class="text-xs text-slate-400 mt-0.5">
-                            Safely store Windows Domain Accounts (job permissions), FTP/SFTP (WinSCP) logins, and File Encryption passwords. Supports external automated password rotation via API.
+                            Per-secret 256-bit DEK envelope encryption (`AES-256-GCM` + `HKDF-SHA512` + Windows DPAPI Master Key protection). Safely stores Domain Accounts, FTP/SFTP logins, and encryption keys.
                         </p>
                     </div>
-                    <button onclick="openCredentialModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow flex items-center">
-                        <i class="fa-solid fa-key mr-1.5"></i> + Store New Credential
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-dpapi-wrap-env" onclick="wrapEnvKeyWithDpapi()" class="hidden px-3 py-2 rounded-xl bg-cyan-900/70 hover:bg-cyan-800 border border-cyan-600/70 text-cyan-200 text-xs font-semibold flex items-center" title="Bind ENCRYPTION_MASTER_KEY in .env to this Windows Server via Crypt32 DPAPI">
+                            <i class="fa-solid fa-shield-halved mr-1.5"></i> Bind .env Key with DPAPI
+                        </button>
+                        <button onclick="openCredentialModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow flex items-center">
+                            <i class="fa-solid fa-key mr-1.5"></i> + Store New Credential
+                        </button>
+                    </div>
                 </div>
 
                 <div id="credentials-table-container" class="overflow-x-auto"></div>
@@ -847,14 +854,16 @@ cd C:\NexusOrchestrator
                         <label class="block text-slate-300 font-medium mb-1">
                             Script Type *
                             <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box"><strong>Script Interpreter</strong><br/>Supports PowerShell (<code>.ps1</code> including WinSCP/FTP modules), Windows Batch (<code>.bat/.cmd</code>), Python (<code>.py</code>), and Shell (<code>.sh</code>).</span>
+                                <span class="tooltip-box"><strong>Script Interpreter</strong><br/>Supports PowerShell (<code>.ps1</code> including WinSCP/FTP modules), Windows Batch (<code>.bat/.cmd</code>), Python (<code>.py</code>), Bash (<code>.sh/.bash</code>), Perl (<code>.pl</code>), and POSIX Shell (<code>.sh</code>).</span>
                             </span>
                         </label>
                         <select id="form-script-type" onchange="updateScriptSourceLabels()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                             <option value="powershell">PowerShell (.ps1)</option>
                             <option value="batch">Windows Batch (.bat / .cmd)</option>
                             <option value="python">Python Script (.py)</option>
-                            <option value="shell">Shell Script (.sh)</option>
+                            <option value="bash">Bash Script (.sh / .bash)</option>
+                            <option value="perl">Perl Script (.pl)</option>
+                            <option value="shell">POSIX Shell (.sh)</option>
                         </select>
                     </div>
                     <div class="md:col-span-2">
@@ -1448,6 +1457,6 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js?v=2.2"></script>
+    <script src="/static/app.js?v=2.3"></script>
 </body>
 </html>

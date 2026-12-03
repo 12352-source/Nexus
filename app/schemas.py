@@ -405,8 +405,8 @@ class JobBase(BaseModel):
     @field_validator("script_type")
     @classmethod
     def validate_script_type(cls, v: str) -> str:
-        v = v.lower()
-        allowed = {"powershell", "batch", "python", "shell"}
+        v = v.lower().strip()
+        allowed = {"powershell", "batch", "python", "bash", "perl", "shell"}
         if v not in allowed:
             raise ValueError(f"script_type must be one of {allowed}")
         return v
@@ -565,7 +565,11 @@ class SystemStatusResponse(BaseModel):
     credentials_count: int = 0
     strict_auth_mode: bool = False
     smtp_configured: bool = False
+    encryption_cipher: str = "AES-256-GCM (Envelope DEK + HKDF-SHA512)"
+    key_protection: str = "256-bit Master Key"
     platform: str
     python_version: str
     powershell_detected: bool
     batch_supported: bool
+    bash_detected: bool = False
+    perl_detected: bool = False

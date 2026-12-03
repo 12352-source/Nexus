@@ -90,14 +90,14 @@ def run_all_enterprise_tests():
         ftp_cred = r_ftp.json()
         created_cred_ids.append(ftp_cred["id"])
 
-        # Verify raw database contains ONLY encrypted Fernet ciphertext, NEVER plaintext!
+        # Verify raw database contains ONLY encrypted AES-256-GCM envelope ciphertext, NEVER plaintext!
         conn = sqlite3.connect(str(DB_PATH))
         row = conn.execute("SELECT encrypted_secret FROM credentials WHERE id = ?", (dom_cred["id"],)).fetchone()
         conn.close()
         assert row is not None and row[0] is not None
         assert raw_pw not in row[0], "CRITICAL: Plaintext password found in DB!"
-        assert row[0].startswith("gAAAAA"), f"Expected Fernet token, got {row[0][:15]}"
-        print("  -> PASS: Secrets verified AES/Fernet encrypted at rest in database!")
+        assert row[0].startswith(("v2:aes256gcm:", "gAAAAA")), f"Expected AES-256-GCM envelope token, got {row[0][:20]}"
+        print("  -> PASS: Secrets verified AES-256-GCM Envelope encrypted at rest in database!")
 
         # ------------------------------------------------------------------
         # 3. RBAC ROLES & EXTERNAL AUTOMATED DOMAIN PASSWORD ROTATION

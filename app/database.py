@@ -178,6 +178,34 @@ def _seed_defaults() -> None:
             ])
 
 
+def _upgrade_legacy_vault_encryption() -> None:
+    """
+    Transparently upgrades any legacy v1 Fernet ('gAAAAA...') credential records in the database
+    to v2 AES-256-GCM per-secret Envelope Encryption on startup with zero data loss.
+    """
+    from app.models import Credential
+    from app.security import vault_crypto
+
+    upgraded_count = 0
+    with get_db_context() as db:
+        vault_crypto._ensure_initialized()
+        for cred in db.query(Credential).all():
+            changed = False
+            if cred.encrypted_secret and not vault_crypto.is_current_format(cred.encrypted_secret):
+                plain_sec = vault_crypto.decrypt_secret(cred.encrypted_secret)
+                cred.encrypted_secret = vault_crypto.encrypt_secret(plain_sec)
+                changed = True
+            if cred.encrypted_extra and not vault_crypto.is_current_format(cred.encrypted_extra):
+                extra_dict = vault_crypto.decrypt_json(cred.encrypted_extra)
+                cred.encrypted_extra = vault_crypto.encrypt_json(extra_dict)
+                changed = True
+            if changed:
+                upgraded_count += 1
+
+    if upgraded_count:
+        logger.info(f"Upgraded {upgraded_count} legacy Vault credential(s) to AES-256-GCM Envelope Encryption.")
+
+
 def init_db() -> None:
     """Initialize database schemas/tables, apply automatic column migrations, and seed defaults."""
     try:
@@ -239,6 +267,7 @@ def init_db() -> None:
             conn.commit()
 
         _seed_defaults()
+        _upgrade_legacy_vault_encryption()
         logger.info("Database tables, migrations, and enterprise defaults verified successfully.")
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")

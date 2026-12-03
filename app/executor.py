@@ -69,6 +69,69 @@ def find_winscp_executable() -> Optional[str]:
     return None
 
 
+def find_bash_executable() -> Optional[str]:
+    """Detect available Bash executable (Git Bash / MSYS2 / Cygwin on Windows, or native /bin/bash on Linux/macOS)."""
+    if settings.BASH_PATH and os.path.exists(settings.BASH_PATH):
+        return settings.BASH_PATH
+
+    if IS_WINDOWS:
+        local_app = os.getenv("LOCALAPPDATA", "")
+        win_candidates = [
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+            r"C:\Program Files (x86)\Git\bin\bash.exe",
+            os.path.join(local_app, r"Programs\Git\bin\bash.exe") if local_app else "",
+            os.path.join(local_app, r"Programs\Git\usr\bin\bash.exe") if local_app else "",
+            r"C:\msys64\usr\bin\bash.exe",
+            r"C:\cygwin64\bin\bash.exe",
+        ]
+        for candidate in win_candidates:
+            if candidate and os.path.exists(candidate):
+                return candidate
+
+        which_bash = shutil.which("bash")
+        # Avoid Windows System32\bash.exe WSL launcher stub if no WSL distribution is configured
+        if which_bash and "system32\\bash.exe" not in which_bash.lower():
+            return which_bash
+        return None
+
+    for unix_path in ("/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash"):
+        if os.path.exists(unix_path):
+            return unix_path
+    return shutil.which("bash") or shutil.which("sh")
+
+
+def find_perl_executable() -> Optional[str]:
+    """Detect available Perl interpreter (Strawberry Perl, ActivePerl, or Git/MSYS2 Perl on Windows; /usr/bin/perl on Unix)."""
+    if settings.PERL_PATH and os.path.exists(settings.PERL_PATH):
+        return settings.PERL_PATH
+
+    which_perl = shutil.which("perl")
+    if which_perl and os.path.exists(which_perl):
+        return which_perl
+
+    if IS_WINDOWS:
+        local_app = os.getenv("LOCALAPPDATA", "")
+        win_candidates = [
+            r"C:\Strawberry\perl\bin\perl.exe",
+            r"C:\Perl64\bin\perl.exe",
+            r"C:\Perl\bin\perl.exe",
+            r"C:\Program Files\Git\usr\bin\perl.exe",
+            os.path.join(local_app, r"Programs\Git\usr\bin\perl.exe") if local_app else "",
+            r"C:\msys64\usr\bin\perl.exe",
+            r"C:\cygwin64\bin\perl.exe",
+        ]
+        for candidate in win_candidates:
+            if candidate and os.path.exists(candidate):
+                return candidate
+        return None
+
+    for unix_path in ("/usr/bin/perl", "/usr/local/bin/perl", "/bin/perl"):
+        if os.path.exists(unix_path):
+            return unix_path
+    return None
+
+
 class ExecutionResult:
     def __init__(self):
         self.exit_code: Optional[int] = None
@@ -182,13 +245,27 @@ def _build_base_command(script_type_lower: str, target_script: str, args_list: L
         python_exe = settings.PYTHON_PATH if (settings.PYTHON_PATH and os.path.exists(settings.PYTHON_PATH)) else sys.executable
         return [python_exe, "-u", target_script] + args_list
 
-    elif script_type_lower == "shell":
-        sh_exe = shutil.which("bash") or shutil.which("sh")
+    elif script_type_lower in ("bash", "shell"):
+        sh_exe = find_bash_executable()
+        if not sh_exe and script_type_lower == "shell":
+            sh_exe = shutil.which("sh") or ("/bin/sh" if not IS_WINDOWS else None)
         if not sh_exe:
             if IS_WINDOWS:
-                raise RuntimeError("Bash/Shell interpreter not found on this Windows host. Use PowerShell or Batch.")
-            sh_exe = "/bin/sh"
+                raise RuntimeError(
+                    "Bash interpreter not found on this Windows host. Install Git for Windows (Git Bash) "
+                    "or set BASH_PATH in .env (or target a Linux host via Remote SSH)."
+                )
+            sh_exe = "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh"
         return [sh_exe, target_script] + args_list
+
+    elif script_type_lower == "perl":
+        perl_exe = find_perl_executable()
+        if not perl_exe:
+            raise RuntimeError(
+                "Perl interpreter ('perl') not found on this host. Install Strawberry Perl / Perl 5 "
+                "or set PERL_PATH in .env."
+            )
+        return [perl_exe, target_script] + args_list
 
     raise ValueError(f"Unsupported script type: {script_type_lower}")
 
@@ -274,6 +351,9 @@ async def run_script(
         execution_env = os.environ.copy()
         execution_env.update(merged_env_overrides)
 
+        stdin_payload: Optional[bytes] = None
+        stype_low = script_type.lower().strip()
+
         # ----------------------------------------------------------------------
         # MODE B: REMOTE WINRM (POWERSHELL REMOTING INVOKE-COMMAND)
         # ----------------------------------------------------------------------
@@ -345,7 +425,29 @@ Invoke-Command @invokeParams
                 raise RuntimeError("OpenSSH client ('ssh') not found on scheduler host.")
             result.executed_on_server = server
             ssh_target = f"{run_as.username}@{server}" if (run_as and run_as.username) else server
-            remote_cmd = f"{script_path} {' '.join(args_list)}".strip() if script_path else "sh -s"
+
+            # Determine whether script content should be streamed over SSH stdin (inline or local disk file)
+            ssh_inline_body = script_content
+            if not ssh_inline_body and script_path:
+                local_cand = resolve_disk_script_path(script_path, customer_script_folder)
+                if local_cand.exists():
+                    ssh_inline_body = local_cand.read_text(encoding="utf-8")
+
+            import shlex as _shlex
+            quoted_args = " ".join(_shlex.quote(a) for a in args_list)
+            if ssh_inline_body is not None:
+                stdin_payload = ssh_inline_body.replace("\r\n", "\n").encode("utf-8")
+                if stype_low == "perl":
+                    remote_cmd = f"perl - {quoted_args}".strip()
+                elif stype_low == "python":
+                    remote_cmd = f"python3 - {quoted_args}".strip()
+                elif stype_low == "bash":
+                    remote_cmd = f"bash -s -- {quoted_args}".strip() if quoted_args else "bash -s"
+                else:
+                    remote_cmd = f"sh -s -- {quoted_args}".strip() if quoted_args else "sh -s"
+            else:
+                interp = {"perl": "perl ", "python": "python3 ", "bash": "bash ", "shell": "sh "}.get(stype_low, "")
+                remote_cmd = f"{interp}{script_path} {quoted_args}".strip()
             cmd = [ssh_exe, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", ssh_target, remote_cmd]
 
         # ----------------------------------------------------------------------
@@ -364,17 +466,22 @@ Invoke-Command @invokeParams
                     "powershell": ".ps1",
                     "batch": ".bat",
                     "python": ".py",
-                    "shell": ".sh"
+                    "bash": ".sh",
+                    "perl": ".pl",
+                    "shell": ".sh",
                 }
-                suffix = suffix_map.get(script_type.lower(), ".txt")
+                suffix = suffix_map.get(stype_low, ".txt")
+                use_unix_lf = stype_low in ("bash", "shell", "perl", "python")
+                normalized_code = script_content.replace("\r\n", "\n") if use_unix_lf else script_content
                 temp_file = tempfile.NamedTemporaryFile(
                     mode="w",
                     suffix=suffix,
                     dir=settings.TEMP_DIR,
                     delete=False,
-                    encoding="utf-8"
+                    encoding="utf-8",
+                    newline="\n" if use_unix_lf else None,
                 )
-                temp_file.write(script_content)
+                temp_file.write(normalized_code)
                 temp_file.flush()
                 temp_file.close()
                 temp_script_path = Path(temp_file.name)
@@ -382,7 +489,7 @@ Invoke-Command @invokeParams
             else:
                 raise ValueError("Either script_path or script_content must be provided.")
 
-            base_cmd = _build_base_command(script_type.lower(), target_script, args_list)
+            base_cmd = _build_base_command(stype_low, target_script, args_list)
 
             # Check if real Windows Domain Account impersonation is requested
             current_os_user = getpass.getuser().lower()
@@ -438,6 +545,7 @@ exit $proc.ExitCode
 
         process = await asyncio.create_subprocess_exec(
             *cmd,
+            stdin=asyncio.subprocess.PIPE if stdin_payload is not None else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=cwd,
@@ -446,7 +554,7 @@ exit $proc.ExitCode
 
         try:
             stdout_data, stderr_data = await asyncio.wait_for(
-                process.communicate(),
+                process.communicate(input=stdin_payload),
                 timeout=float(timeout_seconds)
             )
             result.exit_code = process.returncode

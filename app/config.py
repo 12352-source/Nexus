@@ -48,6 +48,8 @@ class Settings:
     # Execution paths
     POWERSHELL_PATH: str = os.getenv("POWERSHELL_PATH", "")
     PYTHON_PATH: str = os.getenv("PYTHON_PATH", sys.executable)
+    BASH_PATH: str = os.getenv("BASH_PATH", "")
+    PERL_PATH: str = os.getenv("PERL_PATH", "")
     WINSCP_PATH: str = os.getenv("WINSCP_PATH", "")
 
     # Security, Credential Encryption & RBAC

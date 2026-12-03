@@ -83,13 +83,13 @@ Write-Host "[2/5] Installing Python dependencies from requirements.txt..." -Fore
 # 3. Initialize Production .env & Encryption Key if not present
 $EnvPath = "$ProjectDir\.env"
 if (-not (Test-Path $EnvPath)) {
-    Write-Host "[3/5] Generating .env with fresh 256-bit Vault Encryption Master Key..." -ForegroundColor Cyan
+    Write-Host "[3/5] Generating .env with Windows DPAPI-protected 256-bit Master Key..." -ForegroundColor Cyan
     Copy-Item "$ProjectDir\.env.example" $EnvPath
-    $FernetKey = & $VenvPython -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    $MasterKey = & $VenvPython -c "import secrets, base64; from app.security import dpapi_protect_bytes; print(dpapi_protect_bytes(base64.urlsafe_b64encode(secrets.token_bytes(32))))"
     $AuthSecret = & $VenvPython -c "import secrets; print(secrets.token_urlsafe(48))"
 
     $EnvContent = Get-Content $EnvPath -Raw
-    $EnvContent = $EnvContent -replace "# ENCRYPTION_MASTER_KEY=", "ENCRYPTION_MASTER_KEY=$FernetKey"
+    $EnvContent = $EnvContent -replace "# ENCRYPTION_MASTER_KEY=", "ENCRYPTION_MASTER_KEY=$MasterKey"
     $EnvContent = $EnvContent -replace "AUTH_SECRET_KEY=change-this-secret-signing-key-in-production", "AUTH_SECRET_KEY=$AuthSecret"
     $EnvContent = $EnvContent -replace "PORT=8080", "PORT=$Port"
     if ($DatabaseUrl) {

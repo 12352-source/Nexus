@@ -1,15 +1,21 @@
 import base64
+import ctypes
+from dataclasses import dataclass
 import hashlib
 import hmac
 import json
 import logging
 import os
+import platform
 import secrets
+import sys
 import time
-from dataclasses import dataclass
-from typing import Optional, Set
+from typing import Optional, Set, Tuple
+
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
@@ -19,70 +25,329 @@ from app.database import get_db
 
 logger = logging.getLogger("scheduler.security")
 
+IS_WINDOWS = platform.system().lower() == "windows"
+ENVELOPE_PREFIX = "v2:aes256gcm:"
+DPAPI_PREFIX = "dpapi:"
+PBKDF2_ITERATIONS = 600_000
+
+_KEK_WRAP_AAD = b"nexus:v2:aes256gcm:kek-wrap"
+_PAYLOAD_AAD = b"nexus:v2:aes256gcm:payload"
+_DPAPI_ENTROPY = b"NexusOrchestrator-MasterKey-Entropy-v2"
+
 
 # ==============================================================================
-# 1. CREDENTIAL VAULT ENCRYPTION (AES-128-CBC + HMAC-SHA256 via Fernet)
+# 1. WINDOWS DPAPI MASTER KEY PROTECTION (Crypt32.dll Machine-Bound Wrapping)
+# ==============================================================================
+def _b64u_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def _b64u_decode(text: str) -> bytes:
+    pad = "=" * (-len(text) % 4)
+    decoded = base64.urlsafe_b64decode((text + pad).encode("ascii"))
+    # Enforce canonical RFC 4648 §3.5 base64url encoding (rejects mutated trailing padding bits)
+    if _b64u_encode(decoded) != text.rstrip("="):
+        raise ValueError("Non-canonical base64url token")
+    return decoded
+
+
+if IS_WINDOWS:
+    from ctypes import wintypes
+
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_char)),
+        ]
+
+    _crypt32 = ctypes.windll.crypt32
+    _kernel32 = ctypes.windll.kernel32
+
+    _crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB),
+        wintypes.LPCWSTR,
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_DATA_BLOB),
+    ]
+    _crypt32.CryptProtectData.restype = wintypes.BOOL
+
+    _crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_DATA_BLOB),
+    ]
+    _crypt32.CryptUnprotectData.restype = wintypes.BOOL
+
+    _kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    _kernel32.LocalFree.restype = ctypes.c_void_p
+
+    _CRYPTPROTECT_UI_FORBIDDEN = 0x01
+    _CRYPTPROTECT_LOCAL_MACHINE = 0x04
+
+
+def dpapi_protect_bytes(raw_bytes: bytes) -> str:
+    """Wraps raw master-key bytes with Windows Machine-Scope DPAPI ('dpapi:<base64>')."""
+    if not IS_WINDOWS:
+        raise RuntimeError("Windows DPAPI is only available on Windows hosts.")
+
+    in_buf = ctypes.create_string_buffer(raw_bytes, len(raw_bytes))
+    in_blob = _DATA_BLOB(len(raw_bytes), in_buf)
+
+    ent_buf = ctypes.create_string_buffer(_DPAPI_ENTROPY, len(_DPAPI_ENTROPY))
+    ent_blob = _DATA_BLOB(len(_DPAPI_ENTROPY), ent_buf)
+
+    out_blob = _DATA_BLOB()
+    flags = _CRYPTPROTECT_UI_FORBIDDEN | _CRYPTPROTECT_LOCAL_MACHINE
+    ok = _crypt32.CryptProtectData(
+        ctypes.byref(in_blob),
+        "NexusOrchestrator Vault Master Key",
+        ctypes.byref(ent_blob),
+        None,
+        None,
+        flags,
+        ctypes.byref(out_blob),
+    )
+    if not ok:
+        err = ctypes.get_last_error()
+        raise RuntimeError(f"Windows DPAPI CryptProtectData failed (error={err})")
+
+    try:
+        protected = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+        return f"{DPAPI_PREFIX}{_b64u_encode(protected)}"
+    finally:
+        if out_blob.pbData:
+            _kernel32.LocalFree(ctypes.cast(out_blob.pbData, ctypes.c_void_p))
+
+
+def dpapi_unprotect_bytes(token: str) -> bytes:
+    """Unwraps a 'dpapi:<base64>' master-key token using Windows DPAPI."""
+    if not IS_WINDOWS:
+        raise RuntimeError("Cannot unwrap a 'dpapi:' master key on a non-Windows OS.")
+
+    encoded = token[len(DPAPI_PREFIX):].strip()
+    enc_bytes = _b64u_decode(encoded)
+
+    in_buf = ctypes.create_string_buffer(enc_bytes, len(enc_bytes))
+    in_blob = _DATA_BLOB(len(enc_bytes), in_buf)
+
+    ent_buf = ctypes.create_string_buffer(_DPAPI_ENTROPY, len(_DPAPI_ENTROPY))
+    ent_blob = _DATA_BLOB(len(_DPAPI_ENTROPY), ent_buf)
+
+    out_blob = _DATA_BLOB()
+    ok = _crypt32.CryptUnprotectData(
+        ctypes.byref(in_blob),
+        None,
+        ctypes.byref(ent_blob),
+        None,
+        None,
+        _CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(out_blob),
+    )
+    if not ok:
+        err = ctypes.get_last_error()
+        raise RuntimeError(
+            f"Windows DPAPI CryptUnprotectData failed (error={err}). "
+            "DPAPI keys can only be unwrapped on the Windows Server that protected them."
+        )
+
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        if out_blob.pbData:
+            _kernel32.LocalFree(ctypes.cast(out_blob.pbData, ctypes.c_void_p))
+
+
+# ==============================================================================
+# 2. CREDENTIAL VAULT CRYPTOGRAPHY (AES-256-GCM ENVELOPE + LEGACY FERNET V1)
 # ==============================================================================
 class CredentialVaultCrypto:
-    """Provides authenticated symmetric encryption for secrets stored at rest in the database."""
+    """
+    Enterprise Authenticated Envelope Encryption for secrets stored at rest:
+      - Cipher        : AES-256-GCM (NIST SP 800-38D / CNSA 2.0 256-bit AEAD)
+      - Architecture  : Per-secret random 256-bit Data Encryption Key (DEK) + 96-bit nonce,
+                        wrapped by a 256-bit Key Encryption Key (KEK) derived via HKDF-SHA512.
+      - Key Protection: Windows DPAPI (Crypt32 Machine-Bound) for on-disk master keys on Windows,
+                        plus full support for DPAPI-wrapped or raw ENCRYPTION_MASTER_KEY in .env.
+      - Compatibility : Transparently decrypts legacy v1 Fernet tokens ('gAAAAA...') for zero-downtime upgrades.
+    """
 
     def __init__(self):
-        self._fernet: Optional[Fernet] = None
+        self._kek_aesgcm: Optional[AESGCM] = None
+        self._legacy_fernet: Optional[Fernet] = None
+        self._key_protection_mode: str = "Uninitialized"
 
-    def _get_fernet(self) -> Fernet:
-        if self._fernet is not None:
-            return self._fernet
+    def reset_cache(self) -> None:
+        self._kek_aesgcm = None
+        self._legacy_fernet = None
+        self._key_protection_mode = "Uninitialized"
 
-        raw_key = (settings.ENCRYPTION_MASTER_KEY or "").strip()
-        if raw_key:
-            try:
-                # Try direct Fernet base64 key first
-                self._fernet = Fernet(raw_key.encode("utf-8"))
-                return self._fernet
-            except Exception:
-                # Derive valid 32-byte Fernet key from arbitrary passphrase
-                kdf = PBKDF2HMAC(
-                    algorithm=hashes.SHA256(),
-                    length=32,
-                    salt=b"nexus-orchestrator-vault-kdf-salt",
-                    iterations=200_000,
-                )
-                derived = base64.urlsafe_b64encode(kdf.derive(raw_key.encode("utf-8")))
-                self._fernet = Fernet(derived)
-                return self._fernet
+    @property
+    def key_protection_mode(self) -> str:
+        self._ensure_initialized()
+        return self._key_protection_mode
 
-        # Otherwise load or generate persistent local .master.key
-        key_file = settings.MASTER_KEY_FILE
-        if key_file.exists():
-            key_bytes = key_file.read_text(encoding="utf-8").strip().encode("utf-8")
-            self._fernet = Fernet(key_bytes)
-            return self._fernet
+    def _parse_master_material(self, raw_str: str, source_label: str) -> Tuple[bytes, bytes, str]:
+        """
+        Returns (master_32_bytes, fernet_b64_key_44_bytes, protection_mode_description).
+        Preserves exact compatibility with existing 44-char Fernet base64 keys while feeding
+        full 256-bit entropy into HKDF-SHA512 for AES-256-GCM envelope encryption.
+        """
+        cleaned = raw_str.strip()
+        is_dpapi = False
+        if cleaned.lower().startswith(DPAPI_PREFIX):
+            unwrapped = dpapi_unprotect_bytes(cleaned)
+            is_dpapi = True
+            # Check if unwrapped bytes were a 44-byte Fernet base64 string or raw 32-byte key
+            if len(unwrapped) == 32:
+                return unwrapped, base64.urlsafe_b64encode(unwrapped), f"Windows DPAPI ({source_label})"
+            cleaned = unwrapped.decode("utf-8").strip()
 
-        generated = Fernet.generate_key()
-        key_file.write_bytes(generated)
+        # Check if cleaned is a valid 32-byte urlsafe-base64 key (standard 44-char Fernet key)
         try:
-            os.chmod(key_file, 0o600)
+            fernet_test = Fernet(cleaned.encode("utf-8"))
+            _ = fernet_test
+            raw_32 = base64.urlsafe_b64decode(cleaned.encode("utf-8"))
+            mode = f"Windows DPAPI ({source_label})" if is_dpapi else f"{source_label} (256-bit Master Key)"
+            return raw_32, cleaned.encode("utf-8"), mode
         except Exception:
-            pass
-        logger.info(f"Generated new Credential Vault encryption master key at {key_file}")
-        self._fernet = Fernet(generated)
-        return self._fernet
+            # Arbitrary passphrase -> derive 256-bit key via 600k-iteration PBKDF2-HMAC-SHA512 (keep legacy 200k Fernet for v1 compat)
+            legacy_kdf = PBKDF2HMAC(
+                algorithm=hashes.SHA256(),
+                length=32,
+                salt=b"nexus-orchestrator-vault-kdf-salt",
+                iterations=200_000,
+            )
+            legacy_b64 = base64.urlsafe_b64encode(legacy_kdf.derive(cleaned.encode("utf-8")))
+
+            v2_kdf = PBKDF2HMAC(
+                algorithm=hashes.SHA512(),
+                length=32,
+                salt=b"nexus-orchestrator-vault-kdf-v2-sha512",
+                iterations=PBKDF2_ITERATIONS,
+            )
+            master_32 = v2_kdf.derive(cleaned.encode("utf-8"))
+            mode = f"Windows DPAPI ({source_label})" if is_dpapi else f"{source_label} (PBKDF2-SHA512 Derived)"
+            return master_32, legacy_b64, mode
+
+    def _ensure_initialized(self) -> None:
+        if self._kek_aesgcm is not None and self._legacy_fernet is not None:
+            return
+
+        raw_env_key = (settings.ENCRYPTION_MASTER_KEY or "").strip()
+        if raw_env_key:
+            master_32, legacy_b64, mode = self._parse_master_material(raw_env_key, "ENV Master Key")
+        else:
+            key_file = settings.MASTER_KEY_FILE
+            if key_file.exists():
+                stored_text = key_file.read_text(encoding="utf-8").strip()
+                master_32, legacy_b64, mode = self._parse_master_material(stored_text, ".master.key")
+                # Auto-upgrade plaintext .master.key on Windows to DPAPI machine-bound protection!
+                if IS_WINDOWS and not stored_text.lower().startswith(DPAPI_PREFIX):
+                    try:
+                        dpapi_token = dpapi_protect_bytes(stored_text.encode("utf-8"))
+                        key_file.write_text(dpapi_token, encoding="utf-8")
+                        mode = "Windows DPAPI (.master.key)"
+                        logger.info("Upgraded on-disk .master.key to Windows DPAPI machine-bound encryption.")
+                    except Exception as dp_err:
+                        logger.warning(f"Could not apply Windows DPAPI wrapper to .master.key: {dp_err}")
+            else:
+                raw_32 = secrets.token_bytes(32)
+                legacy_b64 = base64.urlsafe_b64encode(raw_32)
+                master_32 = raw_32
+                if IS_WINDOWS:
+                    dpapi_token = dpapi_protect_bytes(legacy_b64)
+                    key_file.write_text(dpapi_token, encoding="utf-8")
+                    mode = "Windows DPAPI (.master.key)"
+                else:
+                    key_file.write_bytes(legacy_b64)
+                    try:
+                        os.chmod(key_file, 0o600)
+                    except Exception:
+                        pass
+                    mode = "Local Keyring (.master.key 0600)"
+                logger.info(f"Generated new 256-bit Credential Vault Master Key ({mode}) at {key_file}")
+
+        # Derive dedicated 256-bit Key Encryption Key (KEK) using NIST SP 800-56C HKDF-SHA512
+        hkdf = HKDF(
+            algorithm=hashes.SHA512(),
+            length=32,
+            salt=b"nexus-orchestrator-hkdf-sha512-salt-v2",
+            info=b"nexus-orchestrator-vault-kek-aes256gcm-v2",
+        )
+        kek_bytes = hkdf.derive(master_32)
+        self._kek_aesgcm = AESGCM(kek_bytes)
+        self._legacy_fernet = Fernet(legacy_b64)
+        self._key_protection_mode = mode
+
+    def is_current_format(self, ciphertext: Optional[str]) -> bool:
+        return bool(ciphertext and ciphertext.startswith(ENVELOPE_PREFIX))
 
     def encrypt_secret(self, plaintext: Optional[str]) -> Optional[str]:
+        """
+        Encrypts a secret using AES-256-GCM Envelope Encryption:
+          1. Generates a unique random 256-bit Data Encryption Key (DEK) & 96-bit data nonce.
+          2. Encrypts plaintext with AES-256-GCM(DEK).
+          3. Wraps DEK with AES-256-GCM(KEK) using a fresh 96-bit wrap nonce.
+        """
         if plaintext is None or plaintext == "":
             return None
-        token = self._get_fernet().encrypt(plaintext.encode("utf-8"))
-        return token.decode("utf-8")
+        self._ensure_initialized()
+        assert self._kek_aesgcm is not None
+
+        dek = secrets.token_bytes(32)
+        data_nonce = secrets.token_bytes(12)
+        wrap_nonce = secrets.token_bytes(12)
+
+        data_cipher = AESGCM(dek).encrypt(data_nonce, plaintext.encode("utf-8"), _PAYLOAD_AAD)
+        wrapped_dek = self._kek_aesgcm.encrypt(wrap_nonce, dek, _KEK_WRAP_AAD)
+
+        return (
+            f"{ENVELOPE_PREFIX}"
+            f"{_b64u_encode(wrap_nonce)}."
+            f"{_b64u_encode(wrapped_dek)}."
+            f"{_b64u_encode(data_nonce)}."
+            f"{_b64u_encode(data_cipher)}"
+        )
 
     def decrypt_secret(self, ciphertext: Optional[str]) -> Optional[str]:
+        """Decrypts v2 AES-256-GCM envelope tokens (and legacy v1 Fernet tokens transparently)."""
         if not ciphertext:
             return None
+        self._ensure_initialized()
+        assert self._kek_aesgcm is not None and self._legacy_fernet is not None
+
+        if ciphertext.startswith(ENVELOPE_PREFIX):
+            body = ciphertext[len(ENVELOPE_PREFIX):]
+            parts = body.split(".")
+            if len(parts) != 4:
+                raise ValueError("Malformed AES-256-GCM envelope token.")
+            try:
+                wrap_nonce = _b64u_decode(parts[0])
+                wrapped_dek = _b64u_decode(parts[1])
+                data_nonce = _b64u_decode(parts[2])
+                data_cipher = _b64u_decode(parts[3])
+
+                dek = self._kek_aesgcm.decrypt(wrap_nonce, wrapped_dek, _KEK_WRAP_AAD)
+                plain_bytes = AESGCM(dek).decrypt(data_nonce, data_cipher, _PAYLOAD_AAD)
+                return plain_bytes.decode("utf-8")
+            except Exception as exc:
+                logger.error("AES-256-GCM authentication or decryption failed (tampered ciphertext or wrong master key).")
+                raise ValueError("Unable to authenticate/decrypt secret with current encryption master key.") from exc
+
+        # Fallback: Legacy v1 Fernet token ('gAAAAA...')
         try:
-            plain = self._get_fernet().decrypt(ciphertext.encode("utf-8"))
+            plain = self._legacy_fernet.decrypt(ciphertext.encode("utf-8"))
             return plain.decode("utf-8")
-        except InvalidToken:
-            logger.error("Failed to decrypt credential secret: Invalid encryption master key or corrupted token.")
-            raise ValueError("Unable to decrypt secret with current encryption master key.")
+        except InvalidToken as exc:
+            logger.error("Failed to decrypt legacy Fernet secret: Invalid master key or corrupted token.")
+            raise ValueError("Unable to decrypt secret with current encryption master key.") from exc
 
     def encrypt_json(self, data: Optional[dict]) -> Optional[str]:
         if not data:
@@ -106,12 +371,20 @@ vault_crypto = CredentialVaultCrypto()
 
 
 # ==============================================================================
-# 2. PASSWORD HASHING, API KEYS & SIGNED SESSION TOKENS
+# 3. PASSWORD HASHING (600,000 PBKDF2-HMAC-SHA256) & HMAC-SHA512 TOKENS
 # ==============================================================================
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 200_000)
-    return f"pbkdf2_sha256$200000${salt}${dk.hex()}"
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), PBKDF2_ITERATIONS)
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt}${dk.hex()}"
+
+
+def password_needs_rehash(stored_hash: str) -> bool:
+    try:
+        algo, iterations_str, _, _ = stored_hash.split("$", 3)
+        return algo != "pbkdf2_sha256" or int(iterations_str) < PBKDF2_ITERATIONS
+    except Exception:
+        return True
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
@@ -125,7 +398,7 @@ def verify_password(password: str, stored_hash: str) -> bool:
             "sha256",
             password.encode("utf-8"),
             salt.encode("utf-8"),
-            int(iterations_str)
+            int(iterations_str),
         )
         return secrets.compare_digest(dk.hex(), hex_digest)
     except Exception:
@@ -149,13 +422,14 @@ def create_access_token(user_id: int, username: str, role: str, expires_hours: i
         "sub": user_id,
         "username": username,
         "role": role,
+        "alg": "HS512",
         "exp": int(time.time()) + (expires_hours * 3600),
     }
     payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8").rstrip("=")
     sig = hmac.new(
         settings.AUTH_SECRET_KEY.encode("utf-8"),
         payload_b64.encode("utf-8"),
-        hashlib.sha256
+        hashlib.sha512,
     ).hexdigest()
     return f"{payload_b64}.{sig}"
 
@@ -165,10 +439,12 @@ def verify_access_token(token: str) -> Optional[dict]:
         return None
     try:
         payload_b64, sig = token.split(".", 1)
+        # Support HMAC-SHA512 (128 hex chars) and legacy HMAC-SHA256 (64 hex chars) during rollout
+        digest_mod = hashlib.sha512 if len(sig) == 128 else hashlib.sha256
         expected_sig = hmac.new(
             settings.AUTH_SECRET_KEY.encode("utf-8"),
             payload_b64.encode("utf-8"),
-            hashlib.sha256
+            digest_mod,
         ).hexdigest()
         if not secrets.compare_digest(sig, expected_sig):
             return None
@@ -182,7 +458,7 @@ def verify_access_token(token: str) -> Optional[dict]:
 
 
 # ==============================================================================
-# 3. ROLE-BASED ACCESS CONTROL (RBAC) MATRIX & DEPENDENCIES
+# 4. ROLE-BASED ACCESS CONTROL (RBAC) MATRIX & DEPENDENCIES
 # ==============================================================================
 ROLE_PERMISSIONS: dict[str, Set[str]] = {
     "admin": {
@@ -257,7 +533,7 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
             id=key_rec.id,
             username=f"apikey:{key_rec.name}",
             role=key_rec.role,
-            auth_method="api_key"
+            auth_method="api_key",
         )
 
     # 2. Check Authorization: Bearer <token>
@@ -274,7 +550,7 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
             id=user.id,
             username=user.username,
             role=user.role,
-            auth_method="bearer"
+            auth_method="bearer",
         )
 
     # 3. Check if strict authentication is enforced
@@ -282,7 +558,7 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
     if is_auth_enforced(db) or force_header:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Sign in via /api/auth/login or supply an X-API-Key header."
+            detail="Authentication required. Sign in via /api/auth/login or supply an X-API-Key header.",
         )
 
     # 4. Development convenience fallback when AUTH_REQUIRED=false and no token supplied
@@ -294,7 +570,7 @@ def require_permission(permission: str):
         if not principal.has_permission(permission):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Access denied: role '{principal.role}' lacks required permission '{permission}'."
+                detail=f"Access denied: role '{principal.role}' lacks required permission '{permission}'.",
             )
         return principal
     return _dependency
@@ -321,3 +597,42 @@ def log_audit_event(
     )
     db.add(entry)
     db.commit()
+
+
+def wrap_env_master_key_with_dpapi() -> str:
+    """
+    Utility for Windows Server administrators: converts an existing plaintext ENCRYPTION_MASTER_KEY
+    inside .env into a machine-bound 'dpapi:...' token in-place (creating no break in decryption).
+    """
+    if not IS_WINDOWS:
+        raise RuntimeError("Windows DPAPI wrapping is only supported on Windows.")
+    env_path = settings.ENV_FILE if hasattr(settings, "ENV_FILE") else (settings.PROJECT_DIR / ".env")
+    if not env_path.exists():
+        raise FileNotFoundError(f"No .env file found at {env_path}")
+
+    lines = env_path.read_text(encoding="utf-8").splitlines()
+    updated = False
+    new_lines = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("ENCRYPTION_MASTER_KEY="):
+            val = stripped.split("=", 1)[1].strip()
+            if val and not val.lower().startswith(DPAPI_PREFIX):
+                dpapi_val = dpapi_protect_bytes(val.encode("utf-8"))
+                new_lines.append(f"ENCRYPTION_MASTER_KEY={dpapi_val}")
+                os.environ["ENCRYPTION_MASTER_KEY"] = dpapi_val
+                settings.ENCRYPTION_MASTER_KEY = dpapi_val
+                vault_crypto.reset_cache()
+                updated = True
+                continue
+        new_lines.append(line)
+
+    if updated:
+        env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+        return "Wrapped ENCRYPTION_MASTER_KEY in .env with Windows DPAPI (machine-bound)."
+    return "ENCRYPTION_MASTER_KEY in .env is already DPAPI-protected or unset (using DPAPI .master.key)."
+
+
+if __name__ == "__main__":
+    if "--wrap-env-key" in sys.argv:
+        print(wrap_env_master_key_with_dpapi())
