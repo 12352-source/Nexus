@@ -20,6 +20,7 @@ let activeTab = 'jobs';
 let refreshTimer = null;
 let authToken = localStorage.getItem('nexus_auth_token') || '';
 let currentUser = { username: 'admin', role: 'admin', permissions: [], strict_auth_mode: false };
+let latestSystemStatus = null;
 
 async function apiFetch(url, options = {}) {
     const headers = Object.assign({}, options.headers || {});
@@ -155,6 +156,8 @@ async function checkStatus() {
         document.getElementById('stat-credentials').textContent = data.credentials_count || 0;
         document.getElementById('stat-platform').textContent = data.platform;
         document.getElementById('jobs-count-tab').textContent = data.total_jobs_count;
+        latestSystemStatus = data;
+        syncVersionBadges(data);
     } catch (e) {
         const badge = document.getElementById('system-status-badge');
         if (badge) {
@@ -1070,6 +1073,7 @@ function switchTab(tab) {
     else if (tab === 'help') {
         if (!currentVideoTutorial) loadVideoTutorial('ps1_quickstart');
         renderFaqList();
+        renderAboutContent();
     }
 }
 
@@ -2917,4 +2921,121 @@ function renderFaqList() {
             </div>
         `;
     }).join('');
+}
+
+// =============================================================================
+// 11. ABOUT & CENTRALIZED VERSION TRACKING
+// =============================================================================
+const FALLBACK_VERSION_HISTORY = [
+    {
+        version: '2.1.0',
+        date: '2026-12-03',
+        highlights: [
+            'Upgraded Credential Vault to AES-256-GCM per-secret Envelope Encryption + Windows DPAPI Master Key binding + 600k PBKDF2 / HMAC-SHA512',
+            'Added native Bash (.sh / .bash) and Perl (.pl) script execution engines alongside PowerShell, Batch, and Python',
+            'Added Job-level override and Client-level fallback Error Alert Email notifications via SMTP / Vault relay',
+            'Added dedicated Client Short Code column, single/multi-select Short Code filtering, and clickable sortable column headers',
+            'Added searchable categorized Enterprise FAQ and centralized About / Version tracking'
+        ]
+    },
+    {
+        version: '2.0.0',
+        date: '2026-12-02',
+        highlights: [
+            'Enterprise Customer Job Folders with inherited server, path, queue, holiday, and domain-permission defaults',
+            'Single-Thread FIFO and Multi-Thread Batch Queues, M-F weekday filters, Holiday Calendars, and Downtime Misfire Recovery',
+            'Remote Server Execution (WinRM PowerShell, Nexus Remote Agent, OpenSSH), RBAC + Audit Logs, and Multi-Cloud / Windows Server installers'
+        ]
+    }
+];
+
+function syncVersionBadges(statusData) {
+    const ver = (statusData && statusData.app_version) || '2.1.0';
+    const relDate = (statusData && statusData.release_date) || '2026-12-03';
+    ['nav-version-badge', 'help-manual-version', 'help-about-version-pill', 'about-modal-version-pill'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = `v${ver}`;
+    });
+    const relEl = document.getElementById('help-about-release-date');
+    if (relEl) relEl.textContent = `Released: ${relDate}`;
+    if (activeTab === 'help') {
+        renderAboutContent();
+    }
+}
+
+function buildAboutHtml() {
+    const s = latestSystemStatus || {};
+    const ver = s.app_version || '2.1.0';
+    const relDate = s.release_date || '2026-12-03';
+    const history = (Array.isArray(s.version_history) && s.version_history.length) ? s.version_history : FALLBACK_VERSION_HISTORY;
+
+    const engines = [
+        { label: 'PowerShell', ok: s.powershell_detected !== false },
+        { label: 'Batch', ok: !!s.batch_supported },
+        { label: 'Python ' + (s.python_version || '3.x'), ok: true },
+        { label: 'Bash', ok: !!s.bash_detected },
+        { label: 'Perl', ok: !!s.perl_detected },
+        { label: 'SMTP Alerts', ok: !!s.smtp_configured }
+    ];
+
+    const enginePills = engines.map(e => `
+        <span class="px-2 py-0.5 rounded border text-[11px] font-medium ${
+            e.ok ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/80' : 'bg-slate-800 text-slate-500 border-slate-700'
+        }">
+            <i class="fa-solid ${e.ok ? 'fa-check text-emerald-400' : 'fa-minus text-slate-500'} mr-1 text-[10px]"></i>${escapeHtml(e.label)}
+        </span>
+    `).join('');
+
+    const historyHtml = history.map((entry, idx) => `
+        <div class="bg-slate-900/70 border ${idx === 0 ? 'border-indigo-500/40' : 'border-slate-700/70'} rounded-xl p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono font-bold text-[11px]">v${escapeHtml(entry.version)}</span>
+                    ${idx === 0 ? '<span class="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 text-[10px] font-semibold">CURRENT</span>' : ''}
+                </div>
+                <span class="text-[11px] font-mono text-slate-400">${escapeHtml(entry.date || '')}</span>
+            </div>
+            <ul class="list-disc list-inside text-[11px] text-slate-300 space-y-1 pt-0.5">
+                ${(entry.highlights || []).map(h => `<li>${escapeHtml(h)}</li>`).join('')}
+            </ul>
+        </div>
+    `).join('');
+
+    return `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-900/80 border border-slate-700/80 rounded-xl p-3.5 text-[11px]">
+            <div><span class="text-slate-500">Version:</span> <span class="font-mono font-bold text-indigo-300">v${escapeHtml(ver)}</span> <span class="text-slate-500">(${escapeHtml(relDate)})</span></div>
+            <div><span class="text-slate-500">Environment &amp; DB:</span> <span class="text-slate-200 font-medium">${escapeHtml(s.app_env || 'production')} &bull; ${escapeHtml(s.database_type || 'SQLite')}</span></div>
+            <div><span class="text-slate-500">Vault Cipher:</span> <span class="text-emerald-300 font-mono">${escapeHtml(s.encryption_cipher || 'AES-256-GCM Envelope')}</span></div>
+            <div><span class="text-slate-500">Key Protection:</span> <span class="text-cyan-300 font-mono">${escapeHtml(s.key_protection || '256-bit Master Key')}</span></div>
+            <div class="sm:col-span-2"><span class="text-slate-500">Host Platform:</span> <span class="text-slate-300 font-mono">${escapeHtml(s.platform || 'Server Host')}</span></div>
+            <div class="sm:col-span-2 flex items-center flex-wrap gap-1.5 pt-1">
+                <span class="text-slate-500 mr-1">Detected Runtimes:</span>
+                ${enginePills}
+            </div>
+        </div>
+        <div class="space-y-2">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Version Release Log</div>
+            ${historyHtml}
+        </div>
+    `;
+}
+
+function renderAboutContent() {
+    const html = buildAboutHtml();
+    const helpBody = document.getElementById('help-about-body');
+    if (helpBody) helpBody.innerHTML = html;
+    const modalBody = document.getElementById('about-modal-body');
+    if (modalBody) modalBody.innerHTML = html;
+}
+
+async function openAboutModal() {
+    if (!latestSystemStatus) {
+        await checkStatus();
+    }
+    renderAboutContent();
+    document.getElementById('about-modal')?.classList.remove('hidden');
+}
+
+function closeAboutModal() {
+    document.getElementById('about-modal')?.classList.add('hidden');
 }

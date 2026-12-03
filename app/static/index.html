@@ -6,7 +6,7 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css?v=2.4">
+    <link rel="stylesheet" href="/static/style.css?v=2.1.0">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
@@ -17,7 +17,10 @@
                     <i class="fa-solid fa-network-wired text-xl"></i>
                 </div>
                 <div>
-                    <h1 class="font-bold text-lg text-white tracking-wide">NexusOrchestrator</h1>
+                    <div class="flex items-center space-x-2">
+                        <h1 class="font-bold text-lg text-white tracking-wide">NexusOrchestrator</h1>
+                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.1.0</button>
+                    </div>
                     <p class="text-[11px] text-slate-400 hidden sm:block">Enterprise Queues • Customer Folders • Encrypted Vault • Multi-Cloud</p>
                 </div>
             </div>
@@ -36,6 +39,9 @@
                 </button>
                 <button onclick="switchTab('help')" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition font-medium hidden sm:flex items-center">
                     <i class="fa-solid fa-circle-question mr-1.5 text-indigo-400"></i> Help &amp; Videos
+                </button>
+                <button onclick="openAboutModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition font-medium hidden md:flex items-center" title="About &amp; Version Info">
+                    <i class="fa-solid fa-circle-info mr-1.5 text-cyan-400"></i> About
                 </button>
                 <a href="/api/docs/pdf" class="px-2.5 py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 text-emerald-100 transition font-medium hidden xl:flex items-center" title="Download User Manual PDF">
                     <i class="fa-solid fa-file-pdf mr-1.5"></i> PDF Manual
@@ -539,7 +545,7 @@
             <div class="bg-gradient-to-r from-slate-800 via-indigo-950/40 to-slate-800 border border-slate-700 rounded-2xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="space-y-1">
                     <div class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-900/80 text-indigo-300 border border-indigo-700 mb-1">
-                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator v2.0 Enterprise Manual
+                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.1.0</span> Enterprise Manual
                     </div>
                     <h2 class="text-xl font-bold text-white">Documentation, Voice-Narrated Videos &amp; Enterprise Reference</h2>
                     <p class="text-xs text-slate-300 max-w-2xl">
@@ -837,6 +843,26 @@ cd C:\NexusOrchestrator
 
                 <!-- Accordion FAQ Items -->
                 <div id="faq-items-container" class="space-y-2.5 text-xs"></div>
+            </div>
+
+            <!-- SECTION 5: ABOUT & VERSION HISTORY -->
+            <div id="help-about-section" class="bg-slate-800 border border-indigo-500/40 rounded-2xl p-6 shadow-sm space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
+                    <div class="flex items-center space-x-2.5">
+                        <div class="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 flex items-center justify-center">
+                            <i class="fa-solid fa-circle-info text-base"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                                <span>About NexusOrchestrator</span>
+                                <span id="help-about-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono text-xs font-semibold">v2.1.0</span>
+                            </h3>
+                            <p class="text-xs text-slate-400">Platform build information, active cryptographic &amp; runtime capabilities, and version release log</p>
+                        </div>
+                    </div>
+                    <span id="help-about-release-date" class="text-xs font-mono text-slate-400">Released: 2026-12-03</span>
+                </div>
+                <div id="help-about-body" class="space-y-4 text-xs"></div>
             </div>
         </section>
     </main>
@@ -1496,6 +1522,36 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js?v=2.4"></script>
+    <!-- ===================================================================== -->
+    <!-- ABOUT & VERSION MODAL -->
+    <!-- ===================================================================== -->
+    <div id="about-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-indigo-500/50 rounded-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-2xl p-6 space-y-4 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-indigo-600 text-white p-2.5 rounded-xl shadow flex items-center justify-center">
+                        <i class="fa-solid fa-network-wired text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <span>About NexusOrchestrator</span>
+                            <span id="about-modal-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-600 text-indigo-300 font-mono text-xs font-bold">v2.1.0</span>
+                        </h3>
+                        <p id="about-modal-subtitle" class="text-[11px] text-slate-400">Enterprise Automation &amp; Multi-Cloud Batch Orchestration Platform</p>
+                    </div>
+                </div>
+                <button onclick="closeAboutModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            </div>
+
+            <div id="about-modal-body" class="space-y-4"></div>
+
+            <div class="flex items-center justify-between border-t border-slate-700 pt-3">
+                <span class="text-[11px] text-slate-500">Version source: <code>app/version.py</code></span>
+                <button type="button" onclick="closeAboutModal()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js?v=2.1.0"></script>
 </body>
 </html>

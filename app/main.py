@@ -17,6 +17,7 @@ from app.models import Job, JobRun, Customer, BatchQueue, Credential
 from app.notifications import is_smtp_ready
 from app.schemas import SystemStatusResponse
 from app.security import is_auth_enforced, vault_crypto
+from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY
 from app.api.jobs import router as jobs_router
 from app.api.runs import router as runs_router
 from app.api.customers import router as customers_router
@@ -51,7 +52,7 @@ app = FastAPI(
         "Customer Folders, Single/Multi-Thread Queues, Holiday Logic, Encrypted Credential Vault, "
         "Remote Execution, Downtime Misfire Recovery, Runtime Parameters, and RBAC."
     ),
-    version="2.0.0",
+    version=APP_VERSION,
     lifespan=lifespan
 )
 
@@ -85,7 +86,7 @@ def get_dashboard():
 
 @app.get("/health", tags=["System"])
 def health_check():
-    return {"status": "ok", "app": settings.APP_NAME, "env": settings.APP_ENV, "version": "2.0.0"}
+    return {"status": "ok", "app": settings.APP_NAME, "env": settings.APP_ENV, "version": APP_VERSION}
 
 
 @app.get("/api/docs/pdf", tags=["Documentation"])
@@ -144,6 +145,9 @@ def get_system_status(db: Session = Depends(get_db)):
 
     return SystemStatusResponse(
         app_name=settings.APP_NAME,
+        app_version=APP_VERSION,
+        release_date=RELEASE_DATE,
+        version_history=VERSION_HISTORY,
         app_env=settings.APP_ENV,
         database_type="PostgreSQL" if settings.is_postgres else "SQLite",
         scheduler_running=scheduler_engine.is_running,

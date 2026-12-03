@@ -551,6 +551,9 @@ class RemoteAgentExecuteRequest(BaseModel):
 
 class SystemStatusResponse(BaseModel):
     app_name: str
+    app_version: str = "2.1.0"
+    release_date: str = "2026-12-03"
+    version_history: List[Dict[str, Any]] = []
     app_env: str
     database_type: str
     scheduler_running: bool
