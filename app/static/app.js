@@ -679,7 +679,7 @@ function renderJobsTable(jobs) {
                 </td>
                 <td class="px-4 py-3">
                     <div class="font-semibold text-slate-100 flex items-center flex-wrap gap-1.5">
-                        <span>${escapeHtml(job.name)}</span>
+                        <button type="button" onclick="editJob(${job.id})" class="hover:text-indigo-300 hover:underline text-left font-semibold transition" title="Click to view or edit job settings">${escapeHtml(job.name)}</button>
                         ${!job.is_enabled ? '<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-1.5 py-0.5 rounded">PAUSED</span>' : ''}
                         ${promptBadge}
                         ${alertBadge}
@@ -1069,6 +1069,7 @@ function switchTab(tab) {
     else if (tab === 'security') { loadSecurityTab(); }
     else if (tab === 'help') {
         if (!currentVideoTutorial) loadVideoTutorial('ps1_quickstart');
+        renderFaqList();
     }
 }
 
@@ -2710,4 +2711,210 @@ function renderVideoFrame() {
             ${activeStep.screenContent}
         `;
     }
+}
+
+// =============================================================================
+// 10. INTERACTIVE FREQUENTLY ASKED QUESTIONS (FAQ)
+// =============================================================================
+const FAQ_CATEGORIES = [
+    { id: 'all', label: 'All Topics', icon: 'fa-layer-group' },
+    { id: 'operations', label: 'Jobs, Filters & Alerts', icon: 'fa-bell' },
+    { id: 'remote_scripts', label: 'Remote Servers & Scripts', icon: 'fa-server' },
+    { id: 'scheduling', label: 'Queues, M–F & Holidays', icon: 'fa-calendar-check' },
+    { id: 'security', label: 'Encryption & Vault', icon: 'fa-shield-halved' },
+    { id: 'deployment', label: 'Windows Server, HTTPS & Cloud', icon: 'fa-cloud' }
+];
+
+const FAQ_ITEMS = [
+    {
+        id: 'faq-paused-dimmed',
+        category: 'operations',
+        question: 'Why do some job rows appear dimmed/dark with a PAUSED tag?',
+        answer: `Jobs whose schedule is paused (<code>is_enabled = false</code>) render at reduced brightness so operators can immediately distinguish paused jobs from active schedules. You can still click the job name or the <b>Edit (<i class="fa-solid fa-pen-to-square"></i>)</b> button to inspect/modify settings, click <b>Run</b> to trigger a one-off manual run while keeping the schedule paused, or click the amber <b>Resume (<i class="fa-solid fa-play"></i>)</b> icon under Actions to activate the schedule at full brightness.`
+    },
+    {
+        id: 'faq-shortcode-filter-sort',
+        category: 'operations',
+        question: 'How do I filter by one or multiple Client Short Codes, and can I sort the table columns?',
+        answer: `Yes! Every job displays its Client <b>Short Code</b> in the first column. To filter:<br/>
+        &bull; <b>Pick 1 or Multiple Short Codes:</b> Open the <b>Short Codes</b> dropdown in the toolbar to check one or several client codes (or click one or multiple Client Folder pills along the top bar; click <b>All Folders</b> to reset).<br/>
+        &bull; <b>Sort Any Column:</b> Click any column header (<i>Short Code</i>, <i>Job</i>, <i>Type &amp; Target</i>, <i>Batch Queue</i>, <i>Schedule &amp; Days</i>, <i>Next Run</i>, or <i>Status</i>) to toggle ascending/descending sort. Sorting by <b>Status</b> places <code>RUNNING</code> and <code>WAITING (QUEUED)</code> jobs right at the top.`
+    },
+    {
+        id: 'faq-error-alert-emails',
+        category: 'operations',
+        question: 'How do Error Alert Emails work when both a Client Folder and a Job have email addresses?',
+        answer: `NexusOrchestrator uses automatic <b>Job &rarr; Client Fallback</b> routing whenever a job fails or times out (after any configured retries):<br/>
+        1. <b>Job-Level Override First:</b> If the job itself has an <i>Error Alert Email</i> configured (comma- or semicolon-separated for multiple recipients), the alert is sent to the job's address(es).<br/>
+        2. <b>Client-Level Fallback Second:</b> If the job's email field is left blank, it automatically emails the <b>Client Folder's Error Alert Email</b>.<br/>
+        Configure your relay via <code>SMTP_HOST</code> in <code>.env</code> or by storing a credential named <code>SMTP_RELAY</code> in the Encrypted Vault. Click the envelope badge on any job row to test routing and delivery.`
+    },
+    {
+        id: 'faq-remote-server2',
+        category: 'remote_scripts',
+        question: 'If NexusOrchestrator is installed on "Server 1", can it run jobs on "Server 2"? How does that work?',
+        answer: `Yes—only <b>Server 1</b> needs the database, web dashboard, and scheduler service. Set <b>Target Server = Server2</b> (either as the Client Folder's default server or per job) and pick one of three built-in execution modes:<br/>
+        &bull; <b>Remote WinRM (Agentless Windows-to-Windows):</b> Uses native PowerShell Remoting (<code>Invoke-Command -ComputerName Server2</code> over Kerberos/HTTPS). Nothing needs to be installed on Server 2—just standard Windows Remoting enabled.<br/>
+        &bull; <b>Remote Nexus Agent (HTTP/HTTPS Worker):</b> Runs PowerShell, Batch, Python, Bash, or Perl on Server 2 via an authenticated <code>X-Agent-Secret</code> worker call—ideal across non-domain subnets or firewalls.<br/>
+        &bull; <b>Remote OpenSSH:</b> Runs Bash, Perl, Python, or shell scripts over SSH (<code>TCP 22</code>) on remote Linux/Unix or OpenSSH-enabled Windows hosts.`
+    },
+    {
+        id: 'faq-script-languages',
+        category: 'remote_scripts',
+        question: 'Which scripting languages and file transfer tools are supported?',
+        answer: `Six native script types are supported out of the box:<br/>
+        &bull; <b>PowerShell (<code>.ps1</code>)</b> — Windows PowerShell 5.1 &amp; PowerShell 7 (<code>pwsh</code>), including internal <b>WinSCP</b> FTP/FTPS/SFTP polling (<code>scripts/sample_winscp_ftp_poll.ps1</code>).<br/>
+        &bull; <b>Windows Batch (<code>.bat / .cmd</code>)</b> — Native <code>cmd.exe</code> batch processing.<br/>
+        &bull; <b>Python (<code>.py</code>)</b> — Unbuffered Python 3 execution.<br/>
+        &bull; <b>Bash (<code>.sh / .bash</code>)</b> — Auto-detects Git Bash / MSYS2 on Windows and <code>/bin/bash</code> on Linux, with automatic CRLF-to-LF line-ending normalization.<br/>
+        &bull; <b>Perl (<code>.pl</code>)</b> — Auto-detects Strawberry Perl, ActivePerl, Git/MSYS2 Perl, or <code>/usr/bin/perl</code>.<br/>
+        &bull; <b>POSIX Shell (<code>.sh</code>)</b> — Standard Bourne/POSIX shell scripts.`
+    },
+    {
+        id: 'faq-disk-vs-inline',
+        category: 'remote_scripts',
+        question: 'Do scripts have to be stored inside the database, or can they stay on the hard drive / network share?',
+        answer: `Your choice per job! Selecting <b>Hard Drive File Path</b> stores <i>zero</i> script code in the database—the scheduler executes your <code>.ps1</code>, <code>.bat</code>, <code>.py</code>, <code>.sh</code>, or <code>.pl</code> file directly from the Client's default script folder, local drive (e.g. <code>D:\\Jobs\\ClientA\\sync.ps1</code>), or corporate UNC share (<code>\\\\fileserver\\scripts\\import.ps1</code>). Selecting <b>Inline Code</b> stores the script body inside the database for self-contained portable jobs.`
+    },
+    {
+        id: 'faq-encryption-spec',
+        category: 'security',
+        question: 'What level of encryption is used to protect Domain Account passwords, FTP logins, and keys?',
+        answer: `The Credential Vault uses federal/enterprise-grade cryptography:<br/>
+        &bull; <b>Vault Cipher:</b> <b>AES-256-GCM Envelope Encryption</b> (NIST SP 800-38D). Every stored secret generates its own unique random <b>256-bit Data Encryption Key (DEK)</b> + 96-bit nonce, and each DEK is wrapped with AES-256-GCM under a 256-bit <code>HKDF-SHA512</code> Key-Encryption-Key.<br/>
+        &bull; <b>OS Master Key Protection (Windows DPAPI):</b> On Windows Server, the Master Key is wrapped using <code>Crypt32.dll</code> Machine-Bound <b>Windows DPAPI</b> (<code>dpapi:...</code>), so even if both the database and key file were copied off the server, secrets cannot be decrypted on another machine.<br/>
+        &bull; <b>User Passwords &amp; Tokens:</b> <code>600,000</code>-iteration <code>PBKDF2-HMAC-SHA256</code> password hashes, <code>SHA-256</code> hashed API keys, <code>HMAC-SHA512</code> session tokens, and automatic <code>***REDACTED***</code> scrubbing of secrets from job console logs.`
+    },
+    {
+        id: 'faq-password-rotation',
+        category: 'security',
+        question: 'How do we update Windows Domain Account passwords automatically when Active Directory or CyberArk rotates them?',
+        answer: `Generate a least-privilege <code>credential_rotator</code> API Key in <b>Vault &amp; Access Control</b> (which can <i>only</i> rotate passwords and cannot view jobs or reveal secrets), then call:<br/>
+        <code>PUT /api/credentials/by-name/{CredentialName}/rotate-password</code> or run <code>.\\scripts\\rotate_domain_password.ps1</code>. Every customer folder and job referencing that Vault credential immediately uses the new password on its very next run without editing a single job.`
+    },
+    {
+        id: 'faq-queues-serial-vs-parallel',
+        category: 'scheduling',
+        question: 'How do Single-Thread vs. Multi-Thread Batch Queues prevent jobs from overloading a server?',
+        answer: `Assigning resource-heavy jobs to <b>Single-Thread-Serial</b> (<code>max_concurrency = 1</code>) enforces strict First-In-First-Out (FIFO) execution—if 5 jobs trigger at once, 1 runs and 4 wait cleanly as <code>WAITING (QUEUED)</code> without overloading CPU/database locks. Fast polling or independent jobs assigned to <b>Default-MultiThread</b> run concurrently in parallel without waiting behind long batch jobs. You can also create custom queues per target server or per client.`
+    },
+    {
+        id: 'faq-holidays-weekdays',
+        category: 'scheduling',
+        question: 'Can Software 1 jobs run on holidays while Software 2 jobs skip holidays or move to the next business day?',
+        answer: `Yes—Holiday Calendars are opt-in per Client Folder or per Job:<br/>
+        &bull; <b>Software 1 workflows:</b> Set Holiday Calendar to <b>None (Ignore Holidays)</b> so jobs continue running on holidays.<br/>
+        &bull; <b>Software 2 workflows:</b> Attach <b>US Federal &amp; Business Holidays</b> (or a custom calendar) and choose either <b>Skip Run on Holiday</b> or <b>Defer to Next Business Day</b>.<br/>
+        Combine this with the <b>M–F Weekdays</b> preset (or specific day checkboxes like <code>Mon, Wed, Fri</code>) for exact business-day scheduling.`
+    },
+    {
+        id: 'faq-downtime-misfire',
+        category: 'scheduling',
+        question: 'What happens to a once-a-day job if the Windows Server is rebooting or offline at its scheduled run time?',
+        answer: `NexusOrchestrator records a persistent engine heartbeat in the database. As soon as the service starts back up, it detects the offline window and applies each overdue job's <b>Server Downtime / Missed Policy</b>:<br/>
+        &bull; <b>Catch Up: Run Once Immediately</b> (default — ideal for critical daily extracts/imports so a missed run executes once right on recovery).<br/>
+        &bull; <b>Catch Up Only Within 4h Grace</b> (runs if recovery is within the grace window; skips if stale).<br/>
+        &bull; <b>Skip &amp; Log as 'Missed' Run</b> (records an audited <code>MISSED</code> entry without executing late).`
+    },
+    {
+        id: 'faq-variables-prompts',
+        category: 'scheduling',
+        question: 'How do Customer Default Inheritance, {{VARIABLES}}, and Interactive Runtime Prompts work together?',
+        answer: `Define default server names, script/watch/archive folders, domain accounts, queues, error emails, and JSON variables once on the <b>Client Folder</b>—any job in that folder inherits them automatically when left blank. Use <code>{{VAR_NAME}}</code> tokens in script paths, arguments, or inline code. If you also add <b>Interactive Runtime Prompt Parameters</b> on a job, clicking <b>Run</b> pops up an input modal asking the operator for values (such as <code>RunDate</code> or <code>BatchMode</code>), while scheduled runs use the parameter's default value.`
+    },
+    {
+        id: 'faq-https-windows-server',
+        category: 'deployment',
+        question: 'How do I run over HTTPS on Windows Server (including Windows Server 2016 or servers with HSTS)?',
+        answer: `Two supported options:<br/>
+        1. <b>IIS Reverse Proxy (Recommended when sharing a Windows Server with existing IIS/HSTS sites):</b> Keep NexusOrchestrator listening locally on HTTP (e.g. <code>127.0.0.1:8090</code>) and add an IIS HTTPS site binding (e.g. port <code>443</code> or <code>8443</code>) using your server's domain certificate with IIS URL Rewrite + Application Request Routing (ARR) forwarding to <code>http://127.0.0.1:8090</code>.<br/>
+        2. <b>Direct Native TLS:</b> Set <code>SSL_CERTFILE</code> and <code>SSL_KEYFILE</code> in <code>.env</code> (helper script: <code>enable_https_windows.ps1</code>).`
+    },
+    {
+        id: 'faq-postgres-cloud',
+        category: 'deployment',
+        question: 'Can we switch from SQLite to PostgreSQL or move between Windows Server, GCP, and AWS?',
+        answer: `Yes! Local SQLite works out of the box for pilots and single-server deployments, and switching to enterprise <b>PostgreSQL 15/16</b> (on-prem Windows/Linux, Google Cloud SQL, or AWS RDS) only requires updating <code>DATABASE_URL=postgresql+psycopg2://...</code> in <code>.env</code>—startup creates and migrates all tables automatically.`
+    }
+];
+
+let activeFaqCategory = 'all';
+let openFaqIds = new Set(['faq-paused-dimmed', 'faq-remote-server2', 'faq-encryption-spec', 'faq-error-alert-emails']);
+
+function scrollToFaqSection() {
+    renderFaqList();
+    document.getElementById('help-faq-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function setFaqCategory(catId) {
+    activeFaqCategory = catId;
+    renderFaqList();
+}
+
+function toggleFaqItem(faqId) {
+    if (openFaqIds.has(faqId)) {
+        openFaqIds.delete(faqId);
+    } else {
+        openFaqIds.add(faqId);
+    }
+    renderFaqList();
+}
+
+function expandAllFaqs(expand) {
+    if (expand) {
+        FAQ_ITEMS.forEach(item => openFaqIds.add(item.id));
+    } else {
+        openFaqIds.clear();
+    }
+    renderFaqList();
+}
+
+function renderFaqList() {
+    const pillsEl = document.getElementById('faq-category-pills');
+    const containerEl = document.getElementById('faq-items-container');
+    if (!pillsEl || !containerEl) return;
+
+    const query = (document.getElementById('faq-search-input')?.value || '').trim().toLowerCase();
+
+    pillsEl.innerHTML = FAQ_CATEGORIES.map(cat => {
+        const isActive = activeFaqCategory === cat.id;
+        return `
+            <button type="button" onclick="setFaqCategory('${cat.id}')" class="px-3 py-1 rounded-lg font-medium transition flex items-center space-x-1.5 ${
+                isActive ? 'bg-cyan-700 text-white border border-cyan-400 shadow-sm' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
+            }">
+                <i class="fa-solid ${cat.icon} text-[11px]"></i>
+                <span>${escapeHtml(cat.label)}</span>
+            </button>
+        `;
+    }).join('');
+
+    const filtered = FAQ_ITEMS.filter(item => {
+        if (activeFaqCategory !== 'all' && item.category !== activeFaqCategory) return false;
+        if (!query) return true;
+        return item.question.toLowerCase().includes(query) || item.answer.toLowerCase().includes(query);
+    });
+
+    if (!filtered.length) {
+        containerEl.innerHTML = '<div class="py-6 text-center text-slate-500">No FAQ entries match your search.</div>';
+        return;
+    }
+
+    const catLabelMap = Object.fromEntries(FAQ_CATEGORIES.map(c => [c.id, c.label]));
+    containerEl.innerHTML = filtered.map(item => {
+        const isOpen = openFaqIds.has(item.id) || !!query;
+        return `
+            <div class="border ${isOpen ? 'border-cyan-700/60 bg-slate-900/80' : 'border-slate-700/80 bg-slate-900/40'} rounded-xl overflow-hidden transition">
+                <button type="button" onclick="toggleFaqItem('${item.id}')" class="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-slate-800/60 transition">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-semibold text-cyan-300 shrink-0">${escapeHtml(catLabelMap[item.category] || 'FAQ')}</span>
+                        <span class="font-semibold text-slate-100 text-xs sm:text-sm">${escapeHtml(item.question)}</span>
+                    </div>
+                    <i class="fa-solid fa-chevron-${isOpen ? 'up text-cyan-400' : 'down text-slate-400'} text-xs shrink-0"></i>
+                </button>
+                <div class="faq-answer ${isOpen ? '' : 'hidden'} px-4 pb-3.5 pt-1 text-xs text-slate-300 leading-relaxed border-t border-slate-800/80">
+                    ${item.answer}
+                </div>
+            </div>
+        `;
+    }).join('');
 }

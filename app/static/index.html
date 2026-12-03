@@ -6,7 +6,7 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css?v=2.3">
+    <link rel="stylesheet" href="/static/style.css?v=2.4">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
@@ -547,6 +547,9 @@
                     </p>
                 </div>
                 <div class="flex items-center flex-wrap gap-2.5">
+                    <button type="button" onclick="scrollToFaqSection()" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs shadow-lg transition flex items-center">
+                        <i class="fa-solid fa-comments mr-2 text-sm"></i> Jump to FAQ
+                    </button>
                     <a href="/api/docs/video" download="NexusOrchestrator_Complete_Overview.mp4" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium text-xs shadow-lg transition flex items-center">
                         <i class="fa-solid fa-film mr-2 text-sm"></i> Download Combined MP4 Video
                     </a>
@@ -748,7 +751,17 @@
                             <tr>
                                 <td class="px-4 py-2.5 font-mono text-emerald-300 font-semibold">Domain Account &amp; Vault Secrets</td>
                                 <td class="px-4 py-2.5 text-slate-400">Inherited</td>
-                                <td class="px-4 py-2.5">Fernet-encrypted credentials for Windows Domain Run-As accounts, FTP/SFTP WinSCP logins (<code>scripts/sample_winscp_ftp_poll.ps1</code>), and file encryption keys.</td>
+                                <td class="px-4 py-2.5"><b>AES-256-GCM</b> per-secret Envelope encrypted credentials (with Windows DPAPI Master Key protection) for Windows Domain Run-As accounts, FTP/SFTP WinSCP logins (<code>scripts/sample_winscp_ftp_poll.ps1</code>), and file encryption keys.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-cyan-300 font-semibold">Script Languages</td>
+                                <td class="px-4 py-2.5 text-slate-400">PowerShell</td>
+                                <td class="px-4 py-2.5">Native execution for <b>PowerShell</b> (<code>.ps1</code>), <b>Windows Batch</b> (<code>.bat/.cmd</code>), <b>Python</b> (<code>.py</code>), <b>Bash</b> (<code>.sh/.bash</code>), <b>Perl</b> (<code>.pl</code>), and <b>POSIX Shell</b>.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-rose-300 font-semibold">Error Alert Email Routing</td>
+                                <td class="px-4 py-2.5 text-slate-400">Client Fallback</td>
+                                <td class="px-4 py-2.5">Automatically emails the <b>Job-Level Alert Email</b> on failure/timeout if specified; if blank on the job, falls back to the <b>Client Folder's Error Alert Email</b>.</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Disk Script vs Inline Code</td>
@@ -798,6 +811,32 @@ cd C:\NexusOrchestrator
 .\install_windows_server.ps1 -Port 8080</pre>
                     </div>
                 </div>
+            </div>
+
+            <!-- SECTION 4: FREQUENTLY ASKED QUESTIONS (FAQ) -->
+            <div id="help-faq-section" class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-4">
+                    <div class="flex items-center space-x-2.5">
+                        <div class="p-2 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 flex items-center justify-center">
+                            <i class="fa-solid fa-circle-question text-base"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-white">Frequently Asked Questions (FAQ)</h3>
+                            <p class="text-xs text-slate-400">Quick answers on Operations, Remote Servers, Encryption, Alerting, Scripts, Queues &amp; Deployment</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center flex-wrap gap-2 text-xs">
+                        <input type="text" id="faq-search-input" oninput="renderFaqList()" placeholder="Search FAQ questions..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 w-56">
+                        <button type="button" onclick="expandAllFaqs(true)" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition">Expand All</button>
+                        <button type="button" onclick="expandAllFaqs(false)" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 transition">Collapse All</button>
+                    </div>
+                </div>
+
+                <!-- FAQ Category Filter Pills -->
+                <div id="faq-category-pills" class="flex items-center flex-wrap gap-1.5 text-xs"></div>
+
+                <!-- Accordion FAQ Items -->
+                <div id="faq-items-container" class="space-y-2.5 text-xs"></div>
             </div>
         </section>
     </main>
@@ -1457,6 +1496,6 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js?v=2.3"></script>
+    <script src="/static/app.js?v=2.4"></script>
 </body>
 </html>

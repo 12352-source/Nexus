@@ -143,4 +143,7 @@ pre {
     .border-slate-700 {
         border-color: #e2e8f0 !important;
     }
+    .faq-answer {
+        display: block !important;
+    }
 }
