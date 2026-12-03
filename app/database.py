@@ -185,6 +185,10 @@ def init_db() -> None:
         logger.info(f"Connecting to database ({'PostgreSQL' if settings.is_postgres else 'SQLite'})...")
         Base.metadata.create_all(bind=engine)
 
+        customer_columns = [
+            ("alert_email", "VARCHAR(500)"),
+        ]
+
         job_columns = [
             ("customer_id", "INTEGER"),
             ("queue_id", "INTEGER"),
@@ -202,6 +206,7 @@ def init_db() -> None:
             ("watch_pattern", "VARCHAR(100)"),
             ("watch_action", "VARCHAR(50) DEFAULT 'none'"),
             ("archive_folder", "VARCHAR(500)"),
+            ("alert_email", "VARCHAR(500)"),
         ]
 
         run_columns = [
@@ -214,11 +219,16 @@ def init_db() -> None:
         ]
 
         with engine.connect() as conn:
+            existing_cust_cols: set[str] = set()
             existing_job_cols: set[str] = set()
             existing_run_cols: set[str] = set()
             if not settings.is_postgres:
+                existing_cust_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(customers)").fetchall()}
                 existing_job_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(jobs)").fetchall()}
                 existing_run_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(job_runs)").fetchall()}
+
+            for col_name, col_def in customer_columns:
+                _ensure_column(conn, "customers", col_name, col_def, existing_cust_cols)
 
             for col_name, col_def in job_columns:
                 _ensure_column(conn, "jobs", col_name, col_def, existing_job_cols)

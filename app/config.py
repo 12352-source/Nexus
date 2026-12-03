@@ -64,6 +64,27 @@ class Settings:
     DEFAULT_JOB_TIMEOUT_SECONDS: int = int(os.getenv("DEFAULT_JOB_TIMEOUT_SECONDS", "3600"))
     MISFIRE_THRESHOLD_SECONDS: int = int(os.getenv("MISFIRE_THRESHOLD_SECONDS", "30"))
 
+    # SMTP / Job Error Email Alerting Settings
+    SMTP_ENABLED: bool = os.getenv("SMTP_ENABLED", "true").lower() in ("true", "1", "yes")
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "25"))
+    SMTP_FROM: str = os.getenv("SMTP_FROM", "nexus-alerts@localhost").strip()
+    SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "").strip()
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    # Optional: name of a Credential in the Encrypted Vault to use for SMTP auth instead of plaintext .env
+    SMTP_CREDENTIAL_NAME: str = os.getenv("SMTP_CREDENTIAL_NAME", "").strip()
+    SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "false").lower() in ("true", "1", "yes")
+    SMTP_USE_SSL: bool = os.getenv("SMTP_USE_SSL", "false").lower() in ("true", "1", "yes")
+    SMTP_VERIFY_CERT: bool = os.getenv("SMTP_VERIFY_CERT", "false").lower() in ("true", "1", "yes")
+    SMTP_TIMEOUT_SECONDS: int = int(os.getenv("SMTP_TIMEOUT_SECONDS", "15"))
+    SMTP_FALLBACK_TO: str = os.getenv("SMTP_FALLBACK_TO", "").strip()
+    SMTP_ALERT_ON_EACH_RETRY: bool = os.getenv("SMTP_ALERT_ON_EACH_RETRY", "false").lower() in ("true", "1", "yes")
+    DASHBOARD_BASE_URL: str = os.getenv("DASHBOARD_BASE_URL", "").strip()
+
+    @property
+    def is_smtp_configured(self) -> bool:
+        return bool(self.SMTP_ENABLED and self.SMTP_HOST)
+
     @property
     def is_postgres(self) -> bool:
         return self.DATABASE_URL.startswith("postgresql") or self.DATABASE_URL.startswith("postgres")

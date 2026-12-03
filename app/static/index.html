@@ -6,7 +6,7 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css?v=2.1">
+    <link rel="stylesheet" href="/static/style.css?v=2.2">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
@@ -1138,8 +1138,8 @@ cd C:\NexusOrchestrator
                     <div id="prompt-params-rows" class="space-y-2"></div>
                 </div>
 
-                <!-- Safeguards & Pause Toggle -->
-                <div class="grid grid-cols-3 gap-3">
+                <!-- Safeguards, Error Alert Email & Pause Toggle -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Timeout (Sec)
@@ -1161,6 +1161,19 @@ cd C:\NexusOrchestrator
                         </label>
                         <input type="number" id="form-retry-delay" value="10" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
+                </div>
+
+                <div class="border border-rose-800/40 rounded-xl p-3 bg-slate-900/50 space-y-1.5">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <label class="text-rose-300 font-semibold flex items-center">
+                            <i class="fa-solid fa-envelope-circle-check mr-2"></i> Error Alert Email (Job Override &rarr; Client Fallback)
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Job &amp; Client Error Email Routing</strong><br/>• <b>If set here:</b> Emails this job-specific address (comma-separated for multiple) when the job fails or times out.<br/>• <b>If left blank:</b> Automatically emails the <b>Client Folder's Error Alert Email</b>!</span>
+                            </span>
+                        </label>
+                        <span id="form-alert-email-hint" class="text-[11px] text-slate-400">Blank = Inherit Client Error Email</span>
+                    </div>
+                    <input type="text" id="form-alert-email" placeholder="Blank = Email Client Folder's Error Alert Address (e.g. job-owner@company.com)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                 </div>
 
                 <div class="flex items-center justify-between border-t border-slate-700 pt-4">
@@ -1223,9 +1236,20 @@ cd C:\NexusOrchestrator
                         <input type="text" id="cust-form-code" required placeholder="e.g. SOFTWARE1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono uppercase">
                     </div>
                 </div>
-                <div>
-                    <label class="block text-slate-300 mb-1">Description</label>
-                    <input type="text" id="cust-form-desc" placeholder="Customer workflows and notes" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 mb-1">Description</label>
+                        <input type="text" id="cust-form-desc" placeholder="Customer workflows and notes" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    </div>
+                    <div>
+                        <label class="block text-rose-300 font-medium mb-1">
+                            Client Error Alert Email(s)
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Client-Level Fallback Alert Email</strong><br/>Notified automatically whenever a job in this Client Folder errors—unless the job specifies its own Job-Level Error Alert Email. Separate multiple addresses with commas.</span>
+                            </span>
+                        </label>
+                        <input type="text" id="cust-form-alert-email" placeholder="e.g. client-ops@company.com, support@company.com" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -1424,6 +1448,6 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js?v=2.1"></script>
+    <script src="/static/app.js?v=2.2"></script>
 </body>
 </html>

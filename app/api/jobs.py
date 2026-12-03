@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Job, Customer, BatchQueue
+from app.notifications import resolve_alert_recipients, send_test_alert_email_for_job
 from app.schemas import JobCreate, JobUpdate, JobResponse, JobRunResponse, TriggerJobRequest
 from app.scheduler import scheduler_engine, calculate_job_next_run
 from app.security import Principal, require_permission, log_audit_event
@@ -20,6 +21,12 @@ def _enrich_job_response(db: Session, job: Job) -> JobResponse:
     if cust:
         resp.customer_name = cust.name
         resp.customer_code = cust.code
+        resp.customer_alert_email = cust.alert_email
+
+    recipients, source = resolve_alert_recipients(job.alert_email, cust.alert_email if cust else None)
+    if recipients:
+        resp.effective_alert_email = ", ".join(recipients)
+        resp.alert_email_source = source
 
     eff_q_id = job.queue_id or (cust.default_queue_id if cust else None)
     if eff_q_id:
@@ -241,3 +248,15 @@ async def trigger_misfire_recovery_scan(
     """Triggers an immediate scan for missed/overdue jobs caused by server downtime."""
     summary = await scheduler_engine.check_and_recover_missed_jobs()
     return {"status": "ok", **summary}
+
+
+@router.post("/{job_id}/test-alert-email")
+async def trigger_test_alert_email(
+    job_id: int,
+    principal: Principal = Depends(require_permission("operate")),
+):
+    """Verifies Job -> Client fallback email resolution and sends a test alert email if SMTP is configured."""
+    outcome = await send_test_alert_email_for_job(job_id)
+    if outcome.get("error") == "Job not found":
+        raise HTTPException(status_code=404, detail="Job not found")
+    return outcome

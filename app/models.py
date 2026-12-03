@@ -168,6 +168,7 @@ class Customer(Base):
     default_queue_id = Column(Integer, ForeignKey("batch_queues.id", ondelete="SET NULL"), nullable=True)
     default_holiday_calendar_id = Column(Integer, ForeignKey("holiday_calendars.id", ondelete="SET NULL"), nullable=True)
     default_variables = Column(Text, nullable=True)  # JSON key-value object
+    alert_email = Column(String(500), nullable=True)  # Client-level fallback email(s) on job error
 
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
@@ -245,6 +246,7 @@ class Job(Base):
     is_enabled = Column(Boolean, default=True, nullable=False)
     max_retries = Column(Integer, default=0, nullable=False)
     retry_delay_seconds = Column(Integer, default=10, nullable=False)
+    alert_email = Column(String(500), nullable=True)  # Job-level error email(s); falls back to Customer.alert_email if blank
 
     # Runtime tracking
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

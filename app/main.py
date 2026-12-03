@@ -14,6 +14,7 @@ from app.database import init_db, get_db
 from app.scheduler import scheduler_engine
 from app.executor import find_powershell_executable
 from app.models import Job, JobRun, Customer, BatchQueue, Credential
+from app.notifications import is_smtp_ready
 from app.schemas import SystemStatusResponse
 from app.security import is_auth_enforced
 from app.api.jobs import router as jobs_router
@@ -156,6 +157,7 @@ def get_system_status(db: Session = Depends(get_db)):
         queues_count=queues_cnt,
         credentials_count=creds_cnt,
         strict_auth_mode=is_auth_enforced(db),
+        smtp_configured=is_smtp_ready(db),
         platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
         python_version=sys.version.split()[0],
         powershell_detected=ps_detected,

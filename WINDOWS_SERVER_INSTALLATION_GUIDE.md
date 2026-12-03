@@ -191,6 +191,11 @@ python -m venv .venv
 
    # Optional explicit executable paths:
    WINSCP_PATH=C:\Program Files (x86)\WinSCP\WinSCP.com
+
+   # Optional SMTP Relay for Job & Client Error Alert Emails:
+   SMTP_HOST=smtp.corp.local
+   SMTP_PORT=25
+   SMTP_FROM=nexus-alerts@corp.local
    ```
 4. Initialize and verify database connectivity before registering the service:
    ```powershell

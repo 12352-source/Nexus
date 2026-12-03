@@ -926,19 +926,35 @@ class JobSchedulerEngine:
                 except Exception as post_err:
                     logger.error(f"Failed post-action '{watch_action}' on file {triggered_file}: {post_err}")
 
-            # 9. Retry on failure if configured
-            if result.status == "failed" and max_retries > 0 and trigger_type != "retry":
+            # 9. Retry on failure if configured; otherwise dispatch Error Alert Email (Job -> Client fallback)
+            will_retry = result.status == "failed" and max_retries > 0 and trigger_type != "retry"
+            if will_retry:
                 logger.info(f"Job {job_id} failed. Scheduling retry in {retry_delay} seconds...")
                 asyncio.create_task(self._delayed_retry(job_id, retry_delay, triggered_file, runtime_params_dict))
+
+            if result.status in ("failed", "timeout") and (not will_retry or settings.SMTP_ALERT_ON_EACH_RETRY):
+                try:
+                    from app.notifications import notify_job_error_async
+                    await notify_job_error_async(job_id, run_record_id)
+                except Exception as notify_err:
+                    logger.error(f"Error notification hook failed for job {job_id}: {notify_err}")
 
         except Exception as e:
             logger.error(f"Unexpected error executing job {job_id} (run {run_record_id}): {e}", exc_info=True)
             with get_db_context() as db:
                 rec = db.query(JobRun).filter(JobRun.id == run_record_id).first()
+                t_job = db.query(Job).filter(Job.id == job_id).first()
                 if rec:
                     rec.status = "failed"
                     rec.finished_at = utcnow()
                     rec.error_message = str(e)
+                if t_job:
+                    t_job.last_status = "failed"
+            try:
+                from app.notifications import notify_job_error_async
+                await notify_job_error_async(job_id, run_record_id)
+            except Exception as notify_err:
+                logger.error(f"Error notification hook failed after exception for job {job_id}: {notify_err}")
         finally:
             self._running_jobs.discard(job_id)
             if queue_id in self._active_runs_by_queue:

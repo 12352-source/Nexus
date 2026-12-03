@@ -597,6 +597,15 @@ function renderJobsTable(jobs) {
             ? `<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-800 px-1.5 py-0.5 rounded" title="Prompts user for ${prompts.length} parameter(s) when run"><i class="fa-solid fa-sliders mr-0.5"></i>Prompt</span>`
             : '';
 
+        const custObj = allCustomers.find(c => c.id === job.customer_id);
+        const effectiveAlertEmail = job.effective_alert_email || job.alert_email || (custObj && custObj.alert_email) || '';
+        const alertSource = job.alert_email ? 'Job Override' : (effectiveAlertEmail ? 'Client Fallback' : '');
+        const alertBadge = effectiveAlertEmail
+            ? `<button type="button" onclick="testJobAlertEmail(${job.id})" class="text-[10px] ${
+                job.alert_email ? 'bg-rose-950/80 text-rose-300 border-rose-800' : 'bg-slate-800 text-cyan-300 border-slate-700'
+              } hover:border-rose-400 border px-1.5 py-0.5 rounded transition inline-flex items-center" title="Error Alert Email (${escapeHtml(alertSource)}): ${escapeHtml(effectiveAlertEmail)} — click to test"><i class="fa-regular fa-envelope mr-1"></i>${job.alert_email ? 'Job Email' : 'Client Email'}</button>`
+            : '';
+
         const qObj = allQueues.find(q => q.name === job.effective_queue_name);
         const isSerial = qObj && qObj.max_concurrency === 1;
         const queueBadge = `
@@ -662,6 +671,7 @@ function renderJobsTable(jobs) {
                         <span>${escapeHtml(job.name)}</span>
                         ${!job.is_enabled ? '<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-1.5 py-0.5 rounded">PAUSED</span>' : ''}
                         ${promptBadge}
+                        ${alertBadge}
                     </div>
                     <div class="text-[11px] text-slate-400 flex items-center space-x-2 mt-0.5">
                         <span class="text-slate-300/90 truncate max-w-[160px]" title="${escapeHtml(custName)}">${escapeHtml(custName)}</span>
@@ -1085,6 +1095,10 @@ async function loadCustomersTab() {
                     <div><span class="text-slate-500">Default Queue:</span> <span class="text-purple-300">${escapeHtml(qName)}</span></div>
                     <div><span class="text-slate-500">Holidays:</span> <span class="text-rose-300">${escapeHtml(holName)}</span></div>
                     <div class="truncate"><span class="text-slate-500">Script Folder:</span> <span class="text-slate-300 font-mono">${escapeHtml(c.default_script_folder || 'scripts/')}</span></div>
+                    <div class="col-span-2 truncate">
+                        <span class="text-slate-500"><i class="fa-regular fa-envelope mr-1 text-rose-400"></i>Error Alert Email:</span>
+                        <span class="font-mono ${c.alert_email ? 'text-rose-300' : 'text-slate-500'}">${escapeHtml(c.alert_email || 'Not configured')}</span>
+                    </div>
                 </div>
 
                 <div class="flex justify-end space-x-2 pt-1">
@@ -1116,6 +1130,7 @@ async function openCustomerModal(custId = null) {
             document.getElementById('cust-form-name').value = c.name;
             document.getElementById('cust-form-code').value = c.code;
             document.getElementById('cust-form-desc').value = c.description || '';
+            document.getElementById('cust-form-alert-email').value = c.alert_email || '';
             document.getElementById('cust-form-script-dir').value = c.default_script_folder || '';
             document.getElementById('cust-form-work-dir').value = c.default_working_dir || '';
             document.getElementById('cust-form-watch-dir').value = c.default_watch_folder || '';
@@ -1142,6 +1157,7 @@ async function handleSaveCustomer(e) {
         name: document.getElementById('cust-form-name').value.trim(),
         code: document.getElementById('cust-form-code').value.trim().toUpperCase(),
         description: document.getElementById('cust-form-desc').value.trim() || null,
+        alert_email: document.getElementById('cust-form-alert-email').value.trim() || null,
         default_script_folder: document.getElementById('cust-form-script-dir').value.trim() || null,
         default_working_dir: document.getElementById('cust-form-work-dir').value.trim() || null,
         default_watch_folder: document.getElementById('cust-form-watch-dir').value.trim() || null,
@@ -1667,7 +1683,42 @@ function populateJobModalSelectors(selectedAttachedIds = []) {
 }
 
 function onJobCustomerChange() {
-    // Placeholders show inheritance automatically
+    const custId = parseInt(document.getElementById('form-customer-id')?.value) || null;
+    const cust = allCustomers.find(c => c.id === custId);
+    const emailInput = document.getElementById('form-alert-email');
+    const emailHint = document.getElementById('form-alert-email-hint');
+    if (!emailInput || !emailHint) return;
+
+    if (cust && cust.alert_email) {
+        emailInput.placeholder = `Blank = Email Client Fallback (${cust.alert_email})`;
+        emailHint.innerHTML = `Client fallback: <code class="text-cyan-300">${escapeHtml(cust.alert_email)}</code>`;
+    } else {
+        emailInput.placeholder = 'Blank = Inherit Client Error Alert Email (e.g. job-owner@company.com)';
+        emailHint.textContent = 'Blank = Inherit Client Error Email (currently unset on client)';
+    }
+}
+
+async function testJobAlertEmail(jobId) {
+    const job = allJobs.find(j => j.id === jobId);
+    if (!job) return;
+    if (!confirm(`Verify error email routing (and send a test alert if SMTP is configured) for job "${job.name}"?`)) return;
+    try {
+        const res = await apiFetch(`/api/jobs/${jobId}/test-alert-email`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+            alert('Test email error: ' + (data.detail || res.statusText));
+            return;
+        }
+        alert(
+            `Error Alert Email Check — ${job.name}\n\n` +
+            `• Resolved Recipient(s): ${(data.recipients || []).join(', ') || 'None'}\n` +
+            `• Routing Source: ${data.source === 'job' ? 'Job-Level Email (Override)' : (data.source === 'client' ? 'Client-Level Fallback Email' : (data.source || 'None'))}\n` +
+            `• SMTP Delivered: ${data.sent ? 'YES' : 'Skipped (SMTP_HOST not set yet)'}\n\n` +
+            `${data.detail || ''}`
+        );
+    } catch (e) {
+        alert('Error testing alert email: ' + e);
+    }
 }
 
 function setWeekdayPreset(mode) {
@@ -1754,9 +1805,11 @@ async function openCreateModal() {
     document.getElementById('form-timeout').value = '3600';
     document.getElementById('form-retries').value = '0';
     document.getElementById('form-retry-delay').value = '10';
+    document.getElementById('form-alert-email').value = '';
     document.getElementById('form-watch-pattern').value = '*.*';
     document.getElementById('form-misfire-policy').value = 'run_once_immediately';
 
+    onJobCustomerChange();
     toggleScriptSource();
     toggleArchiveAction();
     updateSchedulePlaceholder();
@@ -1836,8 +1889,10 @@ async function editJob(jobId) {
     document.getElementById('form-timeout').value = job.timeout_seconds;
     document.getElementById('form-retries').value = job.max_retries;
     document.getElementById('form-retry-delay').value = job.retry_delay_seconds;
+    document.getElementById('form-alert-email').value = job.alert_email || '';
     document.getElementById('form-is-enabled').checked = job.is_enabled;
 
+    onJobCustomerChange();
     toggleArchiveAction();
     updateSchedulePlaceholder();
     document.getElementById('job-modal').classList.remove('hidden');
@@ -1966,6 +2021,7 @@ async function handleFormSubmit(e) {
         timeout_seconds: parseInt(document.getElementById('form-timeout').value) || 3600,
         max_retries: parseInt(document.getElementById('form-retries').value) || 0,
         retry_delay_seconds: parseInt(document.getElementById('form-retry-delay').value) || 10,
+        alert_email: document.getElementById('form-alert-email').value.trim() || null,
         is_enabled: document.getElementById('form-is-enabled').checked
     };
 

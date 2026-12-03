@@ -1,7 +1,27 @@
 from datetime import datetime
 import json
+import re
 from typing import Optional, List, Dict, Any, Union
 from pydantic import BaseModel, Field, field_validator
+
+
+_EMAIL_TOKEN_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
+
+
+def normalize_email_list(raw: Optional[str]) -> Optional[str]:
+    """Validates and normalizes one or multiple comma/semicolon-separated email addresses; blank returns None."""
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    parts = [p.strip() for p in re.split(r"[,;]+", cleaned) if p.strip()]
+    if not parts:
+        return None
+    for addr in parts:
+        if not _EMAIL_TOKEN_RE.match(addr):
+            raise ValueError(f"Invalid email address format: '{addr}'")
+    return ", ".join(parts)
 
 
 # ==============================================================================
@@ -260,6 +280,7 @@ class CustomerCreate(BaseModel):
     default_queue_id: Optional[int] = None
     default_holiday_calendar_id: Optional[int] = None
     default_variables: Optional[Union[str, Dict[str, Any]]] = None
+    alert_email: Optional[str] = Field(None, description="Client-level fallback email address(es) notified when a job errors")
 
     @field_validator("default_variables")
     @classmethod
@@ -267,6 +288,11 @@ class CustomerCreate(BaseModel):
         if isinstance(v, dict):
             return json.dumps(v)
         return v
+
+    @field_validator("alert_email")
+    @classmethod
+    def validate_cust_email(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_email_list(v)
 
 
 class CustomerUpdate(BaseModel):
@@ -284,6 +310,7 @@ class CustomerUpdate(BaseModel):
     default_queue_id: Optional[int] = None
     default_holiday_calendar_id: Optional[int] = None
     default_variables: Optional[Union[str, Dict[str, Any]]] = None
+    alert_email: Optional[str] = None
 
     @field_validator("default_variables")
     @classmethod
@@ -291,6 +318,11 @@ class CustomerUpdate(BaseModel):
         if isinstance(v, dict):
             return json.dumps(v)
         return v
+
+    @field_validator("alert_email")
+    @classmethod
+    def validate_cust_update_email(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_email_list(v)
 
 
 class CustomerResponse(BaseModel):
@@ -310,6 +342,7 @@ class CustomerResponse(BaseModel):
     default_queue_id: Optional[int] = None
     default_holiday_calendar_id: Optional[int] = None
     default_variables: Optional[str] = None
+    alert_email: Optional[str] = None
     job_count: int = 0
     created_at: datetime
     updated_at: datetime
@@ -359,6 +392,15 @@ class JobBase(BaseModel):
     is_enabled: bool = Field(True, description="Whether schedule is active (False = Paused)")
     max_retries: int = Field(0, ge=0, le=10, description="Number of retries on failure")
     retry_delay_seconds: int = Field(10, ge=1, le=3600, description="Delay before retry in seconds")
+    alert_email: Optional[str] = Field(
+        None,
+        description="Job-level error alert email(s); if blank, falls back to the Client Folder's alert_email",
+    )
+
+    @field_validator("alert_email")
+    @classmethod
+    def validate_job_email(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_email_list(v)
 
     @field_validator("script_type")
     @classmethod
@@ -428,6 +470,12 @@ class JobUpdate(BaseModel):
     is_enabled: Optional[bool] = None
     max_retries: Optional[int] = None
     retry_delay_seconds: Optional[int] = None
+    alert_email: Optional[str] = None
+
+    @field_validator("alert_email")
+    @classmethod
+    def validate_job_update_email(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_email_list(v)
 
     @field_validator("credential_ids")
     @classmethod
@@ -481,6 +529,9 @@ class JobResponse(JobBase):
     latest_run: Optional[JobRunResponse] = None
     customer_name: Optional[str] = None
     customer_code: Optional[str] = None
+    customer_alert_email: Optional[str] = None
+    effective_alert_email: Optional[str] = None
+    alert_email_source: Optional[str] = None
     effective_queue_name: Optional[str] = None
     effective_server: Optional[str] = None
 
@@ -513,6 +564,7 @@ class SystemStatusResponse(BaseModel):
     queues_count: int = 0
     credentials_count: int = 0
     strict_auth_mode: bool = False
+    smtp_configured: bool = False
     platform: str
     python_version: str
     powershell_detected: bool
