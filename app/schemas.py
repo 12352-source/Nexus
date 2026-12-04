@@ -2,7 +2,44 @@ from datetime import datetime
 import json
 import re
 from typing import Optional, List, Dict, Any, Union
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+_DAILY_TIME_RE = re.compile(r"^(\d{1,2})(?::(\d{2}))?$")
+
+
+def validate_schedule(schedule_type: Optional[str], schedule_value: Optional[str]) -> Optional[str]:
+    """
+    Validates a job schedule definition. Returns None when valid, otherwise a human-readable error.
+    'manual' and 'file_watch' jobs ignore schedule_value; cron/interval/daily require a parseable one.
+    """
+    stype = (schedule_type or "manual").lower().strip()
+    if stype in ("manual", "file_watch"):
+        return None
+    value = (schedule_value or "").strip()
+    if not value:
+        return f"schedule_value is required for schedule_type '{stype}'."
+
+    if stype == "interval":
+        from app.scheduler import parse_interval_to_seconds
+        seconds = parse_interval_to_seconds(value)
+        if seconds is None or seconds < 1:
+            return f"Invalid interval '{value}': use a positive duration like '30s', '15m', '2h', '1d' or a number of seconds."
+        return None
+
+    if stype == "daily":
+        m = _DAILY_TIME_RE.match(value)
+        if not m or int(m.group(1)) > 23 or (m.group(2) is not None and int(m.group(2)) > 59):
+            return f"Invalid daily time '{value}': use 24-hour HH:MM between 00:00 and 23:59."
+        return None
+
+    if stype == "cron":
+        from croniter import croniter
+        if not croniter.is_valid(value):
+            return f"Invalid cron expression '{value}': expected 5 fields, e.g. '0 8 * * 1-5'."
+        return None
+
+    return f"Unsupported schedule_type '{stype}'."
 
 
 _EMAIL_TOKEN_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
@@ -711,6 +748,13 @@ class JobBase(BaseModel):
         if v not in allowed:
             raise ValueError(f"schedule_type must be one of {allowed}")
         return v
+
+    @model_validator(mode="after")
+    def validate_schedule_definition(self):
+        err = validate_schedule(self.schedule_type, self.schedule_value)
+        if err:
+            raise ValueError(err)
+        return self
 
     @field_validator("credential_ids")
     @classmethod

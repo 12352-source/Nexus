@@ -9,7 +9,7 @@ from app.notifications import (
     resolve_alert_recipients, resolve_sms_recipients,
     send_test_alert_email_for_job, send_test_alert_sms_for_job
 )
-from app.schemas import JobCreate, JobUpdate, JobResponse, JobRunResponse, TriggerJobRequest
+from app.schemas import JobCreate, JobUpdate, JobResponse, JobRunResponse, TriggerJobRequest, validate_schedule
 from app.scheduler import scheduler_engine, calculate_job_next_run, resolve_job_log_retention
 from app.security import Principal, require_permission, log_audit_event
 
@@ -237,6 +237,18 @@ def update_job(
         existing = db.query(Job).filter(Job.name == update_data["name"]).first()
         if existing:
             raise HTTPException(status_code=400, detail=f"Job name '{update_data['name']}' already exists.")
+
+    if "schedule_type" in update_data or "schedule_value" in update_data:
+        merged_type = update_data.get("schedule_type", job.schedule_type)
+        merged_value = update_data.get("schedule_value", job.schedule_value)
+        if merged_type is not None:
+            merged_type = merged_type.lower().strip()
+            if merged_type not in {"cron", "interval", "daily", "file_watch", "manual"}:
+                raise HTTPException(status_code=422, detail=f"schedule_type must be one of cron, interval, daily, file_watch, manual.")
+            update_data["schedule_type"] = merged_type
+        sched_err = validate_schedule(merged_type, merged_value)
+        if sched_err:
+            raise HTTPException(status_code=422, detail=sched_err)
 
     for field, value in update_data.items():
         setattr(job, field, value)
