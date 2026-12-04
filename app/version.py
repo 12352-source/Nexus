@@ -6,27 +6,6 @@ Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VE
 APP_VERSION = "2.3.2"
 RELEASE_DATE = "2026-12-04"
 
-FUTURE_ROADMAP = [
-    {
-        "id": "roadmap-6-chatops-cards",
-        "title": "Microsoft Teams / Slack / PagerDuty Rich Adaptive Cards",
-        "status": "Planned Enhancement",
-        "summary": "Native webhook Adaptive Cards with color-coded failure/SLA summaries, client short code, stderr preview, and one-click deep-links into the Run Log modal.",
-    },
-    {
-        "id": "roadmap-7-gitops-versioning",
-        "title": "GitOps Job Export / Import & Configuration Change Versioning (JSON / YAML)",
-        "status": "Planned Enhancement",
-        "summary": "Export/promote Client Folders and Job Definitions across DEV -> QA -> PROD with full configuration diff history, audit snapshots, and one-click rollback.",
-    },
-    {
-        "id": "roadmap-8-ha-clustering",
-        "title": "Active/Passive High-Availability (HA) PostgreSQL Leader Election",
-        "status": "Planned Enhancement",
-        "summary": "PostgreSQL advisory-lock leader election enabling dual Windows/Linux scheduler nodes with automatic zero-downtime failover if the primary node goes offline.",
-    },
-]
-
 VERSION_HISTORY = [
     {
         "version": "2.3.2",

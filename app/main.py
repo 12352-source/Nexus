@@ -22,7 +22,7 @@ from app.models import Job, JobRun, Customer, BatchQueue, Credential, Maintenanc
 from app.notifications import is_smtp_ready, is_sms_ready
 from app.schemas import SystemStatusResponse
 from app.security import is_auth_enforced, vault_crypto, authenticate_websocket, Principal, require_permission
-from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY, FUTURE_ROADMAP
+from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY
 from app.api.runs import _assert_run_scope as assert_run_scope
 from app.api.jobs import router as jobs_router
 from app.api.runs import router as runs_router
@@ -201,7 +201,6 @@ def get_system_status(
         active_maintenance_windows=active_mws,
         ad_auth_enabled=settings.AD_AUTH_ENABLED,
         oidc_enabled=bool(settings.OIDC_ENABLED and settings.OIDC_ISSUER_URL and settings.OIDC_CLIENT_ID),
-        future_roadmap=FUTURE_ROADMAP,
         encryption_cipher="AES-256-GCM (Envelope DEK + HKDF-SHA512)",
         key_protection=vault_crypto.key_protection_mode,
         platform=f"{platform.system()} {platform.release()} ({platform.machine()})",

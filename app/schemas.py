@@ -944,7 +944,6 @@ class SystemStatusResponse(BaseModel):
     active_maintenance_windows: List[str] = []
     ad_auth_enabled: bool = True
     oidc_enabled: bool = False
-    future_roadmap: List[Dict[str, str]] = []
     encryption_cipher: str = "AES-256-GCM (Envelope DEK + HKDF-SHA512)"
     key_protection: str = "256-bit Master Key"
     platform: str

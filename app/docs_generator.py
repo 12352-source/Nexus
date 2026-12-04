@@ -8,6 +8,13 @@ from reportlab.platypus import (
 )
 from reportlab.pdfgen import canvas
 
+try:
+    from app.version import APP_VERSION, RELEASE_DATE
+except ImportError:  # run directly as a script from inside app/
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from app.version import APP_VERSION, RELEASE_DATE
+
 PDF_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "docs_assets", "Job_Scheduler_User_Guide.pdf")
 
 
@@ -214,8 +221,8 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
     ))
     story.append(Spacer(1, 85))
 
-    meta_text = """
-    <b>Document Version:</b> 2.3.1 (2026-12-04)<br/>
+    meta_text = f"""
+    <b>Document Version:</b> {APP_VERSION} ({RELEASE_DATE})<br/>
     <b>Target Environments:</b> Windows Server (2016/2019/2022/2025), Linux, Google Cloud (GCP), Amazon Web Services (AWS), Docker<br/>
     <b>Supported Script Runtimes:</b> PowerShell 5.1/7+ (pwsh), Windows Batch (cmd.exe), Python 3.11+, Bash (.sh/.bash), Perl (.pl), POSIX Shell<br/>
     <b>Vault Cryptography:</b> AES-256-GCM Per-Secret Envelope Encryption + HKDF-SHA512 + Windows DPAPI + 600k PBKDF2-HMAC-SHA256<br/>
@@ -343,6 +350,22 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
     ]))
     story.append(t_cron)
 
+    story.append(Paragraph("Schedule Validation", h2_style))
+    story.append(Paragraph(
+        "Schedules are validated when a job is created or edited. An invalid schedule is rejected with an explanatory "
+        "message (HTTP 422) instead of being saved as a job that silently never runs:",
+        body_style
+    ))
+    story.append(Paragraph("• <b>Cron:</b> must be a valid expression, e.g. <code>0 8 * * 1-5</code>. Values such as <code>61 * * * *</code> or free text are rejected.", bullet_style))
+    story.append(Paragraph("• <b>Interval:</b> must be a positive duration: <code>30s</code>, <code>15m</code>, <code>2h</code>, <code>1d</code>, or a plain number of seconds. <code>0m</code> and <code>-5m</code> are rejected.", bullet_style))
+    story.append(Paragraph("• <b>Daily:</b> 24-hour <code>HH:MM</code> from <code>00:00</code> to <code>23:59</code>. <code>25:99</code> is rejected.", bullet_style))
+    story.append(Paragraph("• A schedule value is required for cron, interval and daily jobs. Manual and file-watch jobs need none.", bullet_style))
+    story.append(Paragraph(
+        "To audit jobs saved before this check existed, run <code>python scripts/check_job_schedules.py path/to/scheduler.db</code>. "
+        "It is read-only and lists every job whose schedule is invalid or that is enabled but has no next run time.",
+        body_style
+    ))
+
     # =========================================================================
     # CHAPTER 4: FILE ARRIVAL TRIGGERS
     # =========================================================================
@@ -433,8 +456,11 @@ try {
     story.append(Paragraph("REST API Quick Reference:", h2_style))
     api_data = [
         [Paragraph("Method &amp; Endpoint", table_header_style), Paragraph("Description", table_header_style)],
-        [Paragraph("GET /health", table_cell_code), Paragraph("System health and environment check", table_cell_style)],
-        [Paragraph("GET /api/status", table_cell_code), Paragraph("System telemetry, active jobs count, and platform detection", table_cell_style)],
+        [Paragraph("GET /health", table_cell_code), Paragraph("Unauthenticated liveness check (status, app name, version) for monitors and installers", table_cell_style)],
+        [Paragraph("GET /api/status", table_cell_code), Paragraph("System telemetry, active jobs count, and platform detection (requires sign-in)", table_cell_style)],
+        [Paragraph("POST /api/auth/login", table_cell_code), Paragraph("Sign in (local or Active Directory) and receive a session token; repeated failures trigger a temporary lockout (HTTP 429)", table_cell_style)],
+        [Paragraph("POST /api/auth/users", table_cell_code), Paragraph("Create a user with a role and optional Client Folder scope (admin only)", table_cell_style)],
+        [Paragraph("GET /api/docs/pdf, /api/docs/video", table_cell_code), Paragraph("Download this manual and the overview video (requires sign-in)", table_cell_style)],
         [Paragraph("GET /api/jobs", table_cell_code), Paragraph("List all configured jobs with latest run status", table_cell_style)],
         [Paragraph("POST /api/jobs", table_cell_code), Paragraph("Create a new scheduled job", table_cell_style)],
         [Paragraph("POST /api/jobs/{id}/run", table_cell_code), Paragraph("Trigger immediate manual execution of a job (supports runtime_params)", table_cell_style)],
@@ -443,7 +469,7 @@ try {
         [Paragraph("POST /api/jobs/{id}/test-alert-email", table_cell_code), Paragraph("Verify Job -> Client email routing and send test SMTP alert", table_cell_style)],
         [Paragraph("POST /api/jobs/{id}/test-alert-sms", table_cell_code), Paragraph("Verify Job -> Client SMS routing and send test text message", table_cell_style)],
         [Paragraph("GET /api/runs", table_cell_code), Paragraph("Query execution history logs with status, short code, and job filters", table_cell_style)],
-        [Paragraph("GET /api/runs/{id}/live", table_cell_code), Paragraph("Live streaming stdout/stderr tail snapshot (plus SSE /stream &amp; /ws/runs/{id})", table_cell_style)],
+        [Paragraph("GET /api/runs/{id}/live", table_cell_code), Paragraph("Live streaming stdout/stderr tail snapshot (plus SSE /stream &amp; /ws/runs/{id}; the WebSocket requires sign-in, pass the token as ?token=)", table_cell_style)],
         [Paragraph("POST /api/runs/{id}/cancel", table_cell_code), Paragraph("Terminate active OS process tree or cancel queued run immediately", table_cell_style)],
         [Paragraph("POST /api/runs/prune", table_cell_code), Paragraph("Enforce Job -> Client -> System log retention (days &amp; max iterations) now", table_cell_style)],
         [Paragraph("GET / POST /api/maintenance", table_cell_code), Paragraph("Manage Weekly &amp; One-Time Maintenance / Patching Blackout Windows", table_cell_style)],
@@ -556,7 +582,7 @@ Invoke-RestMethod -Uri "http://localhost:8080/health" """
     story.append(Paragraph("D. Internal WinSCP FTP/SFTP Polling &amp; Local/Remote Server Execution", h2_style))
     story.append(Paragraph(
         "Includes <code>scripts/sample_winscp_ftp_poll.ps1</code> for internal FTP/FTPS/SFTP file polling using WinSCP or PowerShell "
-        "without external MFT dependencies. Jobs can run locally or remotely via <b>WinRM PowerShell Remoting</b>, <b>OpenSSH</b>, or <b>Nexus Remote Agent</b>, "
+        "without external MFT dependencies. Jobs can run locally or remotely via <b>WinRM PowerShell Remoting</b>, <b>OpenSSH</b>, or <b>Nexus Remote Agent</b> (opt-in; see section G), "
         "and scripts can reside purely on the hard drive (<code>script_path</code>) with zero script code stored inside the database.",
         body_style
     ))
@@ -572,6 +598,86 @@ Invoke-RestMethod -Uri "http://localhost:8080/health" """
     story.append(Paragraph("• <b>Email &amp; SMS Error + SLA Alerting:</b> Concurrent Email and SMS text alerts (Twilio, REST Webhook, or Carrier Email-to-SMS Gateway) using <b>Job Override &rarr; Client Folder Fallback</b>, including non-destructive <b>Long-Running SLA</b> and <b>Daily HH:MM Completion Deadline</b> watchdogs.", bullet_style))
     story.append(Paragraph("• <b>Live Streaming Console &amp; 1-Click Stop:</b> Watch real-time secret-redacted <code>stdout</code>/<code>stderr</code> output while scripts execute and terminate stuck local/remote process trees with one click.", bullet_style))
     story.append(Paragraph("• <b>Maintenance Blackout Windows &amp; Log Retention:</b> Schedule Weekly or One-Time patching windows that hold or skip due jobs without false alerts, and cap high-frequency file-mover logs by both <b>Max Days</b> and <b>Max Iterations Kept</b>.", bullet_style))
+
+    story.append(Paragraph("G. Users, Roles &amp; Sign-In Security", h2_style))
+    story.append(Paragraph(
+        "<b>First run.</b> A new install creates only the <code>admin</code> account with a random password, printed once on the "
+        "console and saved to <code>.initial_admin_password.txt</code> (delete the file after signing in). Set "
+        "<code>DEFAULT_ADMIN_PASSWORD</code> to choose your own; well-known values such as <code>Admin123!</code> are ignored. "
+        "No operator or viewer accounts are created for you.",
+        body_style
+    ))
+    story.append(Paragraph(
+        "<b>Creating users.</b> An admin opens <i>Vault &amp; Access Control</i> and fills in the add-user form (username, password of at "
+        "least 6 characters&mdash;a long passphrase is recommended, role, optional Client Folder limit), or calls "
+        "<code>POST /api/auth/users</code> with <code>{\"username\": \"jsmith\", \"password\": \"...\", \"role\": \"operator\", "
+        "\"allowed_customer_ids\": [3]}</code>. Active Directory users are created with provider <code>active_directory</code> and no "
+        "password, and sign in as <code>DOMAIN\\user</code>; AD groups can also be mapped to roles. Automation uses an API key sent as an "
+        "<code>X-API-Key</code> header.",
+        body_style
+    ))
+    roles_data = [
+        [Paragraph("Role", table_header_style), Paragraph("Permissions", table_header_style)],
+        [Paragraph("admin", table_cell_code), Paragraph("Everything, including users, credentials (manage and reveal), password rotation and the audit log", table_cell_style)],
+        [Paragraph("operator", table_cell_code), Paragraph("View, run, create and edit jobs, queues, customers, holidays and variables; use credentials (cannot reveal or manage them)", table_cell_style)],
+        [Paragraph("viewer", table_cell_code), Paragraph("Read-only, including the PDF manual and overview video", table_cell_style)],
+        [Paragraph("credential_rotator", table_cell_code), Paragraph("Only the password-rotation API; intended for external automation", table_cell_style)],
+    ]
+    t_roles = Table(roles_data, colWidths=[1.6*inch, 5.4*inch])
+    t_roles.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+        ('PADDING', (0, 0), (-1, -1), 3.5),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f8fafc')])
+    ]))
+    story.append(Spacer(1, 4))
+    story.append(t_roles)
+    story.append(Spacer(1, 8))
+    story.append(Paragraph(
+        "<b>Lockout.</b> After 5 failed sign-ins for the same IP address and username, that pair is locked out for 15 minutes (HTTP 429), "
+        "even with the correct password. Other users are unaffected. Behind a reverse proxy all clients share the proxy's address, so "
+        "forward the client address or raise the limit.",
+        body_style
+    ))
+    env_heading = Paragraph("Security settings in <code>.env</code>", h2_style)
+    env_data = [
+        [Paragraph("Setting", table_header_style), Paragraph("Purpose", table_header_style)],
+        [Paragraph("AUTH_REQUIRED", table_cell_code), Paragraph("Set <code>true</code> to require sign-in for every request. When false, any client that can reach the server is treated as an administrator (development only). Cross-site browser requests are still blocked.", table_cell_style)],
+        [Paragraph("AUTH_SECRET_KEY", table_cell_code), Paragraph("Signs session tokens. Leave blank to auto-generate a persistent random key (<code>.auth_signing.key</code>). Placeholder values are ignored.", table_cell_style)],
+        [Paragraph("DEFAULT_ADMIN_PASSWORD", table_cell_code), Paragraph("Initial admin password for a brand-new database. Blank = generate a random one. Used only when seeding.", table_cell_style)],
+        [Paragraph("AGENT_MODE_ENABLED", table_cell_code), Paragraph("Enables the worker-agent endpoint (<code>/api/agent/execute</code>) on a server that runs jobs for another scheduler. Default <code>false</code>.", table_cell_style)],
+        [Paragraph("AGENT_SHARED_SECRET", table_cell_code), Paragraph("Shared secret between the scheduler and its agents: 16+ characters, not a placeholder, identical on both servers. Without it the agent endpoint stays disabled and remote-agent jobs fail.", table_cell_style)],
+        [Paragraph("CORS_ALLOWED_ORIGINS", table_cell_code), Paragraph("Comma-separated exact origins allowed to call the API from another website. Empty (default) = none. The bundled UI is same-origin and needs nothing here.", table_cell_style)],
+        [Paragraph("LOGIN_MAX_FAILURES / LOGIN_LOCKOUT_SECONDS", table_cell_code), Paragraph("Failed sign-ins before lockout (default 5) and lockout length in seconds (default 900).", table_cell_style)],
+    ]
+    t_env = Table(env_data, colWidths=[2.2*inch, 4.8*inch])
+    t_env.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+        ('PADDING', (0, 0), (-1, -1), 3.5),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f8fafc')])
+    ]))
+    story.append(KeepTogether([env_heading, t_env]))
+
+    story.append(Paragraph("H. Hardening an Existing Server After an Upgrade", h2_style))
+    story.append(Paragraph(
+        "A new install is secure by default, but an upgraded server keeps its old database and <code>.env</code>, so accounts created by "
+        "earlier versions may still use publicly known default passwords. After copying the update over the install folder "
+        "(build it with <code>prepare_server_copy.ps1</code>), run on the server:",
+        body_style
+    ))
+    story.append(Paragraph("powershell -ExecutionPolicy Bypass -File .\\scripts\\upgrade_server_security.ps1 -DryRun", code_style))
+    story.append(Paragraph(
+        "The dry run reports what would change and modifies nothing. Run it again without <code>-DryRun</code> to apply. The script backs up "
+        "<code>.env</code> and the SQLite database, stops and restarts the service or scheduled task, replaces a placeholder signing key, "
+        "keeps remote agents working when a strong agent secret is already set, rotates default-password accounts (new passwords are shown once "
+        "and saved to <code>.rotated_passwords.txt</code>&mdash;store them, then delete the file; add <code>-DisableOperatorViewer</code> to "
+        "deactivate operator/viewer accounts instead), and lists jobs with invalid schedules. It is safe to re-run. PostgreSQL deployments "
+        "should take their own database backup first.",
+        body_style
+    ))
 
     doc.build(story, canvasmaker=NumberedCanvas)
     return output_path

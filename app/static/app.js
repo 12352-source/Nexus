@@ -3769,30 +3769,11 @@ function syncVersionBadges(statusData) {
     }
 }
 
-const FALLBACK_FUTURE_ROADMAP = [
-    {
-        title: 'Microsoft Teams / Slack / PagerDuty Rich Adaptive Cards',
-        status: 'Planned Enhancement',
-        summary: 'Native webhook Adaptive Cards with color-coded failure/SLA summaries, client short code, stderr preview, and one-click deep-links into the Run Log modal.'
-    },
-    {
-        title: 'GitOps Job Export / Import & Configuration Change Versioning (JSON / YAML)',
-        status: 'Planned Enhancement',
-        summary: 'Export/promote Client Folders and Job Definitions across DEV -> QA -> PROD with full configuration diff history, audit snapshots, and one-click rollback.'
-    },
-    {
-        title: 'Active/Passive High-Availability (HA) PostgreSQL Leader Election',
-        status: 'Planned Enhancement',
-        summary: 'PostgreSQL advisory-lock leader election enabling dual Windows/Linux scheduler nodes with automatic zero-downtime failover if the primary node goes offline.'
-    }
-];
-
 function buildAboutHtml() {
     const s = latestSystemStatus || {};
     const ver = s.app_version || '2.3.1';
     const relDate = s.release_date || '2026-12-04';
     const history = (Array.isArray(s.version_history) && s.version_history.length) ? s.version_history : FALLBACK_VERSION_HISTORY;
-    const roadmap = (Array.isArray(s.future_roadmap) && s.future_roadmap.length) ? s.future_roadmap : FALLBACK_FUTURE_ROADMAP;
 
     const engines = [
         { label: 'PowerShell', ok: s.powershell_detected !== false },
@@ -3843,22 +3824,6 @@ function buildAboutHtml() {
         <div class="space-y-2">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Version Release Log</div>
             ${historyHtml}
-        </div>
-        <div class="space-y-2 pt-1">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <i class="fa-solid fa-compass"></i> Planned Future Enhancements (Roadmap)
-            </div>
-            <div class="grid grid-cols-1 gap-2">
-                ${roadmap.map(item => `
-                    <div class="bg-slate-900/60 border border-amber-500/30 rounded-xl p-3 space-y-1">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-semibold text-slate-100 text-[11px]">${escapeHtml(item.title)}</span>
-                            <span class="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-800 text-amber-300 text-[10px] font-semibold shrink-0">${escapeHtml(item.status || 'Planned')}</span>
-                        </div>
-                        <p class="text-[11px] text-slate-400">${escapeHtml(item.summary || '')}</p>
-                    </div>
-                `).join('')}
-            </div>
         </div>
     `;
 }
