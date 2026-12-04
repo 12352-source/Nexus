@@ -3,7 +3,7 @@ Single canonical version source of truth for NexusOrchestrator.
 Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VERSION_HISTORY on each release.
 """
 
-APP_VERSION = "2.3.1"
+APP_VERSION = "2.3.2"
 RELEASE_DATE = "2026-12-04"
 
 FUTURE_ROADMAP = [
@@ -28,6 +28,13 @@ FUTURE_ROADMAP = [
 ]
 
 VERSION_HISTORY = [
+    {
+        "version": "2.3.2",
+        "date": "2026-12-04",
+        "highlights": [
+            "Hardened install_windows_server.ps1 native command execution via cmd.exe 2>&1 stream merging so Windows PowerShell ISE never halts on Python stderr migration warnings",
+        ],
+    },
     {
         "version": "2.3.1",
         "date": "2026-12-04",
