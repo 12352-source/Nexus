@@ -171,3 +171,20 @@ pre {
         display: block !important;
     }
 }
+
+
+/* Accessibility: always-visible keyboard focus (WCAG 2.4.7 / 2.4.11) */
+:focus-visible {
+    outline: 3px solid #fbbf24 !important;
+    outline-offset: 2px !important;
+}
+
+/* Respect the OS "reduce motion" setting (WCAG 2.3.3 / best practice) */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

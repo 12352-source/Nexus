@@ -208,7 +208,7 @@ async function checkStatus() {
         if (retSummary) {
             const sysDays = data.default_log_retention_days ?? 30;
             const sysRuns = data.default_log_retention_max_runs ?? 200;
-            retSummary.innerHTML = `<i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>System Default Retention: <b>${formatRetentionLabel(sysDays, sysRuns)}</b>`;
+            retSummary.innerHTML = `<i aria-hidden="true" class="fa-solid fa-recycle mr-1 text-cyan-400"></i>System Default Retention: <b>${formatRetentionLabel(sysDays, sysRuns)}</b>`;
         }
         const mwBanner = document.getElementById('active-maintenance-banner');
         const mwText = document.getElementById('active-maintenance-text');
@@ -313,7 +313,7 @@ function renderShortCodeMenuItems(scope) {
     );
 
     if (!items.length) {
-        listEl.innerHTML = '<div class="py-3 text-center text-slate-500 text-[11px]">No matching short codes</div>';
+        listEl.innerHTML = '<div class="py-3 text-center text-slate-400 text-[11px]">No matching short codes</div>';
         return;
     }
 
@@ -438,7 +438,7 @@ function renderCustomerFolderPills() {
         <button onclick="clearShortCodeFilter('job')" class="px-3 py-1 rounded-lg transition font-medium ${
             allActive ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
         }">
-            <i class="fa-solid fa-layer-group mr-1"></i> All Folders
+            <i aria-hidden="true" class="fa-solid fa-layer-group mr-1"></i> All Folders
         </button>
     `;
 
@@ -453,7 +453,7 @@ function renderCustomerFolderPills() {
             <button onclick="toggleShortCodeSelection('job', '${escapeHtml(code)}')" title="${escapeHtml(c.name)} (${escapeHtml(code)}) — click to toggle filter" class="px-2.5 py-1 rounded-lg transition font-medium flex items-center space-x-1.5 ${
                 active ? 'bg-cyan-700 text-white border border-cyan-400 shadow-sm' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
             }">
-                <i class="fa-solid ${icon} text-[11px]"></i>
+                <i aria-hidden="true" class="fa-solid ${icon} text-[11px]"></i>
                 <span class="font-mono text-[11px] ${active ? 'text-cyan-100 font-bold' : 'text-cyan-400'}">[${escapeHtml(code)}]</span>
                 <span>${escapeHtml(c.name)}</span>
                 <span class="text-[10px] px-1.5 py-0.2 rounded bg-black/40 text-slate-300">${c.job_count}</span>
@@ -489,7 +489,7 @@ function populateQueueFilterDropdown() {
 async function loadJobs(showLoading = true) {
     const tbody = document.getElementById('jobs-table-body');
     if (showLoading && allJobs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-slate-400"><i aria-hidden="true" class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...</td></tr>`;
     }
 
     try {
@@ -525,7 +525,7 @@ function updateJobSortIcons() {
         if (jobSortField === f) {
             icon.className = `fa-solid ${jobSortDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down'} sort-icon ml-1 text-indigo-400`;
         } else {
-            icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-500';
+            icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-400';
         }
     });
 }
@@ -643,7 +643,7 @@ function formatRetentionLabel(days, maxRuns) {
 function renderJobsTable(jobs) {
     const tbody = document.getElementById('jobs-table-body');
     if (!jobs || jobs.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-slate-500">No jobs match the current Short Code or filter selection.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-slate-400">No jobs match the current Short Code or filter selection.</td></tr>`;
         return;
     }
 
@@ -691,7 +691,7 @@ function renderJobsTable(jobs) {
 
         const prompts = parsePromptSchema(job.parameters_schema);
         const promptBadge = prompts.length > 0
-            ? `<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-800 px-1.5 py-0.5 rounded" title="Prompts user for ${prompts.length} parameter(s) when run"><i class="fa-solid fa-sliders mr-0.5"></i>Prompt</span>`
+            ? `<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-800 px-1.5 py-0.5 rounded" title="Prompts user for ${prompts.length} parameter(s) when run"><i aria-hidden="true" class="fa-solid fa-sliders mr-0.5"></i>Prompt</span>`
             : '';
 
         const custObj = allCustomers.find(c => c.id === job.customer_id);
@@ -700,7 +700,7 @@ function renderJobsTable(jobs) {
         const alertBadge = effectiveAlertEmail
             ? `<button type="button" onclick="testJobAlertEmail(${job.id})" class="text-[10px] ${
                 job.alert_email ? 'bg-rose-950/80 text-rose-300 border-rose-800' : 'bg-slate-800 text-cyan-300 border-slate-700'
-              } hover:border-rose-400 border px-1.5 py-0.5 rounded transition inline-flex items-center" title="Error Alert Email (${escapeHtml(alertSource)}): ${escapeHtml(effectiveAlertEmail)} — click to test"><i class="fa-regular fa-envelope mr-1"></i>${job.alert_email ? 'Job Email' : 'Client Email'}</button>`
+              } hover:border-rose-400 border px-1.5 py-0.5 rounded transition inline-flex items-center" title="Error Alert Email (${escapeHtml(alertSource)}): ${escapeHtml(effectiveAlertEmail)} — click to test"><i aria-hidden="true" class="fa-regular fa-envelope mr-1"></i>${job.alert_email ? 'Job Email' : 'Client Email'}</button>`
             : '';
 
         const effectiveAlertSms = job.effective_alert_sms || job.alert_sms || (custObj && custObj.alert_sms) || '';
@@ -708,24 +708,24 @@ function renderJobsTable(jobs) {
         const smsBadge = effectiveAlertSms
             ? `<button type="button" onclick="testJobAlertSms(${job.id})" class="text-[10px] ${
                 job.alert_sms ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800' : 'bg-slate-800 text-teal-300 border-slate-700'
-              } hover:border-emerald-400 border px-1.5 py-0.5 rounded transition inline-flex items-center" title="Error Alert SMS (${escapeHtml(smsSource)}): ${escapeHtml(effectiveAlertSms)} — click to test"><i class="fa-solid fa-comment-sms mr-1"></i>${job.alert_sms ? 'Job SMS' : 'Client SMS'}</button>`
+              } hover:border-emerald-400 border px-1.5 py-0.5 rounded transition inline-flex items-center" title="Error Alert SMS (${escapeHtml(smsSource)}): ${escapeHtml(effectiveAlertSms)} — click to test"><i aria-hidden="true" class="fa-solid fa-comment-sms mr-1"></i>${job.alert_sms ? 'Job SMS' : 'Client SMS'}</button>`
             : '';
 
         const retentionBadge = job.log_retention_source === 'job'
-            ? `<span class="text-[10px] bg-slate-900 text-cyan-300 border border-cyan-900/80 px-1.5 py-0.5 rounded font-mono inline-flex items-center" title="Job-Level Log Retention Override: ${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}"><i class="fa-solid fa-recycle mr-1 text-[9px]"></i>${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}</span>`
+            ? `<span class="text-[10px] bg-slate-900 text-cyan-300 border border-cyan-900/80 px-1.5 py-0.5 rounded font-mono inline-flex items-center" title="Job-Level Log Retention Override: ${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}"><i aria-hidden="true" class="fa-solid fa-recycle mr-1 text-[9px]"></i>${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}</span>`
             : '';
 
         const succNames = job.on_success_job_names || [];
         const failNames = job.on_failure_job_names || [];
         const dagBadge = (succNames.length || failNames.length)
-            ? `<span class="text-[10px] bg-indigo-950/80 text-indigo-300 border border-indigo-800 px-1.5 py-0.5 rounded inline-flex items-center" title="Workflow Chain — On Success: ${escapeHtml(succNames.join(', ') || 'None')} | On Failure: ${escapeHtml(failNames.join(', ') || 'None')}"><i class="fa-solid fa-diagram-project mr-1 text-[9px]"></i>+${succNames.length + failNames.length} Chain</span>`
+            ? `<span class="text-[10px] bg-indigo-950/80 text-indigo-300 border border-indigo-800 px-1.5 py-0.5 rounded inline-flex items-center" title="Workflow Chain — On Success: ${escapeHtml(succNames.join(', ') || 'None')} | On Failure: ${escapeHtml(failNames.join(', ') || 'None')}"><i aria-hidden="true" class="fa-solid fa-diagram-project mr-1 text-[9px]"></i>+${succNames.length + failNames.length} Chain</span>`
             : '';
 
         const slaParts = [];
         if (job.sla_max_duration_seconds) slaParts.push(`>${job.sla_max_duration_seconds}s`);
         if (job.sla_deadline_time) slaParts.push(`by ${job.sla_deadline_time}`);
         const slaBadge = slaParts.length
-            ? `<span class="text-[10px] bg-amber-950/80 text-amber-300 border border-amber-800/80 px-1.5 py-0.5 rounded font-mono inline-flex items-center" title="SLA Watchdog: ${escapeHtml(slaParts.join(' & '))}"><i class="fa-solid fa-stopwatch mr-1 text-[9px]"></i>SLA ${escapeHtml(slaParts.join(' '))}</span>`
+            ? `<span class="text-[10px] bg-amber-950/80 text-amber-300 border border-amber-800/80 px-1.5 py-0.5 rounded font-mono inline-flex items-center" title="SLA Watchdog: ${escapeHtml(slaParts.join(' & '))}"><i aria-hidden="true" class="fa-solid fa-stopwatch mr-1 text-[9px]"></i>SLA ${escapeHtml(slaParts.join(' '))}</span>`
             : '';
 
         const isActiveExecution = effStatus === 'running' || effStatus === 'queued';
@@ -736,7 +736,7 @@ function renderJobsTable(jobs) {
             <span class="px-2 py-0.5 rounded border text-[11px] font-medium inline-flex items-center ${
                 isSerial ? 'bg-amber-950/50 text-amber-300 border-amber-800/70' : 'bg-purple-950/50 text-purple-300 border-purple-800/70'
             }">
-                <i class="fa-solid ${isSerial ? 'fa-arrow-down-1-9' : 'fa-Timeline fa-arrows-split-up-and-left'} mr-1 text-[10px]"></i>
+                <i aria-hidden="true" class="fa-solid ${isSerial ? 'fa-arrow-down-1-9' : 'fa-Timeline fa-arrows-split-up-and-left'} mr-1 text-[10px]"></i>
                 ${escapeHtml(job.effective_queue_name || 'Default')}
             </span>
         `;
@@ -746,14 +746,14 @@ function renderJobsTable(jobs) {
         if (job.schedule_type === 'file_watch' || job.watch_folder) {
             schedText = `
                 <div class="text-cyan-300 font-medium flex items-center">
-                    <i class="fa-solid fa-folder-open mr-1.5 text-cyan-400"></i> Watch: ${escapeHtml(job.watch_pattern || '*.*')}
+                    <i aria-hidden="true" class="fa-solid fa-folder-open mr-1.5 text-cyan-400"></i> Watch: ${escapeHtml(job.watch_pattern || '*.*')}
                 </div>
                 <div class="text-[10px] text-slate-400 font-mono truncate max-w-[160px]" title="${escapeHtml(job.watch_folder || 'Customer Default')}">
                     ${escapeHtml(job.watch_folder || '(Customer Default Watch)')}
                 </div>
             `;
         } else if (job.schedule_type === 'daily') {
-            schedText = `<span class="text-indigo-300 font-medium"><i class="fa-regular fa-clock mr-1"></i> Daily @ ${escapeHtml(job.schedule_value || '')}</span>`;
+            schedText = `<span class="text-indigo-300 font-medium"><i aria-hidden="true" class="fa-regular fa-clock mr-1"></i> Daily @ ${escapeHtml(job.schedule_value || '')}</span>`;
         } else if (job.schedule_type === 'cron') {
             schedText = `<span class="text-indigo-300 font-mono">Cron: ${escapeHtml(job.schedule_value || '')}</span>`;
         } else if (job.schedule_type === 'interval') {
@@ -762,7 +762,7 @@ function renderJobsTable(jobs) {
             if (val.endsWith('m')) label = `Every ${val.replace('m', '')} mins`;
             else if (val.endsWith('h')) label = `Every ${val.replace('h', '')} hours`;
             else if (val.endsWith('d')) label = `Every ${val.replace('d', '')} days`;
-            schedText = `<span class="text-emerald-300 font-medium"><i class="fa-solid fa-repeat mr-1"></i> ${label}</span>`;
+            schedText = `<span class="text-emerald-300 font-medium"><i aria-hidden="true" class="fa-solid fa-repeat mr-1"></i> ${label}</span>`;
         }
 
         let dayTags = '';
@@ -771,7 +771,7 @@ function renderJobsTable(jobs) {
             dayTags += `<span class="px-1.5 py-0.2 rounded bg-slate-700 text-slate-200 text-[10px] font-mono mr-1">${escapeHtml(dLabel)}</span>`;
         }
         if (job.holiday_calendar_id && job.holiday_behavior !== 'ignore') {
-            dayTags += `<span class="px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]" title="Holiday Calendar Active (${job.holiday_behavior})"><i class="fa-solid fa-calendar-xmark mr-0.5"></i>Hol</span>`;
+            dayTags += `<span class="px-1.5 py-0.2 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]" title="Holiday Calendar Active (${job.holiday_behavior})"><i aria-hidden="true" class="fa-solid fa-calendar-xmark mr-0.5"></i>Hol</span>`;
         }
 
         const nextRun = job.next_run_at
@@ -811,7 +811,7 @@ function renderJobsTable(jobs) {
                 <td class="px-3 py-2.5 ${dimCls}">
                     <span class="px-2 py-0.5 rounded border text-[10px] font-medium uppercase ${badgeClass}">${job.script_type}</span>
                     <div class="text-[11px] mt-1 font-mono truncate max-w-[170px] ${isRemote ? 'text-amber-300' : 'text-slate-400'}" title="${escapeHtml(serverStr)}">
-                        <i class="fa-solid ${isRemote ? 'fa-network-wired' : 'fa-desktop'} mr-1 text-[10px]"></i>${escapeHtml(serverStr)}
+                        <i aria-hidden="true" class="fa-solid ${isRemote ? 'fa-network-wired' : 'fa-desktop'} mr-1 text-[10px]"></i>${escapeHtml(serverStr)}
                     </div>
                 </td>
                 <td class="px-3 py-2.5 text-xs whitespace-nowrap ${dimCls}">${queueBadge}</td>
@@ -824,22 +824,22 @@ function renderJobsTable(jobs) {
                 <td class="sticky-actions-td px-3 py-2.5 text-right whitespace-nowrap space-x-1">
                     ${isActiveExecution ? `
                     <button onclick="cancelJobFromRow(${job.id})" title="Stop / Cancel Active Run" class="px-2 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition">
-                        <i class="fa-solid fa-stop"></i> Stop
+                        <i aria-hidden="true" class="fa-solid fa-stop"></i> Stop
                     </button>
-                    ${job.latest_run ? `<button onclick="viewRunLog(${job.latest_run.id})" title="Open Live Streaming Console" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-emerald-300 text-xs transition"><i class="fa-solid fa-terminal"></i> Live</button>` : ''}
+                    ${job.latest_run ? `<button onclick="viewRunLog(${job.latest_run.id})" title="Open Live Streaming Console" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-emerald-300 text-xs transition"><i aria-hidden="true" class="fa-solid fa-terminal"></i> Live</button>` : ''}
                     ` : `
                     <button onclick="onRunButtonClick(${job.id})" title="Run Job" class="px-2 py-1 rounded-lg bg-emerald-700/70 hover:bg-emerald-600 text-emerald-100 text-xs transition">
-                        <i class="fa-solid fa-play"></i> Run
+                        <i aria-hidden="true" class="fa-solid fa-play"></i> Run
                     </button>
                     `}
                     <button onclick="toggleJob(${job.id})" title="${job.is_enabled ? 'Pause Job' : 'Resume Job'}" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 text-xs transition">
-                        <i class="fa-solid ${job.is_enabled ? 'fa-pause' : 'fa-play'}"></i>
+                        <i aria-hidden="true" class="fa-solid ${job.is_enabled ? 'fa-pause' : 'fa-play'}"></i>
                     </button>
                     <button onclick="editJob(${job.id})" title="Edit Job" class="px-2 py-1 rounded-lg bg-indigo-900/70 hover:bg-indigo-700 text-indigo-200 text-xs transition">
-                        <i class="fa-solid fa-pen-to-square mr-1"></i>Edit
+                        <i aria-hidden="true" class="fa-solid fa-pen-to-square mr-1"></i>Edit
                     </button>
                     <button onclick="deleteJob(${job.id}, '${escapeHtml(job.name)}')" title="Delete Job" class="p-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-700 text-rose-200 text-xs transition">
-                        <i class="fa-solid fa-trash"></i>
+                        <i aria-hidden="true" class="fa-solid fa-trash"></i>
                     </button>
                 </td>
             </tr>
@@ -1009,7 +1009,7 @@ function updateRunSortIcons() {
         if (runSortField === f) {
             icon.className = `fa-solid ${runSortDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down'} sort-icon ml-1 text-indigo-400`;
         } else {
-            icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-500';
+            icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-400';
         }
     });
 }
@@ -1043,7 +1043,7 @@ function renderRunsTable() {
     });
 
     if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="10" class="px-5 py-8 text-center text-slate-500">No execution logs match the current Short Code or status filter.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="px-5 py-8 text-center text-slate-400">No execution logs match the current Short Code or status filter.</td></tr>`;
         return;
     }
 
@@ -1091,15 +1091,15 @@ function renderRunsTable() {
         let triggerDisplay = `<span class="uppercase text-[10px] text-slate-400">${escapeHtml(run.trigger_type)}</span>`;
         if (run.trigger_type === 'file_watch' && run.triggered_file) {
             const fname = run.triggered_file.split(/[\\/]/).pop();
-            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px]" title="${escapeHtml(run.triggered_file)}"><i class="fa-solid fa-file-arrow-up mr-1"></i>${escapeHtml(fname)}</span>`;
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px]" title="${escapeHtml(run.triggered_file)}"><i aria-hidden="true" class="fa-solid fa-file-arrow-up mr-1"></i>${escapeHtml(fname)}</span>`;
         } else if (run.trigger_type === 'dependency_success') {
-            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 text-[10px]" title="Triggered by upstream job #${run.parent_run_id || ''}"><i class="fa-solid fa-diagram-project mr-1"></i>Chain: Success</span>`;
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 text-[10px]" title="Triggered by upstream job #${run.parent_run_id || ''}"><i aria-hidden="true" class="fa-solid fa-diagram-project mr-1"></i>Chain: Success</span>`;
         } else if (run.trigger_type === 'dependency_failure') {
-            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]" title="Triggered on failure of upstream run #${run.parent_run_id || ''}"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Chain: Failover</span>`;
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]" title="Triggered on failure of upstream run #${run.parent_run_id || ''}"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>Chain: Failover</span>`;
         } else if (run.trigger_type === 'blackout_skipped') {
-            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i class="fa-solid fa-ban mr-1"></i>Blackout Window</span>`;
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i aria-hidden="true" class="fa-solid fa-ban mr-1"></i>Blackout Window</span>`;
         } else if (run.trigger_type === 'misfire_recovery') {
-            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Downtime Catch-Up</span>`;
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i aria-hidden="true" class="fa-solid fa-clock-rotate-left mr-1"></i>Downtime Catch-Up</span>`;
         } else if (run.trigger_type === 'missed_downtime') {
             triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]">Missed Window</span>`;
         }
@@ -1124,7 +1124,7 @@ function renderRunsTable() {
                 <td class="px-4 py-2.5">${triggerDisplay}</td>
                 <td class="px-4 py-2.5 text-[11px]">
                     <div class="text-purple-300">${escapeHtml(run.queue_name || '-')}</div>
-                    <div class="text-slate-500 font-mono">${escapeHtml(run.executed_on_server || 'localhost')}</div>
+                    <div class="text-slate-400 font-mono">${escapeHtml(run.executed_on_server || 'localhost')}</div>
                 </td>
                 <td class="px-4 py-2.5">
                     <span class="px-2 py-0.5 rounded border text-[10px] font-semibold ${statusColors[run.status] || 'bg-slate-700 text-slate-300'}">${run.status.toUpperCase()}</span>
@@ -1135,10 +1135,10 @@ function renderRunsTable() {
                 <td class="sticky-actions-td px-3 py-2.5 text-right whitespace-nowrap space-x-1">
                     ${(run.status === 'running' || run.status === 'queued') ? `
                     <button onclick="cancelRunById(${run.id})" title="Stop / Kill Process" class="px-2 py-1 rounded bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition">
-                        <i class="fa-solid fa-stop mr-0.5"></i> Stop
+                        <i aria-hidden="true" class="fa-solid fa-stop mr-0.5"></i> Stop
                     </button>` : ''}
                     <button onclick="viewRunLog(${run.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-indigo-300 text-xs transition">
-                        <i class="fa-solid fa-terminal mr-1"></i> ${run.status === 'running' ? 'Live Tail' : 'Log'}
+                        <i aria-hidden="true" class="fa-solid fa-terminal mr-1"></i> ${run.status === 'running' ? 'Live Tail' : 'Log'}
                     </button>
                 </td>
             </tr>
@@ -1328,6 +1328,7 @@ function closeLogModal() {
 // =============================================================================
 function switchTab(tab) {
     activeTab = tab;
+    announce('Showing ' + tab + ' view');
     const views = ['jobs', 'runs', 'customers', 'orchestration', 'security', 'help'];
     views.forEach(v => {
         const sec = document.getElementById(`view-${v}`);
@@ -1381,22 +1382,22 @@ async function loadCustomersTab() {
                 </div>
 
                 <div class="grid grid-cols-2 gap-2 bg-slate-900/70 rounded-xl p-3 border border-slate-700/60 text-[11px]">
-                    <div><span class="text-slate-500">Default Server:</span> <span class="text-slate-200 font-mono">${escapeHtml(c.default_target_server || 'localhost')}</span></div>
-                    <div><span class="text-slate-500">Default Mode:</span> <span class="text-slate-200">${escapeHtml(c.default_execution_mode)}</span></div>
-                    <div><span class="text-slate-500">Domain Account:</span> <span class="text-emerald-300">${escapeHtml(credName)}</span></div>
-                    <div><span class="text-slate-500">Default Queue:</span> <span class="text-purple-300">${escapeHtml(qName)}</span></div>
-                    <div><span class="text-slate-500">Holidays:</span> <span class="text-rose-300">${escapeHtml(holName)}</span></div>
-                    <div class="truncate"><span class="text-slate-500">Script Folder:</span> <span class="text-slate-300 font-mono">${escapeHtml(c.default_script_folder || 'scripts/')}</span></div>
+                    <div><span class="text-slate-400">Default Server:</span> <span class="text-slate-200 font-mono">${escapeHtml(c.default_target_server || 'localhost')}</span></div>
+                    <div><span class="text-slate-400">Default Mode:</span> <span class="text-slate-200">${escapeHtml(c.default_execution_mode)}</span></div>
+                    <div><span class="text-slate-400">Domain Account:</span> <span class="text-emerald-300">${escapeHtml(credName)}</span></div>
+                    <div><span class="text-slate-400">Default Queue:</span> <span class="text-purple-300">${escapeHtml(qName)}</span></div>
+                    <div><span class="text-slate-400">Holidays:</span> <span class="text-rose-300">${escapeHtml(holName)}</span></div>
+                    <div class="truncate"><span class="text-slate-400">Script Folder:</span> <span class="text-slate-300 font-mono">${escapeHtml(c.default_script_folder || 'scripts/')}</span></div>
                     <div class="col-span-2 truncate">
-                        <span class="text-slate-500"><i class="fa-regular fa-envelope mr-1 text-rose-400"></i>Error Alert Email:</span>
-                        <span class="font-mono ${c.alert_email ? 'text-rose-300' : 'text-slate-500'}">${escapeHtml(c.alert_email || 'Not configured')}</span>
+                        <span class="text-slate-400"><i aria-hidden="true" class="fa-regular fa-envelope mr-1 text-rose-400"></i>Error Alert Email:</span>
+                        <span class="font-mono ${c.alert_email ? 'text-rose-300' : 'text-slate-400'}">${escapeHtml(c.alert_email || 'Not configured')}</span>
                     </div>
                     <div class="col-span-2 truncate">
-                        <span class="text-slate-500"><i class="fa-solid fa-comment-sms mr-1 text-emerald-400"></i>Error Alert SMS:</span>
-                        <span class="font-mono ${c.alert_sms ? 'text-emerald-300' : 'text-slate-500'}">${escapeHtml(c.alert_sms || 'Not configured')}</span>
+                        <span class="text-slate-400"><i aria-hidden="true" class="fa-solid fa-comment-sms mr-1 text-emerald-400"></i>Error Alert SMS:</span>
+                        <span class="font-mono ${c.alert_sms ? 'text-emerald-300' : 'text-slate-400'}">${escapeHtml(c.alert_sms || 'Not configured')}</span>
                     </div>
                     <div class="col-span-2 truncate">
-                        <span class="text-slate-500"><i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Log Retention:</span>
+                        <span class="text-slate-400"><i aria-hidden="true" class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Log Retention:</span>
                         <span class="font-mono ${(c.default_log_retention_days !== null && c.default_log_retention_days !== undefined) || (c.default_log_retention_max_runs !== null && c.default_log_retention_max_runs !== undefined) ? 'text-cyan-300' : 'text-slate-400'}">${
                             escapeHtml(
                                 formatRetentionLabel(
@@ -1412,7 +1413,7 @@ async function loadCustomersTab() {
                     <button onclick="selectCustomerFilter(${c.id}); switchTab('jobs');" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-cyan-300">View Jobs</button>
                     <button onclick="toggleCustomerPause(${c.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300">${c.is_paused ? 'Resume Folder' : 'Pause Folder'}</button>
                     <button onclick="openCustomerModal(${c.id})" class="px-2.5 py-1 rounded bg-indigo-600/80 hover:bg-indigo-500 text-white">Edit Defaults</button>
-                    ${!c.is_generic ? `<button onclick="deleteCustomer(${c.id}, '${escapeHtml(c.name)}')" class="px-2.5 py-1 rounded bg-rose-900/70 hover:bg-rose-700 text-rose-200"><i class="fa-solid fa-trash"></i></button>` : ''}
+                    ${!c.is_generic ? `<button onclick="deleteCustomer(${c.id}, '${escapeHtml(c.name)}')" class="px-2.5 py-1 rounded bg-rose-900/70 hover:bg-rose-700 text-rose-200"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>` : ''}
                 </div>
             </div>
         `;
@@ -1550,7 +1551,7 @@ function renderQueuesPanel() {
                 </div>
                 <div class="space-x-1">
                     <button onclick="toggleQueuePause(${q.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300">${q.is_paused ? 'Resume' : 'Pause'}</button>
-                    ${!['Single-Thread-Serial', 'Default-MultiThread'].includes(q.name) ? `<button onclick="deleteQueue(${q.id})" class="px-2 py-1 rounded bg-rose-900/60 text-rose-200"><i class="fa-solid fa-trash"></i></button>` : ''}
+                    ${!['Single-Thread-Serial', 'Default-MultiThread'].includes(q.name) ? `<button onclick="deleteQueue(${q.id})" class="px-2 py-1 rounded bg-rose-900/60 text-rose-200"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>` : ''}
                 </div>
             </div>
         `;
@@ -1598,13 +1599,13 @@ function renderSelectedHolidayCalendar() {
     if (!sel || !list) return;
     const cal = allHolidays.find(h => h.id === parseInt(sel.value));
     if (!cal || !cal.dates.length) {
-        list.innerHTML = '<div class="py-3 text-slate-500 text-center">No holiday dates configured.</div>';
+        list.innerHTML = '<div class="py-3 text-slate-400 text-center">No holiday dates configured.</div>';
         return;
     }
     list.innerHTML = cal.dates.map(d => `
         <div class="flex items-center justify-between py-2 px-2">
             <div><code class="text-rose-300 font-bold mr-2">${escapeHtml(d.date_str)}</code> <span class="text-slate-200">${escapeHtml(d.name)}</span></div>
-            <button onclick="deleteHolidayDate(${cal.id}, ${d.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-xmark"></i></button>
+            <button onclick="deleteHolidayDate(${cal.id}, ${d.id})" aria-label="Delete holiday ${escapeHtml(d.name)}" class="text-slate-400 hover:text-rose-400"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
         </div>
     `).join('');
 }
@@ -1660,7 +1661,7 @@ function renderMaintenanceWindows() {
     const container = document.getElementById('maintenance-list-container');
     if (!container) return;
     if (!allMaintenanceWindows.length) {
-        container.innerHTML = '<div class="py-3 text-slate-500 text-center">No Maintenance / Blackout Windows configured yet.</div>';
+        container.innerHTML = '<div class="py-3 text-slate-400 text-center">No Maintenance / Blackout Windows configured yet.</div>';
         return;
     }
     container.innerHTML = allMaintenanceWindows.map(mw => {
@@ -1679,14 +1680,14 @@ function renderMaintenanceWindows() {
                         <span class="px-2 py-0.5 rounded text-[10px] ${mw.behavior === 'hold' ? 'bg-indigo-950 text-indigo-300 border border-indigo-800' : 'bg-amber-950 text-amber-300 border border-amber-800'}">
                             ${mw.behavior === 'hold' ? 'Hold & Release' : 'Skip & Log'}
                         </span>
-                        ${mw.is_currently_active ? '<span class="px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold animate-pulse">ACTIVE NOW</span>' : ''}
+                        ${mw.is_currently_active ? '<span class="px-2 py-0.5 rounded bg-amber-700 text-white text-[10px] font-bold animate-pulse">ACTIVE NOW</span>' : ''}
                         ${!mw.is_active ? '<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">DISABLED</span>' : ''}
                     </div>
                     <div class="text-[11px] text-slate-400 mt-0.5 font-mono">${schedSummary} • <span class="text-cyan-300">${escapeHtml(scopeLabel)}</span></div>
                 </div>
                 <div class="space-x-1">
                     <button onclick="toggleMaintenanceWindow(${mw.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300">${mw.is_active ? 'Disable' : 'Enable'}</button>
-                    <button onclick="deleteMaintenanceWindow(${mw.id})" class="px-2 py-1 rounded bg-rose-900/60 hover:bg-rose-700 text-rose-200"><i class="fa-solid fa-trash"></i></button>
+                    <button onclick="deleteMaintenanceWindow(${mw.id})" class="px-2 py-1 rounded bg-rose-900/60 hover:bg-rose-700 text-rose-200"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>
                 </div>
             </div>
         `;
@@ -1749,9 +1750,9 @@ function renderVariablesPanel() {
             <div class="min-w-0">
                 <div class="font-mono text-amber-300 font-semibold truncate">{{${escapeHtml(v.key)}}}</div>
                 <div class="font-mono text-slate-200 truncate">${escapeHtml(v.value)}</div>
-                ${v.description ? `<div class="text-[10px] text-slate-500 truncate">${escapeHtml(v.description)}</div>` : ''}
+                ${v.description ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(v.description)}</div>` : ''}
             </div>
-            <button onclick="deleteVariable(${v.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>
+            <button onclick="deleteVariable(${v.id})" aria-label="Delete variable ${escapeHtml(v.key)}" class="text-slate-400 hover:text-rose-400"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>
         </div>
     `).join('');
 }
@@ -1790,7 +1791,7 @@ function renderCredentialsTable() {
     const container = document.getElementById('credentials-table-container');
     if (!container) return;
     if (!allCredentials.length) {
-        container.innerHTML = '<div class="py-6 text-center text-xs text-slate-500">No encrypted credentials stored yet. Click "+ Store New Credential" above.</div>';
+        container.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">No encrypted credentials stored yet. Click "+ Store New Credential" above.</div>';
         return;
     }
 
@@ -1815,20 +1816,20 @@ function renderCredentialsTable() {
                             ${c.domain ? escapeHtml(c.domain) + '\\' : ''}${escapeHtml(c.username || '-')}
                             ${c.host ? ` @ ${escapeHtml(c.host)}${c.port ? ':' + c.port : ''}` : ''}
                         </td>
-                        <td class="px-4 py-2.5"><span class="text-emerald-400 font-mono text-[11px]"><i class="fa-solid fa-lock mr-1"></i>AES-256-GCM</span></td>
+                        <td class="px-4 py-2.5"><span class="text-emerald-400 font-mono text-[11px]"><i aria-hidden="true" class="fa-solid fa-lock mr-1"></i>AES-256-GCM</span></td>
                         <td class="px-4 py-2.5 text-slate-400">
                             ${new Date(c.password_updated_at).toLocaleString()}
                             ${c.rotated_by ? `<span class="text-[10px] text-indigo-300 block">by ${escapeHtml(c.rotated_by)}</span>` : ''}
                         </td>
                         <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
                             <button onclick="rotateCredentialPrompt(${c.id}, '${escapeHtml(c.name)}')" class="px-2 py-1 rounded bg-indigo-900/70 hover:bg-indigo-700 text-indigo-200" title="Rotate Password">
-                                <i class="fa-solid fa-arrows-rotate mr-1"></i>Rotate
+                                <i aria-hidden="true" class="fa-solid fa-arrows-rotate mr-1"></i>Rotate
                             </button>
                             <button onclick="revealCredentialSecret(${c.id})" class="px-2 py-1 rounded bg-amber-900/70 hover:bg-amber-700 text-amber-200" title="Admin-Only Audited Reveal">
-                                <i class="fa-solid fa-eye mr-1"></i>Pull Secret
+                                <i aria-hidden="true" class="fa-solid fa-eye mr-1"></i>Pull Secret
                             </button>
                             <button onclick="deleteCredential(${c.id}, '${escapeHtml(c.name)}')" class="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-700 text-rose-200">
-                                <i class="fa-solid fa-trash"></i>
+                                <i aria-hidden="true" class="fa-solid fa-trash"></i>
                             </button>
                         </td>
                     </tr>
@@ -1963,7 +1964,7 @@ async function loadUsersAndKeys() {
 
     const uRes = await apiFetch('/api/auth/users');
     if (!uRes.ok) {
-        uContainer.innerHTML = '<div class="text-slate-500 py-2">Sign in with an <b>admin</b> role to manage users, SSO mappings &amp; API keys.</div>';
+        uContainer.innerHTML = '<div class="text-slate-400 py-2">Sign in with an <b>admin</b> role to manage users, SSO mappings &amp; API keys.</div>';
         kContainer.innerHTML = '';
         if (ssoContainer) ssoContainer.innerHTML = '';
         return;
@@ -1981,7 +1982,7 @@ async function loadUsersAndKeys() {
                     ${provBadge}
                     ${formatScopeBadge(u.allowed_customer_ids)}
                 </div>
-                ${u.username !== 'admin' ? `<button onclick="deleteUser(${u.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-slate-500">System Admin</span>'}
+                ${u.username !== 'admin' ? `<button onclick="deleteUser(${u.id})" class="text-slate-400 hover:text-rose-400"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-slate-400">System Admin</span>'}
             </div>
         `;
     }).join('');
@@ -2009,9 +2010,9 @@ async function loadUsersAndKeys() {
                         <span class="px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 text-[10px] ml-1">&rarr; ${escapeHtml(m.role)}</span>
                         ${formatScopeBadge(m.allowed_customer_ids)}
                     </div>
-                    <button onclick="deleteSsoMapping(${m.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>
+                    <button onclick="deleteSsoMapping(${m.id})" class="text-slate-400 hover:text-rose-400"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>
                 </div>
-            `).join('') : '<div class="text-slate-500 text-[11px] py-1">No AD / OIDC group mappings yet. Add an AD Security Group or DOMAIN\\user above to grant SSO access.</div>';
+            `).join('') : '<div class="text-slate-400 text-[11px] py-1">No AD / OIDC group mappings yet. Add an AD Security Group or DOMAIN\\user above to grant SSO access.</div>';
         }
     }
 }
@@ -2118,14 +2119,14 @@ async function loadAuditLogs() {
     if (!res.ok) return;
     const logs = await res.json();
     if (!logs.length) {
-        container.innerHTML = '<div class="py-6 text-center text-slate-500">No security audit events recorded yet.</div>';
+        container.innerHTML = '<div class="py-6 text-center text-slate-400">No security audit events recorded yet.</div>';
         return;
     }
     container.innerHTML = logs.map(l => `
         <div class="py-2 space-y-0.5">
             <div class="flex items-center justify-between">
                 <span class="font-mono font-semibold text-amber-300 text-[11px]">${escapeHtml(l.action)}</span>
-                <span class="text-[10px] text-slate-500">${new Date(l.timestamp).toLocaleString()}</span>
+                <span class="text-[10px] text-slate-400">${new Date(l.timestamp).toLocaleString()}</span>
             </div>
             <div class="text-[11px] text-slate-300">
                 <b>${escapeHtml(l.actor)}</b> (${escapeHtml(l.actor_role)}) &rarr; <span class="text-cyan-300">${escapeHtml(l.target_name || l.target_type)}</span>
@@ -2219,7 +2220,7 @@ function populateJobModalSelectors(selectedAttachedIds = [], editingJobId = null
 
     const credsContainer = document.getElementById('form-attached-creds-list');
     if (!allCredentials.length) {
-        credsContainer.innerHTML = '<span class="text-slate-500 text-[11px]">No credentials in Vault yet (create FTP/Domain/Encryption secrets in the Vault tab).</span>';
+        credsContainer.innerHTML = '<span class="text-slate-400 text-[11px]">No credentials in Vault yet (create FTP/Domain/Encryption secrets in the Vault tab).</span>';
     } else {
         credsContainer.innerHTML = allCredentials.map(c => {
             const checked = selectedAttachedIds.includes(c.id) ? 'checked' : '';
@@ -2238,7 +2239,7 @@ function populateJobModalSelectors(selectedAttachedIds = [], editingJobId = null
     const failBox = document.getElementById('form-on-failure-jobs');
     if (succBox && failBox) {
         if (!candidateJobs.length) {
-            const emptyMsg = '<span class="text-slate-500 text-[11px]">Create another job first to chain downstream workflows.</span>';
+            const emptyMsg = '<span class="text-slate-400 text-[11px]">Create another job first to chain downstream workflows.</span>';
             succBox.innerHTML = emptyMsg;
             failBox.innerHTML = emptyMsg;
         } else {
@@ -2300,7 +2301,7 @@ function onJobCustomerChange() {
     if (logDaysInput) logDaysInput.placeholder = `Inherit (${inhDays === 0 ? 'Unlimited' : inhDays + 'd'})`;
     if (logRunsInput) logRunsInput.placeholder = `Inherit (${inhRuns === 0 ? 'Unlimited' : inhRuns + ' runs'})`;
     if (logHint) {
-        logHint.innerHTML = `<i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Blank log retention fields inherit from <b>${inhSrc}</b> (<code class="text-cyan-300">${escapeHtml(formatRetentionLabel(inhDays, inhRuns))}</code>). Set a lower run limit (e.g. <code>50</code>) on frequent file-mover jobs, or <code>0</code> for unlimited.`;
+        logHint.innerHTML = `<i aria-hidden="true" class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Blank log retention fields inherit from <b>${inhSrc}</b> (<code class="text-cyan-300">${escapeHtml(formatRetentionLabel(inhDays, inhRuns))}</code>). Set a lower run limit (e.g. <code>50</code>) on frequent file-mover jobs, or <code>0</code> for unlimited.`;
     }
 }
 
@@ -2384,7 +2385,7 @@ function addPromptParamRow(param = { name: '', label: '', default: '', required:
         <input type="text" placeholder="Question prompt shown to user" value="${escapeHtml(param.label || '')}" class="pp-label sm:col-span-4 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200">
         <input type="text" placeholder="Default value" value="${escapeHtml(param.default || '')}" class="pp-default sm:col-span-3 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 font-mono">
         <label class="sm:col-span-1 inline-flex items-center text-[10px] text-slate-400"><input type="checkbox" class="pp-req mr-1" ${param.required !== false ? 'checked' : ''}>Req</label>
-        <button type="button" onclick="this.parentElement.remove()" class="sm:col-span-1 text-rose-400 hover:text-rose-300 text-right"><i class="fa-solid fa-trash"></i></button>
+        <button type="button" onclick="this.parentElement.remove()" class="sm:col-span-1 text-rose-400 hover:text-rose-300 text-right"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>
     `;
     container.appendChild(row);
 }
@@ -2421,7 +2422,7 @@ function fillWinScpTemplate() {
 async function openCreateModal() {
     await loadReferenceData();
     document.getElementById('form-job-id').value = '';
-    document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-circle-plus text-indigo-400 mr-2"></i> Create New Scheduled Job';
+    document.getElementById('modal-title').innerHTML = '<i aria-hidden="true" class="fa-solid fa-circle-plus text-indigo-400 mr-2"></i> Create New Scheduled Job';
     document.getElementById('job-form').reset();
     populateJobModalSelectors([], null, [], []);
 
@@ -2466,7 +2467,7 @@ async function editJob(jobId) {
     populateJobModalSelectors(attachedIds, job.id, succIds, failIds);
 
     document.getElementById('form-job-id').value = job.id;
-    document.getElementById('modal-title').innerHTML = `<i class="fa-solid fa-pen-to-square text-indigo-400 mr-2"></i> Edit Job: ${escapeHtml(job.name)}`;
+    document.getElementById('modal-title').innerHTML = `<i aria-hidden="true" class="fa-solid fa-pen-to-square text-indigo-400 mr-2"></i> Edit Job: ${escapeHtml(job.name)}`;
     document.getElementById('form-name').value = job.name;
     document.getElementById('form-customer-id').value = job.customer_id || '';
     document.getElementById('form-queue-id').value = job.queue_id || '';
@@ -2761,16 +2762,16 @@ function toggleVideoSound() {
     const btn = document.getElementById('vid-sound-btn');
     const status = document.getElementById('video-sound-status');
     if (btn) {
-        btn.innerHTML = isVideoSoundEnabled ? '<i class="fa-solid fa-volume-high"></i>' : '<i class="fa-solid fa-volume-xmark"></i>';
+        btn.innerHTML = isVideoSoundEnabled ? '<i aria-hidden="true" class="fa-solid fa-volume-high"></i>' : '<i aria-hidden="true" class="fa-solid fa-volume-xmark"></i>';
         btn.className = isVideoSoundEnabled
             ? 'p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 w-8 h-8 flex items-center justify-center transition'
-            : 'p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-500 w-8 h-8 flex items-center justify-center transition';
+            : 'p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 w-8 h-8 flex items-center justify-center transition';
     }
     if (status) {
         status.innerHTML = isVideoSoundEnabled
-            ? '<i class="fa-solid fa-headphones mr-1"></i>Voice Narration ON'
-            : '<i class="fa-solid fa-volume-xmark mr-1"></i>Voice Narration MUTED';
-        status.className = isVideoSoundEnabled ? 'text-[11px] text-emerald-400 hidden sm:inline' : 'text-[11px] text-slate-500 hidden sm:inline';
+            ? '<i aria-hidden="true" class="fa-solid fa-headphones mr-1"></i>Voice Narration ON'
+            : '<i aria-hidden="true" class="fa-solid fa-volume-xmark mr-1"></i>Voice Narration MUTED';
+        status.className = isVideoSoundEnabled ? 'text-[11px] text-emerald-400 hidden sm:inline' : 'text-[11px] text-slate-400 hidden sm:inline';
     }
     if (!isVideoSoundEnabled && ('speechSynthesis' in window)) {
         window.speechSynthesis.cancel();
@@ -3350,7 +3351,8 @@ function restartVideo() {
 
 function updateVideoPlayButton() {
     const btn = document.getElementById('vid-play-btn');
-    if (btn) btn.innerHTML = isVideoPlaying ? '<i class="fa-solid fa-pause"></i>' : '<i class="fa-solid fa-play"></i>';
+    if (btn) btn.innerHTML = isVideoPlaying ? '<i aria-hidden="true" class="fa-solid fa-pause"></i>' : '<i aria-hidden="true" class="fa-solid fa-play"></i>';
+    if (btn) btn.setAttribute('aria-label', isVideoPlaying ? 'Pause narrated video' : 'Play narrated video');
 }
 
 function setVideoSpeed(spd) {
@@ -3457,7 +3459,7 @@ const FAQ_ITEMS = [
         id: 'faq-paused-dimmed',
         category: 'operations',
         question: 'Why do some job rows appear dimmed/dark with a PAUSED tag?',
-        answer: `Jobs whose schedule is paused (<code>is_enabled = false</code>) render at reduced brightness so operators can immediately distinguish paused jobs from active schedules. You can still click the job name or the <b>Edit (<i class="fa-solid fa-pen-to-square"></i>)</b> button to inspect/modify settings, click <b>Run</b> to trigger a one-off manual run while keeping the schedule paused, or click the amber <b>Resume (<i class="fa-solid fa-play"></i>)</b> icon under Actions to activate the schedule at full brightness.`
+        answer: `Jobs whose schedule is paused (<code>is_enabled = false</code>) render at reduced brightness so operators can immediately distinguish paused jobs from active schedules. You can still click the job name or the <b>Edit (<i aria-hidden="true" class="fa-solid fa-pen-to-square"></i>)</b> button to inspect/modify settings, click <b>Run</b> to trigger a one-off manual run while keeping the schedule paused, or click the amber <b>Resume (<i aria-hidden="true" class="fa-solid fa-play"></i>)</b> icon under Actions to activate the schedule at full brightness.`
     },
     {
         id: 'faq-shortcode-filter-sort',
@@ -3664,7 +3666,7 @@ function renderFaqList() {
             <button type="button" onclick="setFaqCategory('${cat.id}')" class="px-3 py-1 rounded-lg font-medium transition flex items-center space-x-1.5 ${
                 isActive ? 'bg-cyan-700 text-white border border-cyan-400 shadow-sm' : 'bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700/70'
             }">
-                <i class="fa-solid ${cat.icon} text-[11px]"></i>
+                <i aria-hidden="true" class="fa-solid ${cat.icon} text-[11px]"></i>
                 <span>${escapeHtml(cat.label)}</span>
             </button>
         `;
@@ -3677,7 +3679,7 @@ function renderFaqList() {
     });
 
     if (!filtered.length) {
-        containerEl.innerHTML = '<div class="py-6 text-center text-slate-500">No FAQ entries match your search.</div>';
+        containerEl.innerHTML = '<div class="py-6 text-center text-slate-400">No FAQ entries match your search.</div>';
         return;
     }
 
@@ -3691,7 +3693,7 @@ function renderFaqList() {
                         <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-semibold text-cyan-300 shrink-0">${escapeHtml(catLabelMap[item.category] || 'FAQ')}</span>
                         <span class="font-semibold text-slate-100 text-xs sm:text-sm">${escapeHtml(item.question)}</span>
                     </div>
-                    <i class="fa-solid fa-chevron-${isOpen ? 'up text-cyan-400' : 'down text-slate-400'} text-xs shrink-0"></i>
+                    <i aria-hidden="true" class="fa-solid fa-chevron-${isOpen ? 'up text-cyan-400' : 'down text-slate-400'} text-xs shrink-0"></i>
                 </button>
                 <div class="faq-answer ${isOpen ? '' : 'hidden'} px-4 pb-3.5 pt-1 text-xs text-slate-300 leading-relaxed border-t border-slate-800/80">
                     ${item.answer}
@@ -3797,9 +3799,9 @@ function buildAboutHtml() {
 
     const enginePills = engines.map(e => `
         <span class="px-2 py-0.5 rounded border text-[11px] font-medium ${
-            e.ok ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/80' : 'bg-slate-800 text-slate-500 border-slate-700'
+            e.ok ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/80' : 'bg-slate-800 text-slate-400 border-slate-700'
         }">
-            <i class="fa-solid ${e.ok ? 'fa-check text-emerald-400' : 'fa-minus text-slate-500'} mr-1 text-[10px]"></i>${escapeHtml(e.label)}
+            <i aria-hidden="true" class="fa-solid ${e.ok ? 'fa-check text-emerald-400' : 'fa-minus text-slate-400'} mr-1 text-[10px]"></i>${escapeHtml(e.label)}
         </span>
     `).join('');
 
@@ -3820,13 +3822,13 @@ function buildAboutHtml() {
 
     return `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-900/80 border border-slate-700/80 rounded-xl p-3.5 text-[11px]">
-            <div><span class="text-slate-500">Version:</span> <span class="font-mono font-bold text-indigo-300">v${escapeHtml(ver)}</span> <span class="text-slate-500">(${escapeHtml(relDate)})</span></div>
-            <div><span class="text-slate-500">Environment &amp; DB:</span> <span class="text-slate-200 font-medium">${escapeHtml(s.app_env || 'production')} &bull; ${escapeHtml(s.database_type || 'SQLite')}</span></div>
-            <div><span class="text-slate-500">Vault Cipher:</span> <span class="text-emerald-300 font-mono">${escapeHtml(s.encryption_cipher || 'AES-256-GCM Envelope')}</span></div>
-            <div><span class="text-slate-500">Key Protection:</span> <span class="text-cyan-300 font-mono">${escapeHtml(s.key_protection || '256-bit Master Key')}</span></div>
-            <div class="sm:col-span-2"><span class="text-slate-500">Host Platform:</span> <span class="text-slate-300 font-mono">${escapeHtml(s.platform || 'Server Host')}</span></div>
+            <div><span class="text-slate-400">Version:</span> <span class="font-mono font-bold text-indigo-300">v${escapeHtml(ver)}</span> <span class="text-slate-400">(${escapeHtml(relDate)})</span></div>
+            <div><span class="text-slate-400">Environment &amp; DB:</span> <span class="text-slate-200 font-medium">${escapeHtml(s.app_env || 'production')} &bull; ${escapeHtml(s.database_type || 'SQLite')}</span></div>
+            <div><span class="text-slate-400">Vault Cipher:</span> <span class="text-emerald-300 font-mono">${escapeHtml(s.encryption_cipher || 'AES-256-GCM Envelope')}</span></div>
+            <div><span class="text-slate-400">Key Protection:</span> <span class="text-cyan-300 font-mono">${escapeHtml(s.key_protection || '256-bit Master Key')}</span></div>
+            <div class="sm:col-span-2"><span class="text-slate-400">Host Platform:</span> <span class="text-slate-300 font-mono">${escapeHtml(s.platform || 'Server Host')}</span></div>
             <div class="sm:col-span-2 flex items-center flex-wrap gap-1.5 pt-1">
-                <span class="text-slate-500 mr-1">Detected Runtimes:</span>
+                <span class="text-slate-400 mr-1">Detected Runtimes:</span>
                 ${enginePills}
             </div>
         </div>
@@ -3856,3 +3858,126 @@ async function openAboutModal() {
 function closeAboutModal() {
     document.getElementById('about-modal')?.classList.add('hidden');
 }
+
+
+// Accessibility safety net: any icon-only button/select/input that has a tooltip but no accessible name
+// borrows the tooltip text as its aria-label (covers controls rendered dynamically).
+function nameUnlabelledControls(root) {
+    (root || document).querySelectorAll('button:not([aria-label]):not([aria-labelledby]), select:not([aria-label]):not([aria-labelledby]), textarea:not([aria-label]):not([aria-labelledby]), input:not([aria-label]):not([aria-labelledby]):not([type=hidden])').forEach(el => {
+        const text = (el.textContent || '').trim();
+        if (el.tagName === 'BUTTON' && text) return;
+        if (el.labels && el.labels.length) return;
+        // Link a visible <label> that sits just before the control but isn't wired to it
+        let lab = el.previousElementSibling && el.previousElementSibling.tagName === 'LABEL' ? el.previousElementSibling : null;
+        if (!lab && el.parentElement) lab = [...el.parentElement.children].find(c => c.tagName === 'LABEL' && !c.htmlFor && !c.querySelector('input,select,textarea'));
+        if (lab && !lab.htmlFor && (lab.textContent || '').trim()) {
+            if (!el.id) el.id = 'ctl-' + (++nameUnlabelledControls.n);
+            lab.htmlFor = el.id;
+            return;
+        }
+        const name = el.getAttribute('title') || el.getAttribute('placeholder');
+        if (name) el.setAttribute('aria-label', name);
+    });
+}
+nameUnlabelledControls.n = 0;
+document.addEventListener('DOMContentLoaded', () => {
+    nameUnlabelledControls();
+    let pending = false;
+    new MutationObserver(() => {
+        if (pending) return;
+        pending = true;
+        setTimeout(() => { pending = false; nameUnlabelledControls(); }, 150);
+    }).observe(document.body, { childList: true, subtree: true });
+});
+
+
+// ---------------------------------------------------------------------------------------------
+// Accessibility: keyboard activation, dialog semantics + focus management, announcements
+// ---------------------------------------------------------------------------------------------
+function announce(message) {
+    const el = document.getElementById('a11y-status');
+    if (!el) return;
+    el.textContent = '';
+    setTimeout(() => { el.textContent = message; }, 50);
+}
+
+function seekVideoByKey(event) {
+    if (!currentVideoTutorial) return;
+    const step = currentVideoTutorial.duration / 20;
+    let t = videoCurrentTime;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') t += step;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') t -= step;
+    else if (event.key === 'Home') t = 0;
+    else if (event.key === 'End') t = currentVideoTutorial.duration;
+    else return;
+    event.preventDefault();
+    videoCurrentTime = Math.max(0, Math.min(currentVideoTutorial.duration, t));
+    lastAnnouncedStep = null;
+    renderVideoFrame();
+    event.currentTarget.setAttribute('aria-valuenow', Math.round(100 * videoCurrentTime / currentVideoTutorial.duration));
+}
+
+// Enter / Space activates custom clickable elements (role=button cards, sortable table headers)
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const t = e.target;
+    if (!(t instanceof HTMLElement)) return;
+    if (t.matches('[role="button"][onclick]:not(button), th.sortable-th[onclick]')) {
+        e.preventDefault();
+        t.click();
+    }
+});
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const dialogReturnFocus = new Map();
+
+function setupDialogs() {
+    document.querySelectorAll('[id$="-modal"]').forEach(modal => {
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('tabindex', '-1');
+        const heading = modal.querySelector('h1, h2, h3');
+        if (heading) {
+            if (!heading.id) heading.id = modal.id + '-heading';
+            modal.setAttribute('aria-labelledby', heading.id);
+        }
+        new MutationObserver(() => onDialogToggle(modal)).observe(modal, { attributes: true, attributeFilter: ['class'] });
+    });
+}
+
+function onDialogToggle(modal) {
+    const open = !modal.classList.contains('hidden');
+    if (open && !dialogReturnFocus.has(modal)) {
+        dialogReturnFocus.set(modal, document.activeElement);
+        // Everything behind the dialog is inert for keyboard and screen-reader users
+        document.querySelectorAll('body > header, body > main').forEach(el => el.setAttribute('inert', ''));
+        setTimeout(() => {
+            const visible = el => el.offsetParent !== null;
+            const first = [...modal.querySelectorAll('input:not([type=hidden]), select, textarea')].find(visible)
+                || [...modal.querySelectorAll(FOCUSABLE)].find(visible);
+            (first || modal).focus();
+        }, 30);
+    } else if (!open && dialogReturnFocus.has(modal)) {
+        const back = dialogReturnFocus.get(modal);
+        dialogReturnFocus.delete(modal);
+        if (!dialogReturnFocus.size) document.querySelectorAll('body > header, body > main').forEach(el => el.removeAttribute('inert'));
+        if (back && back.isConnected && typeof back.focus === 'function') back.focus();
+    }
+}
+
+document.addEventListener('keydown', (e) => {
+    const modal = [...document.querySelectorAll('[id$="-modal"]')].reverse().find(m => !m.classList.contains('hidden'));
+    if (!modal) return;
+    if (e.key === 'Escape') {
+        const closer = modal.querySelector('[onclick*="lose"]');
+        if (closer) { e.preventDefault(); closer.click(); }
+    } else if (e.key === 'Tab') {
+        const items = [...modal.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    }
+});
+
+document.addEventListener('DOMContentLoaded', setupDialogs);

@@ -9,17 +9,19 @@
     <link rel="stylesheet" href="/static/style.css?v=2.4.0">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:text-slate-900 focus:font-semibold">Skip to main content</a>
+    <div id="a11y-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     <!-- Navbar -->
     <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30 shadow-md">
         <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
             <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('jobs')">
                 <div class="bg-indigo-600 text-white p-2.5 rounded-lg shadow-md flex items-center justify-center">
-                    <i class="fa-solid fa-network-wired text-xl"></i>
+                    <i aria-hidden="true" class="fa-solid fa-network-wired text-xl"></i>
                 </div>
                 <div>
                     <div class="flex items-center space-x-2">
                         <h1 class="font-bold text-lg text-white tracking-wide">NexusOrchestrator</h1>
-                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.4.0</button>
+                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="min-h-[24px] min-w-[24px] px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.4.0</button>
                     </div>
                     <p class="text-[11px] text-slate-400 hidden sm:block">Enterprise Queues • Customer Folders • Encrypted Vault • Multi-Cloud</p>
                 </div>
@@ -31,44 +33,44 @@
                     <span class="w-2 h-2 rounded-full bg-amber-400 mr-2 animate-pulse"></span> Connecting...
                 </span>
                 <span id="db-type-badge" class="px-2.5 py-1 rounded-full bg-blue-900/60 text-blue-300 border border-blue-700 font-medium hidden lg:inline-flex">
-                    <i class="fa-solid fa-database mr-1.5 mt-0.5"></i> <span id="db-name">DB</span>
+                    <i aria-hidden="true" class="fa-solid fa-database mr-1.5 mt-0.5"></i> <span id="db-name">DB</span>
                 </span>
                 <button onclick="openAuthModal()" id="rbac-user-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-700/90 hover:bg-slate-600 border border-slate-600 text-slate-200 transition font-medium flex items-center" title="RBAC Sign In / Switch Role">
-                    <i class="fa-solid fa-user-shield mr-1.5 text-emerald-400"></i>
+                    <i aria-hidden="true" class="fa-solid fa-user-shield mr-1.5 text-emerald-400"></i>
                     <span id="current-user-label">admin</span>
                 </button>
                 <button onclick="switchTab('help')" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition font-medium hidden sm:flex items-center">
-                    <i class="fa-solid fa-circle-question mr-1.5 text-indigo-400"></i> Help &amp; Videos
+                    <i aria-hidden="true" class="fa-solid fa-circle-question mr-1.5 text-indigo-400"></i> Help &amp; Videos
                 </button>
                 <button onclick="openAboutModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition font-medium hidden md:flex items-center" title="About &amp; Version Info">
-                    <i class="fa-solid fa-circle-info mr-1.5 text-cyan-400"></i> About
+                    <i aria-hidden="true" class="fa-solid fa-circle-info mr-1.5 text-cyan-400"></i> About
                 </button>
                 <a href="#" onclick="return downloadDoc(event, '/api/docs/pdf', 'NexusOrchestrator_User_Guide.pdf')" class="px-2.5 py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 text-emerald-100 transition font-medium hidden xl:flex items-center" title="Download User Manual PDF">
-                    <i class="fa-solid fa-file-pdf mr-1.5"></i> PDF Manual
+                    <i aria-hidden="true" class="fa-solid fa-file-pdf mr-1.5"></i> PDF Manual
                 </a>
                 <button id="btn-new-job-header" onclick="openCreateModal()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-md transition flex items-center">
-                    <i class="fa-solid fa-plus mr-1.5"></i> New Job
+                    <i aria-hidden="true" class="fa-solid fa-plus mr-1.5"></i> New Job
                 </button>
             </div>
         </div>
     </header>
 
     <!-- Main Container -->
-    <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <main id="main-content" tabindex="-1" class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <!-- Active Maintenance / Blackout Window Banner -->
         <div id="active-maintenance-banner" class="hidden bg-amber-950/80 border border-amber-500/70 rounded-xl px-4 py-2.5 text-xs text-amber-200 flex items-center justify-between flex-wrap gap-2 shadow">
             <div class="flex items-center space-x-2">
-                <i class="fa-solid fa-screwdriver-wrench text-amber-400 animate-pulse"></i>
+                <i aria-hidden="true" class="fa-solid fa-screwdriver-wrench text-amber-400 animate-pulse"></i>
                 <span id="active-maintenance-text">Active Maintenance / Blackout Window</span>
             </div>
             <button type="button" onclick="switchTab('orchestration')" class="px-2.5 py-1 rounded-lg bg-amber-800/80 hover:bg-amber-700 text-amber-100 font-semibold text-[11px]">Manage Blackout Windows</button>
         </div>
         <!-- Metric Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('jobs')">
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('jobs')" role="button" tabindex="0">
                 <div class="flex items-center justify-between text-slate-400 mb-1">
                     <span class="text-[11px] uppercase font-semibold tracking-wider">Jobs (Active / Paused)</span>
-                    <i class="fa-solid fa-list-check text-indigo-400"></i>
+                    <i aria-hidden="true" class="fa-solid fa-list-check text-indigo-400"></i>
                 </div>
                 <div class="flex items-baseline space-x-2">
                     <span id="stat-total-jobs" class="text-2xl font-bold text-white">0</span>
@@ -76,10 +78,10 @@
                 </div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('customers')">
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('customers')" role="button" tabindex="0">
                 <div class="flex items-center justify-between text-slate-400 mb-1">
                     <span class="text-[11px] uppercase font-semibold tracking-wider">Customer Folders</span>
-                    <i class="fa-solid fa-folder-tree text-cyan-400"></i>
+                    <i aria-hidden="true" class="fa-solid fa-folder-tree text-cyan-400"></i>
                 </div>
                 <div class="flex items-baseline space-x-2">
                     <span id="stat-customers" class="text-2xl font-bold text-cyan-400">1</span>
@@ -87,10 +89,10 @@
                 </div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('orchestration')">
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('orchestration')" role="button" tabindex="0">
                 <div class="flex items-center justify-between text-slate-400 mb-1">
                     <span class="text-[11px] uppercase font-semibold tracking-wider">Batch Queues</span>
-                    <i class="fa-solid fa-layer-group text-purple-400"></i>
+                    <i aria-hidden="true" class="fa-solid fa-layer-group text-purple-400"></i>
                 </div>
                 <div class="flex items-baseline space-x-2">
                     <span id="stat-queues" class="text-2xl font-bold text-purple-400">2</span>
@@ -98,10 +100,10 @@
                 </div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('runs')">
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('runs')" role="button" tabindex="0">
                 <div class="flex items-center justify-between text-slate-400 mb-1">
                     <span class="text-[11px] uppercase font-semibold tracking-wider">Runs &amp; Recovery</span>
-                    <i class="fa-solid fa-bolt text-amber-400"></i>
+                    <i aria-hidden="true" class="fa-solid fa-bolt text-amber-400"></i>
                 </div>
                 <div class="flex items-baseline space-x-2">
                     <span id="stat-total-runs" class="text-2xl font-bold text-amber-400">0</span>
@@ -109,17 +111,17 @@
                 </div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition col-span-2 lg:col-span-1" onclick="switchTab('security')">
+            <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition col-span-2 lg:col-span-1" onclick="switchTab('security')" role="button" tabindex="0">
                 <div class="flex items-center justify-between text-slate-400 mb-1">
                     <span class="text-[11px] uppercase font-semibold tracking-wider">Encrypted Vault</span>
-                    <i class="fa-solid fa-vault text-emerald-400"></i>
+                    <i aria-hidden="true" class="fa-solid fa-vault text-emerald-400"></i>
                 </div>
                 <div class="flex items-baseline justify-between">
                     <div>
                         <span id="stat-credentials" class="text-2xl font-bold text-emerald-400">0</span>
                         <span class="text-[11px] text-slate-400">secrets</span>
                     </div>
-                    <span id="stat-platform" class="text-[10px] text-slate-500 truncate max-w-[100px]">Host</span>
+                    <span id="stat-platform" class="text-[10px] text-slate-400 truncate max-w-[100px]">Host</span>
                 </div>
             </div>
         </div>
@@ -127,22 +129,22 @@
         <!-- Navigation Tabs -->
         <div class="flex overflow-x-auto border-b border-slate-700 space-x-5 text-xs sm:text-sm font-medium whitespace-nowrap">
             <button id="tab-jobs-btn" onclick="switchTab('jobs')" class="pb-3 border-b-2 border-indigo-500 text-indigo-400 flex items-center">
-                <i class="fa-solid fa-gear mr-1.5"></i> Jobs &amp; Folders (<span id="jobs-count-tab">0</span>)
+                <i aria-hidden="true" class="fa-solid fa-gear mr-1.5"></i> Jobs &amp; Folders (<span id="jobs-count-tab">0</span>)
             </button>
             <button id="tab-runs-btn" onclick="switchTab('runs')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-receipt mr-1.5"></i> Execution History
+                <i aria-hidden="true" class="fa-solid fa-receipt mr-1.5"></i> Execution History
             </button>
             <button id="tab-customers-btn" onclick="switchTab('customers')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-folder-open mr-1.5 text-cyan-400"></i> Customers &amp; Defaults
+                <i aria-hidden="true" class="fa-solid fa-folder-open mr-1.5 text-cyan-400"></i> Customers &amp; Defaults
             </button>
             <button id="tab-orchestration-btn" onclick="switchTab('orchestration')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-layer-group mr-1.5 text-purple-400"></i> Queues, Holidays, Blackouts &amp; Vars
+                <i aria-hidden="true" class="fa-solid fa-layer-group mr-1.5 text-purple-400"></i> Queues, Holidays, Blackouts &amp; Vars
             </button>
             <button id="tab-security-btn" onclick="switchTab('security')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-shield-halved mr-1.5 text-emerald-400"></i> Vault &amp; Access Control
+                <i aria-hidden="true" class="fa-solid fa-shield-halved mr-1.5 text-emerald-400"></i> Vault &amp; Access Control
             </button>
             <button id="tab-help-btn" onclick="switchTab('help')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-circle-question mr-1.5 text-indigo-400"></i> Help &amp; Videos
+                <i aria-hidden="true" class="fa-solid fa-circle-question mr-1.5 text-indigo-400"></i> Help &amp; Videos
             </button>
         </div>
 
@@ -157,10 +159,10 @@
                 </div>
                 <div class="flex items-center space-x-3">
                     <span class="text-[11px] text-slate-400 hidden sm:inline" title="Click one or multiple client folders to combine filters">
-                        <i class="fa-solid fa-hand-pointer mr-1 text-slate-500"></i>Click 1 or multiple clients to filter
+                        <i aria-hidden="true" class="fa-solid fa-hand-pointer mr-1 text-slate-400"></i>Click 1 or multiple clients to filter
                     </span>
                     <button onclick="openCustomerModal()" class="text-xs text-cyan-400 hover:text-cyan-300 font-medium flex items-center">
-                        <i class="fa-solid fa-folder-plus mr-1"></i> + Customer Folder
+                        <i aria-hidden="true" class="fa-solid fa-folder-plus mr-1"></i> + Customer Folder
                     </button>
                 </div>
             </div>
@@ -172,9 +174,9 @@
                     <!-- Multi-Select Short Code Filter Dropdown -->
                     <div class="relative" id="job-shortcode-filter-wrap">
                         <button type="button" id="job-shortcode-btn" onclick="toggleShortCodeMenu('job', event)" class="bg-slate-800 border border-slate-700 hover:border-cyan-500/70 rounded-lg px-3 py-1.5 text-xs text-slate-200 flex items-center transition">
-                            <i class="fa-solid fa-tags mr-1.5 text-cyan-400"></i>
+                            <i aria-hidden="true" class="fa-solid fa-tags mr-1.5 text-cyan-400"></i>
                             <span id="job-shortcode-btn-label">Short Codes: All</span>
-                            <i class="fa-solid fa-chevron-down ml-2 text-[10px] text-slate-400"></i>
+                            <i aria-hidden="true" class="fa-solid fa-chevron-down ml-2 text-[10px] text-slate-400"></i>
                         </button>
                         <div id="job-shortcode-menu" class="shortcode-menu-panel hidden absolute left-0 mt-1.5 w-72 bg-slate-900 border border-slate-700 rounded-xl p-2.5 z-40 space-y-2 text-xs">
                             <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
@@ -190,11 +192,11 @@
                         </div>
                     </div>
 
-                    <select id="job-queue-filter" onchange="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                    <select id="job-queue-filter" aria-label="Filter jobs by queue" onchange="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                         <option value="">All Batch Queues</option>
                     </select>
 
-                    <select id="job-status-filter" onchange="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                    <select id="job-status-filter" aria-label="Filter jobs by status" onchange="filterJobs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                         <option value="">All Job States</option>
                         <option value="running">Running Now</option>
                         <option value="queued">Waiting / Queued</option>
@@ -206,10 +208,10 @@
                 </div>
                 <div class="flex items-center space-x-3">
                     <button onclick="scanMissedJobs()" title="Scan for jobs missed during server downtime" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:border-amber-500/60 text-xs text-amber-300 flex items-center">
-                        <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> Check Missed Runs
+                        <i aria-hidden="true" class="fa-solid fa-clock-rotate-left mr-1.5"></i> Check Missed Runs
                     </button>
                     <button onclick="loadJobs()" class="text-xs text-slate-400 hover:text-white flex items-center">
-                        <i class="fa-solid fa-rotate-right mr-1.5"></i> Refresh
+                        <i aria-hidden="true" class="fa-solid fa-rotate-right mr-1.5"></i> Refresh
                     </button>
                 </div>
             </div>
@@ -223,26 +225,26 @@
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                             <tr>
-                                <th onclick="sortJobsBy('code')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Client Short Code">
-                                    Short Code <i id="job-sort-icon-code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortJobsBy('code')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Client Short Code">
+                                    Short Code <i id="job-sort-icon-code" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortJobsBy('name')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Job Name">
-                                    Job <i id="job-sort-icon-name" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortJobsBy('name')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Job Name">
+                                    Job <i id="job-sort-icon-name" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortJobsBy('type_target')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Script Type & Target Server">
-                                    Type &amp; Target <i id="job-sort-icon-type_target" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortJobsBy('type_target')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Script Type & Target Server">
+                                    Type &amp; Target <i id="job-sort-icon-type_target" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortJobsBy('queue')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Batch Queue">
-                                    Batch Queue <i id="job-sort-icon-queue" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortJobsBy('queue')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Batch Queue">
+                                    Batch Queue <i id="job-sort-icon-queue" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortJobsBy('schedule')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Schedule">
-                                    Schedule &amp; Days <i id="job-sort-icon-schedule" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortJobsBy('schedule')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Schedule">
+                                    Schedule &amp; Days <i id="job-sort-icon-schedule" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortJobsBy('next_run')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Next Scheduled Run">
-                                    Next Run <i id="job-sort-icon-next_run" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortJobsBy('next_run')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Next Scheduled Run">
+                                    Next Run <i id="job-sort-icon-next_run" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortJobsBy('status')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Job Status (Running / Waiting / Last Result)">
-                                    Status <i id="job-sort-icon-status" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortJobsBy('status')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Job Status (Running / Waiting / Last Result)">
+                                    Status <i id="job-sort-icon-status" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
                                 <th class="sticky-actions-th px-3 py-3 font-semibold text-right whitespace-nowrap">Actions</th>
                             </tr>
@@ -250,7 +252,7 @@
                         <tbody id="jobs-table-body" class="divide-y divide-slate-700/60 text-slate-300">
                             <tr>
                                 <td colspan="8" class="px-5 py-8 text-center text-slate-400">
-                                    <i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...
+                                    <i aria-hidden="true" class="fa-solid fa-spinner fa-spin mr-2"></i> Loading jobs...
                                 </td>
                             </tr>
                         </tbody>
@@ -268,9 +270,9 @@
                     <!-- Multi-Select Short Code Filter Dropdown for Runs -->
                     <div class="relative" id="run-shortcode-filter-wrap">
                         <button type="button" id="run-shortcode-btn" onclick="toggleShortCodeMenu('run', event)" class="bg-slate-800 border border-slate-700 hover:border-cyan-500/70 rounded-lg px-3 py-1.5 text-xs text-slate-200 flex items-center transition">
-                            <i class="fa-solid fa-tags mr-1.5 text-cyan-400"></i>
+                            <i aria-hidden="true" class="fa-solid fa-tags mr-1.5 text-cyan-400"></i>
                             <span id="run-shortcode-btn-label">Short Codes: All</span>
-                            <i class="fa-solid fa-chevron-down ml-2 text-[10px] text-slate-400"></i>
+                            <i aria-hidden="true" class="fa-solid fa-chevron-down ml-2 text-[10px] text-slate-400"></i>
                         </button>
                         <div id="run-shortcode-menu" class="shortcode-menu-panel hidden absolute left-0 mt-1.5 w-72 bg-slate-900 border border-slate-700 rounded-xl p-2.5 z-40 space-y-2 text-xs">
                             <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
@@ -286,7 +288,7 @@
                         </div>
                     </div>
 
-                    <select id="run-status-filter" onchange="loadRuns()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                    <select id="run-status-filter" aria-label="Filter runs by status" onchange="loadRuns()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                         <option value="">All Statuses</option>
                         <option value="queued">Queued (Waiting in Batch Queue)</option>
                         <option value="running">Running</option>
@@ -300,16 +302,16 @@
                 </div>
                 <div class="flex items-center flex-wrap gap-3">
                     <span id="runs-retention-summary" class="text-[11px] text-slate-400 hidden lg:inline">
-                        <i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Retention: 30d / 200 runs per job
+                        <i aria-hidden="true" class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Retention: 30d / 200 runs per job
                     </span>
                     <button onclick="pruneRunsNow()" title="Immediately prune finished logs older than retention days or beyond max run iterations" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:border-cyan-500/70 text-xs text-cyan-300 flex items-center">
-                        <i class="fa-solid fa-recycle mr-1.5"></i> Enforce Retention
+                        <i aria-hidden="true" class="fa-solid fa-recycle mr-1.5"></i> Enforce Retention
                     </button>
                     <button onclick="clearHistory()" class="text-xs text-rose-400 hover:text-rose-300 flex items-center">
-                        <i class="fa-solid fa-broom mr-1.5"></i> Clear Finished Logs
+                        <i aria-hidden="true" class="fa-solid fa-broom mr-1.5"></i> Clear Finished Logs
                     </button>
                     <button onclick="loadRuns()" class="text-xs text-slate-400 hover:text-white flex items-center">
-                        <i class="fa-solid fa-rotate-right mr-1.5"></i> Refresh Runs
+                        <i aria-hidden="true" class="fa-solid fa-rotate-right mr-1.5"></i> Refresh Runs
                     </button>
                 </div>
             </div>
@@ -321,32 +323,32 @@
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                             <tr>
-                                <th onclick="sortRunsBy('id')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                <th onclick="sortRunsBy('id')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
                                     Run <i id="run-sort-icon-id" class="fa-solid fa-sort-down sort-icon ml-1 text-indigo-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('code')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
-                                    Short Code <i id="run-sort-icon-code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('code')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Short Code <i id="run-sort-icon-code" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('job')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
-                                    Job <i id="run-sort-icon-job" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('job')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Job <i id="run-sort-icon-job" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('trigger')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
-                                    Trigger <i id="run-sort-icon-trigger" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('trigger')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Trigger <i id="run-sort-icon-trigger" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('queue')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
-                                    Queue &amp; Server <i id="run-sort-icon-queue" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('queue')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Queue &amp; Server <i id="run-sort-icon-queue" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('status')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
-                                    Status <i id="run-sort-icon-status" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('status')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Status <i id="run-sort-icon-status" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('started')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
-                                    Started <i id="run-sort-icon-started" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('started')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Started <i id="run-sort-icon-started" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('duration')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
-                                    Duration <i id="run-sort-icon-duration" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('duration')" tabindex="0" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                    Duration <i id="run-sort-icon-duration" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
-                                <th onclick="sortRunsBy('exit_code')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap">
-                                    Exit <i id="run-sort-icon-exit_code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
+                                <th onclick="sortRunsBy('exit_code')" tabindex="0" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap">
+                                    Exit <i id="run-sort-icon-exit_code" class="fa-solid fa-sort sort-icon ml-1 text-slate-400"></i>
                                 </th>
                                 <th class="sticky-actions-th px-3 py-3 font-semibold text-right whitespace-nowrap">Console</th>
                             </tr>
@@ -364,14 +366,14 @@
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 flex items-center justify-between flex-wrap gap-3">
                 <div>
                     <h2 class="text-base font-bold text-white flex items-center">
-                        <i class="fa-solid fa-folder-open text-cyan-400 mr-2"></i> Customer Job Folders &amp; Inherited Defaults
+                        <i aria-hidden="true" class="fa-solid fa-folder-open text-cyan-400 mr-2"></i> Customer Job Folders &amp; Inherited Defaults
                     </h2>
                     <p class="text-xs text-slate-400 mt-0.5">
                         Organize jobs per customer (plus the built-in <b>Generic / Internal Support</b> folder). Define default paths, default domain permissions, default server names,queues, and variables once at the customer level.
                     </p>
                 </div>
-                <button onclick="openCustomerModal()" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold shadow flex items-center">
-                    <i class="fa-solid fa-plus mr-1.5"></i> New Customer Folder
+                <button onclick="openCustomerModal()" class="px-3.5 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold shadow flex items-center">
+                    <i aria-hidden="true" class="fa-solid fa-plus mr-1.5"></i> New Customer Folder
                 </button>
             </div>
 
@@ -382,13 +384,14 @@
         <!-- 4. BATCH QUEUES, HOLIDAY CALENDARS & PRE-SETUP VARIABLES VIEW -->
         <!-- ================================================================= -->
         <section id="view-orchestration" class="space-y-6 hidden">
+            <h2 class="sr-only">Orchestration</h2>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <!-- Batch Queues Manager -->
                 <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                         <div>
                             <h3 class="text-sm font-bold text-white flex items-center">
-                                <i class="fa-solid fa-layer-group text-purple-400 mr-2"></i> Batch Queues (Single-Thread &amp; Multi-Thread)
+                                <i aria-hidden="true" class="fa-solid fa-layer-group text-purple-400 mr-2"></i> Batch Queues (Single-Thread &amp; Multi-Thread)
                             </h3>
                             <p class="text-[11px] text-slate-400 mt-0.5">Single-thread queues (concurrency=1) prevent job collisions &amp; overload; multi-thread queues run jobs in parallel.</p>
                         </div>
@@ -396,7 +399,7 @@
 
                     <form onsubmit="handleCreateQueue(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
                         <input type="text" id="q-form-name" required placeholder="Queue Name (e.g. ETL-Serial)" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                        <input type="number" id="q-form-conc" required min="1" max="100" value="1" title="Max Concurrency (1 = Single-Thread Serial)" placeholder="Threads (1=Serial)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <input type="number" id="q-form-conc" aria-label="Max concurrency" required min="1" max="100" value="1" title="Max Concurrency (1 = Single-Thread Serial)" placeholder="Threads (1=Serial)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
                         <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add Queue</button>
                     </form>
 
@@ -408,14 +411,14 @@
                     <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                         <div>
                             <h3 class="text-sm font-bold text-white flex items-center">
-                                <i class="fa-solid fa-calendar-xmark text-rose-400 mr-2"></i> Holiday Logic Calendars
+                                <i aria-hidden="true" class="fa-solid fa-calendar-xmark text-rose-400 mr-2"></i> Holiday Logic Calendars
                             </h3>
                             <p class="text-[11px] text-slate-400 mt-0.5">Optional per customer/job: Software 1 jobs can ignore holidays while Software 2 workflows skip or defer to next business day.</p>
                         </div>
                     </div>
 
                     <div class="flex items-center gap-2 text-xs">
-                        <select id="holiday-cal-select" onchange="renderSelectedHolidayCalendar()" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200"></select>
+                        <select id="holiday-cal-select" aria-label="Holiday calendar" onchange="renderSelectedHolidayCalendar()" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200"></select>
                         <button onclick="promptNewHolidayCalendar()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium">+ Calendar</button>
                     </div>
 
@@ -434,7 +437,7 @@
                 <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-700 pb-3">
                     <div>
                         <h3 class="text-sm font-bold text-white flex items-center">
-                            <i class="fa-solid fa-ban text-amber-400 mr-2"></i> Maintenance &amp; Patching Blackout Windows
+                            <i aria-hidden="true" class="fa-solid fa-ban text-amber-400 mr-2"></i> Maintenance &amp; Patching Blackout Windows
                         </h3>
                         <p class="text-[11px] text-slate-400 mt-0.5">Hold or skip due jobs during scheduled server patching or maintenance windows without firing false error alerts. Held jobs release automatically when the window ends.</p>
                     </div>
@@ -443,15 +446,15 @@
                 <form onsubmit="handleCreateMaintenanceWindow(event)" class="space-y-2.5 text-xs bg-slate-900/60 p-3.5 rounded-xl border border-slate-700/70">
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                         <input type="text" id="mw-form-name" required placeholder="Window Name (e.g. Sun Patching)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                        <select id="mw-form-type" onchange="toggleMaintenanceWindowFields()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <select id="mw-form-type" aria-label="Maintenance window type" onchange="toggleMaintenanceWindowFields()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
                             <option value="weekly">Weekly Recurring</option>
                             <option value="one_time">One-Time Date Range</option>
                         </select>
-                        <select id="mw-form-behavior" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <select id="mw-form-behavior" aria-label="Maintenance window behavior" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
                             <option value="hold">Hold &amp; Run When Window Ends</option>
                             <option value="skip">Skip &amp; Log 'Blackout Skipped'</option>
                         </select>
-                        <select id="mw-form-customer" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <select id="mw-form-customer" aria-label="Maintenance window customer" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
                             <option value="">All Client Folders</option>
                         </select>
                         <input type="text" id="mw-form-server" placeholder="Server Filter (e.g. helmsdev02* or blank=All)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
@@ -460,12 +463,12 @@
                         <input type="text" id="mw-form-days" value="sun" placeholder="Days (e.g. sun or sat,sun)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
                         <input type="text" id="mw-form-start-time" value="02:00" placeholder="Start HH:MM (24h)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
                         <input type="text" id="mw-form-end-time" value="04:00" placeholder="End HH:MM (24h)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
-                        <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add Blackout Window</button>
+                        <button type="submit" class="bg-amber-700 hover:bg-amber-600 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add Blackout Window</button>
                     </div>
                     <div id="mw-onetime-fields" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input type="datetime-local" id="mw-form-start-at" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
                         <input type="datetime-local" id="mw-form-end-at" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
-                        <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add One-Time Blackout</button>
+                        <button type="submit" class="bg-amber-700 hover:bg-amber-600 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add One-Time Blackout</button>
                     </div>
                 </form>
 
@@ -477,7 +480,7 @@
                 <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                     <div>
                         <h3 class="text-sm font-bold text-white flex items-center">
-                            <i class="fa-solid fa-sliders text-amber-400 mr-2"></i> Pre-Setup Global Variables
+                            <i aria-hidden="true" class="fa-solid fa-sliders text-amber-400 mr-2"></i> Pre-Setup Global Variables
                         </h3>
                         <p class="text-[11px] text-slate-400 mt-0.5">Define server names, endpoints, or shared constants once and reference them anywhere via <code class="text-amber-300">{{VARIABLE_NAME}}</code> or <code class="text-amber-300">$env:VARIABLE_NAME</code>.</p>
                     </div>
@@ -487,7 +490,7 @@
                     <input type="text" id="var-form-key" required placeholder="KEY (e.g. SQL_PROD_SERVER)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
                     <input type="text" id="var-form-val" required placeholder="Value (e.g. sql01.corp.local)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
                     <input type="text" id="var-form-desc" placeholder="Optional description" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                    <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-semibold">Save Variable</button>
+                    <button type="submit" class="bg-amber-700 hover:bg-amber-600 text-white rounded-lg px-3 py-1.5 font-semibold">Save Variable</button>
                 </form>
 
                 <div id="variables-list-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
@@ -498,12 +501,13 @@
         <!-- 5. ENCRYPTED CREDENTIAL VAULT & RBAC SECURITY VIEW -->
         <!-- ================================================================= -->
         <section id="view-security" class="space-y-6 hidden">
+            <h2 class="sr-only">Security and audit</h2>
             <!-- Encrypted Credential Vault -->
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
                 <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
                     <div>
                         <h3 class="text-base font-bold text-white flex items-center flex-wrap gap-2">
-                            <span><i class="fa-solid fa-vault text-emerald-400 mr-2"></i> Encrypted Credential Vault</span>
+                            <span><i aria-hidden="true" class="fa-solid fa-vault text-emerald-400 mr-2"></i> Encrypted Credential Vault</span>
                             <span class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/80 text-[11px] font-mono">AES-256-GCM Envelope</span>
                             <span id="vault-key-protection-badge" class="px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 text-[11px] font-mono">HKDF-SHA512</span>
                         </h3>
@@ -513,10 +517,10 @@
                     </div>
                     <div class="flex items-center gap-2">
                         <button id="btn-dpapi-wrap-env" onclick="wrapEnvKeyWithDpapi()" class="hidden px-3 py-2 rounded-xl bg-cyan-900/70 hover:bg-cyan-800 border border-cyan-600/70 text-cyan-200 text-xs font-semibold flex items-center" title="Bind ENCRYPTION_MASTER_KEY in .env to this Windows Server via Crypt32 DPAPI">
-                            <i class="fa-solid fa-shield-halved mr-1.5"></i> Bind .env Key with DPAPI
+                            <i aria-hidden="true" class="fa-solid fa-shield-halved mr-1.5"></i> Bind .env Key with DPAPI
                         </button>
-                        <button onclick="openCredentialModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow flex items-center">
-                            <i class="fa-solid fa-key mr-1.5"></i> + Store New Credential
+                        <button onclick="openCredentialModal()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold shadow flex items-center">
+                            <i aria-hidden="true" class="fa-solid fa-key mr-1.5"></i> + Store New Credential
                         </button>
                     </div>
                 </div>
@@ -526,12 +530,12 @@
                 <!-- External Domain Password Rotation Callout -->
                 <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3.5 text-xs space-y-1.5">
                     <div class="font-semibold text-indigo-300 flex items-center">
-                        <i class="fa-solid fa-arrows-rotate mr-1.5"></i> External Automated Domain Account Password Rotation Endpoint
+                        <i aria-hidden="true" class="fa-solid fa-arrows-rotate mr-1.5"></i> External Automated Domain Account Password Rotation Endpoint
                     </div>
                     <p class="text-slate-400 text-[11px]">
                         External rotation tools (Active Directory scripts, CyberArk, BeyondTrust) can update domain passwords automatically using a least-privilege <code>credential_rotator</code> API Key:
                     </p>
-                    <pre class="bg-black/80 p-2.5 rounded border border-slate-800 font-mono text-[11px] text-emerald-400 overflow-x-auto">.\scripts\rotate_domain_password.ps1 -CredentialName "CORP_SVC_ACCOUNT" -NewPassword "NewRotatedPassword!" -ApiKey "nxk_..."</pre>
+                    <pre tabindex="0" role="region" aria-label="Code example 1" class="bg-black/80 p-2.5 rounded border border-slate-800 font-mono text-[11px] text-emerald-400 overflow-x-auto">.\scripts\rotate_domain_password.ps1 -CredentialName "CORP_SVC_ACCOUNT" -NewPassword "NewRotatedPassword!" -ApiKey "nxk_..."</pre>
                 </div>
             </div>
 
@@ -542,7 +546,7 @@
                     <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                         <div>
                             <h3 class="text-sm font-bold text-white flex items-center">
-                                <i class="fa-solid fa-users-gear text-indigo-400 mr-2"></i> Scheduler Access Control (RBAC) &amp; API Keys
+                                <i aria-hidden="true" class="fa-solid fa-users-gear text-indigo-400 mr-2"></i> Scheduler Access Control (RBAC) &amp; API Keys
                             </h3>
                             <p class="text-[11px] text-slate-400">Roles: <b>admin</b> (full + secret reveal), <b>operator</b> (jobs/runs), <b>credential_rotator</b> (password rotation), <b>viewer</b> (read-only).</p>
                         </div>
@@ -554,13 +558,13 @@
                     <form onsubmit="handleCreateUser(event)" class="space-y-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             <input type="text" id="u-form-username" required placeholder="Username or DOMAIN\user" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                            <select id="u-form-provider" onchange="onUserProviderChange()" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                            <select id="u-form-provider" aria-label="User sign-in provider" onchange="onUserProviderChange()" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
                                 <option value="local">Local Password</option>
                                 <option value="active_directory">Active Directory (SSO)</option>
                                 <option value="oidc">OIDC / Entra ID</option>
                             </select>
                             <input type="password" id="u-form-password" required placeholder="Password (min 6)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                            <select id="u-form-role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                            <select id="u-form-role" aria-label="User role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
                                 <option value="operator">operator</option>
                                 <option value="viewer">viewer</option>
                                 <option value="credential_rotator">credential_rotator</option>
@@ -568,7 +572,7 @@
                             </select>
                         </div>
                         <div class="flex items-center justify-between gap-2">
-                            <select id="u-form-scope" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200" title="Optional Client Folder RBAC Scope">
+                            <select id="u-form-scope" aria-label="Optional client folder scope" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200" title="Optional Client Folder RBAC Scope">
                                 <option value="">Client Scope: All Client Folders (Unrestricted)</option>
                             </select>
                             <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3.5 py-1.5 font-semibold shrink-0">+ Add User</button>
@@ -580,24 +584,24 @@
                     <!-- Active Directory / OIDC Group-to-Role & Client Scope Mappings -->
                     <div class="border-t border-slate-700 pt-3 space-y-2">
                         <div class="flex items-center justify-between">
-                            <div class="text-xs font-semibold text-cyan-300"><i class="fa-solid fa-building-shield mr-1"></i> Active Directory &amp; OIDC Group / User Role Mappings</div>
+                            <div class="text-xs font-semibold text-cyan-300"><i aria-hidden="true" class="fa-solid fa-building-shield mr-1"></i> Active Directory &amp; OIDC Group / User Role Mappings</div>
                             <span id="sso-status-pill" class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 text-[10px]">AD Enabled</span>
                         </div>
                         <form onsubmit="handleCreateSsoMapping(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs bg-slate-900/60 p-2.5 rounded-xl border border-slate-700/70">
-                            <select id="sso-map-type" class="sm:col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                            <select id="sso-map-type" aria-label="Mapping type" class="sm:col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
                                 <option value="group">AD / OIDC Group</option>
                                 <option value="user">AD / OIDC User</option>
                             </select>
                             <input type="text" id="sso-map-val" required placeholder="e.g. SG-Nexus-Ops or DOMAIN\user" class="sm:col-span-4 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
-                            <select id="sso-map-role" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                            <select id="sso-map-role" aria-label="Mapped role" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
                                 <option value="operator">operator</option>
                                 <option value="viewer">viewer</option>
                                 <option value="admin">admin</option>
                             </select>
-                            <select id="sso-map-scope" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200" title="Client Folder Scope">
+                            <select id="sso-map-scope" aria-label="Client folder scope" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200" title="Client Folder Scope">
                                 <option value="">All Clients</option>
                             </select>
-                            <button type="submit" class="sm:col-span-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg px-2 py-1.5 font-semibold" title="Add Mapping">+</button>
+                            <button type="submit" class="sm:col-span-1 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg px-2 py-1.5 font-semibold" title="Add Mapping">+</button>
                         </form>
                         <div id="sso-mappings-list-container" class="space-y-1 text-xs"></div>
                     </div>
@@ -606,12 +610,12 @@
                         <div class="text-xs font-semibold text-slate-300">Service API Keys (for Password Rotation &amp; Automation)</div>
                         <form onsubmit="handleCreateApiKey(event)" class="flex gap-2 text-xs">
                             <input type="text" id="ak-form-name" required placeholder="Key Name (e.g. AD-Password-Rotator)" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                            <select id="ak-form-role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                            <select id="ak-form-role" aria-label="API key role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
                                 <option value="credential_rotator">credential_rotator</option>
                                 <option value="operator">operator</option>
                                 <option value="admin">admin</option>
                             </select>
-                            <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg px-3 py-1.5 font-semibold">Generate Key</button>
+                            <button type="submit" class="bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg px-3 py-1.5 font-semibold">Generate Key</button>
                         </form>
                         <div id="new-apikey-banner" class="hidden bg-emerald-950/80 border border-emerald-600 rounded-lg p-2.5 text-xs text-emerald-200 font-mono break-all"></div>
                         <div id="apikeys-list-container" class="space-y-1 text-xs"></div>
@@ -623,11 +627,11 @@
                     <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                         <div>
                             <h3 class="text-sm font-bold text-white flex items-center">
-                                <i class="fa-solid fa-clipboard-check text-amber-400 mr-2"></i> Immutable Security &amp; Operations Audit Trail
+                                <i aria-hidden="true" class="fa-solid fa-clipboard-check text-amber-400 mr-2"></i> Immutable Security &amp; Operations Audit Trail
                             </h3>
                             <p class="text-[11px] text-slate-400">Tracks logins, secret reveals, password rotations, job triggers, and permission changes.</p>
                         </div>
-                        <button onclick="loadSecurityTab()" class="text-xs text-slate-400 hover:text-white"><i class="fa-solid fa-rotate-right"></i></button>
+                        <button onclick="loadSecurityTab()" aria-label="Refresh security data" title="Refresh" class="text-xs text-slate-400 hover:text-white"><i aria-hidden="true" class="fa-solid fa-rotate-right"></i></button>
                     </div>
                     <div id="audit-logs-container" class="max-h-96 overflow-y-auto divide-y divide-slate-700/50 text-xs"></div>
                 </div>
@@ -641,7 +645,7 @@
             <div class="bg-gradient-to-r from-slate-800 via-indigo-950/40 to-slate-800 border border-slate-700 rounded-2xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="space-y-1">
                     <div class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-900/80 text-indigo-300 border border-indigo-700 mb-1">
-                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.4.0</span> Enterprise Manual
+                        <i aria-hidden="true" class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.4.0</span> Enterprise Manual
                     </div>
                     <h2 class="text-xl font-bold text-white">Documentation, Voice-Narrated Videos &amp; Enterprise Reference</h2>
                     <p class="text-xs text-slate-300 max-w-2xl">
@@ -649,20 +653,20 @@
                     </p>
                 </div>
                 <div class="flex items-center flex-wrap gap-2.5">
-                    <button type="button" onclick="scrollToFaqSection()" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs shadow-lg transition flex items-center">
-                        <i class="fa-solid fa-comments mr-2 text-sm"></i> Jump to FAQ
+                    <button type="button" onclick="scrollToFaqSection()" class="px-4 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white font-medium text-xs shadow-lg transition flex items-center">
+                        <i aria-hidden="true" class="fa-solid fa-comments mr-2 text-sm"></i> Jump to FAQ
                     </button>
                     <a href="#" onclick="return downloadDoc(event, '/api/docs/video', 'NexusOrchestrator_Complete_Overview.mp4')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-medium text-xs shadow-lg transition flex items-center">
-                        <i class="fa-solid fa-film mr-2 text-sm"></i> Download Combined MP4 Video
+                        <i aria-hidden="true" class="fa-solid fa-film mr-2 text-sm"></i> Download Combined MP4 Video
                     </a>
-                    <a href="#" onclick="return downloadDoc(event, '/api/docs/pdf', 'NexusOrchestrator_User_Guide.pdf')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-lg transition flex items-center">
-                        <i class="fa-solid fa-file-pdf mr-2 text-sm"></i> Download PDF Manual
+                    <a href="#" onclick="return downloadDoc(event, '/api/docs/pdf', 'NexusOrchestrator_User_Guide.pdf')" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-medium text-xs shadow-lg transition flex items-center">
+                        <i aria-hidden="true" class="fa-solid fa-file-pdf mr-2 text-sm"></i> Download PDF Manual
                     </a>
                     <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium text-xs transition flex items-center">
-                        <i class="fa-solid fa-print mr-2"></i> Print / Save PDF
+                        <i aria-hidden="true" class="fa-solid fa-print mr-2"></i> Print / Save PDF
                     </button>
                     <a href="/docs" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-medium text-xs transition flex items-center">
-                        <i class="fa-solid fa-code mr-2 text-indigo-400"></i> Interactive API Docs
+                        <i aria-hidden="true" class="fa-solid fa-code mr-2 text-indigo-400"></i> Interactive API Docs
                     </a>
                 </div>
             </div>
@@ -672,7 +676,7 @@
                 <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-3">
                         <div class="p-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
-                            <i class="fa-solid fa-clapperboard text-base"></i>
+                            <i aria-hidden="true" class="fa-solid fa-clapperboard text-base"></i>
                         </div>
                         <div>
                             <h3 class="text-base font-bold text-white">Complete Executive Overview — All 10 Chapters Combined (1080p HD MP4 with Voiceover)</h3>
@@ -680,7 +684,7 @@
                         </div>
                     </div>
                     <a href="#" onclick="return downloadDoc(event, '/api/docs/video', 'NexusOrchestrator_Complete_Overview.mp4')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow flex items-center">
-                        <i class="fa-solid fa-download mr-2"></i> Download .MP4 File for Management
+                        <i aria-hidden="true" class="fa-solid fa-download mr-2"></i> Download .MP4 File for Management
                     </a>
                 </div>
                 <div class="bg-black rounded-xl overflow-hidden border border-slate-700 shadow-inner">
@@ -695,7 +699,7 @@
                 <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-2">
                         <div class="p-2 rounded-lg bg-rose-600 text-white flex items-center justify-center">
-                            <i class="fa-solid fa-play"></i>
+                            <i aria-hidden="true" class="fa-solid fa-play"></i>
                         </div>
                         <div>
                             <h3 class="text-base font-bold text-white">Interactive Chapter-by-Chapter Walkthrough Simulator</h3>
@@ -704,7 +708,7 @@
                     </div>
                     <div class="flex items-center space-x-2 text-xs">
                         <button onclick="loadVideoTutorial('master_all'); if (!isVideoPlaying) toggleVideoPlay();" id="vid-btn-master_all" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold mr-2">
-                            <i class="fa-solid fa-circle-play mr-1"></i> Play All 10 Combined
+                            <i aria-hidden="true" class="fa-solid fa-circle-play mr-1"></i> Play All 10 Combined
                         </button>
                         <span class="text-slate-400 mr-1">Speed:</span>
                         <button onclick="setVideoSpeed(1)" id="spd-1x" class="px-2 py-0.5 rounded bg-indigo-600 text-white font-semibold">1x</button>
@@ -716,52 +720,52 @@
                 <!-- 10 Video Selectors -->
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                     <button onclick="loadVideoTutorial('ps1_quickstart')" id="vid-btn-ps1_quickstart" class="p-2.5 rounded-xl border border-indigo-500 bg-indigo-950/40 text-left transition space-y-1">
-                        <div class="flex items-center justify-between text-indigo-400 font-semibold"><span>Video 1</span><i class="fa-solid fa-terminal"></i></div>
+                        <div class="flex items-center justify-between text-indigo-400 font-semibold"><span>Video 1</span><i aria-hidden="true" class="fa-solid fa-terminal"></i></div>
                         <div class="font-medium text-white truncate">6 Scripts &amp; FTP</div>
                         <div class="text-[10px] text-slate-400">1:30</div>
                     </button>
                     <button onclick="loadVideoTutorial('interval_scheduling')" id="vid-btn-interval_scheduling" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-emerald-400 font-semibold"><span>Video 2</span><i class="fa-solid fa-clock"></i></div>
+                        <div class="flex items-center justify-between text-emerald-400 font-semibold"><span>Video 2</span><i aria-hidden="true" class="fa-solid fa-clock"></i></div>
                         <div class="font-medium text-white truncate">M-F, Mins &amp; Holidays</div>
                         <div class="text-[10px] text-slate-400">1:45</div>
                     </button>
                     <button onclick="loadVideoTutorial('file_triggers')" id="vid-btn-file_triggers" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 3</span><i class="fa-solid fa-folder-tree"></i></div>
+                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 3</span><i aria-hidden="true" class="fa-solid fa-folder-tree"></i></div>
                         <div class="font-medium text-white truncate">File Triggers</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('enterprise_ops')" id="vid-btn-enterprise_ops" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-purple-400 font-semibold"><span>Video 4</span><i class="fa-solid fa-vault"></i></div>
+                        <div class="flex items-center justify-between text-purple-400 font-semibold"><span>Video 4</span><i aria-hidden="true" class="fa-solid fa-vault"></i></div>
                         <div class="font-medium text-white truncate">Queues, Vault &amp; Prompts</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('log_diagnostics')" id="vid-btn-log_diagnostics" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-cyan-400 font-semibold"><span>Video 5</span><i class="fa-solid fa-bug"></i></div>
+                        <div class="flex items-center justify-between text-cyan-400 font-semibold"><span>Video 5</span><i aria-hidden="true" class="fa-solid fa-bug"></i></div>
                         <div class="font-medium text-white truncate">Logs &amp; Downtime Rec.</div>
                         <div class="text-[10px] text-slate-400">1:20</div>
                     </button>
                     <button onclick="loadVideoTutorial('workflows_slas_live')" id="vid-btn-workflows_slas_live" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-rose-400 font-semibold"><span>Video 6</span><i class="fa-solid fa-diagram-project"></i></div>
+                        <div class="flex items-center justify-between text-rose-400 font-semibold"><span>Video 6</span><i aria-hidden="true" class="fa-solid fa-diagram-project"></i></div>
                         <div class="font-medium text-white truncate">DAGs, SLAs &amp; Live Stop</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('alerts_retention_sso')" id="vid-btn-alerts_retention_sso" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-teal-400 font-semibold"><span>Video 7</span><i class="fa-solid fa-comment-sms"></i></div>
+                        <div class="flex items-center justify-between text-teal-400 font-semibold"><span>Video 7</span><i aria-hidden="true" class="fa-solid fa-comment-sms"></i></div>
                         <div class="font-medium text-white truncate">Email/SMS, Logs &amp; SSO</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('gcp_deploy')" id="vid-btn-gcp_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-blue-400 font-semibold"><span>Video 8</span><i class="fa-brands fa-google"></i></div>
+                        <div class="flex items-center justify-between text-blue-400 font-semibold"><span>Video 8</span><i aria-hidden="true" class="fa-brands fa-google"></i></div>
                         <div class="font-medium text-white truncate">GCP Cloud Deploy</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('aws_deploy')" id="vid-btn-aws_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 9</span><i class="fa-brands fa-aws"></i></div>
+                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 9</span><i aria-hidden="true" class="fa-brands fa-aws"></i></div>
                         <div class="font-medium text-white truncate">AWS Cloud Deploy</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('windows_server_deploy')" id="vid-btn-windows_server_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-sky-400 font-semibold"><span>Video 10</span><i class="fa-brands fa-windows"></i></div>
+                        <div class="flex items-center justify-between text-sky-400 font-semibold"><span>Video 10</span><i aria-hidden="true" class="fa-brands fa-windows"></i></div>
                         <div class="font-medium text-white truncate">Windows Server Install</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
@@ -782,21 +786,21 @@
                     <div id="video-stage" class="flex-1 flex flex-col justify-center items-center py-6 px-4 text-center space-y-4 min-h-[220px]"></div>
 
                     <div class="space-y-2 pt-2 border-t border-slate-800">
-                        <div class="video-progress-bar" onclick="seekVideo(event)">
+                        <div class="video-progress-bar" onclick="seekVideo(event)" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" onkeydown="seekVideoByKey(event)">
                             <div id="video-progress-fill" class="video-progress-fill"></div>
                         </div>
                         <div class="flex items-center justify-between text-xs text-slate-400">
                             <div class="flex items-center space-x-3">
-                                <button onclick="toggleVideoPlay()" id="vid-play-btn" class="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white w-8 h-8 flex items-center justify-center">
-                                    <i class="fa-solid fa-play"></i>
+                                <button onclick="toggleVideoPlay()" id="vid-play-btn" aria-label="Play narrated video" class="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white w-8 h-8 flex items-center justify-center">
+                                    <i aria-hidden="true" class="fa-solid fa-play"></i>
                                 </button>
                                 <button onclick="restartVideo()" title="Restart" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 w-8 h-8 flex items-center justify-center">
-                                    <i class="fa-solid fa-rotate-left"></i>
+                                    <i aria-hidden="true" class="fa-solid fa-rotate-left"></i>
                                 </button>
                                 <button onclick="toggleVideoSound()" id="vid-sound-btn" title="Toggle Voice Narration" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 w-8 h-8 flex items-center justify-center">
-                                    <i class="fa-solid fa-volume-high"></i>
+                                    <i aria-hidden="true" class="fa-solid fa-volume-high"></i>
                                 </button>
-                                <span id="video-sound-status" class="text-[11px] text-emerald-400 hidden sm:inline"><i class="fa-solid fa-headphones mr-1"></i>Voice Narration ON</span>
+                                <span id="video-sound-status" class="text-[11px] text-emerald-400 hidden sm:inline"><i aria-hidden="true" class="fa-solid fa-headphones mr-1"></i>Voice Narration ON</span>
                                 <span id="video-time-display" class="font-mono text-slate-300 text-xs">0:00 / 1:30</span>
                             </div>
                             <div class="flex items-center space-x-2 text-[11px]">
@@ -815,7 +819,7 @@
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-2">
-                        <i class="fa-solid fa-table-list text-indigo-400 text-base"></i>
+                        <i aria-hidden="true" class="fa-solid fa-table-list text-indigo-400 text-base"></i>
                         <h3 class="text-base font-bold text-white">Complete Enterprise Field-by-Field Reference</h3>
                     </div>
                     <span class="text-xs text-slate-400">Every Job, Customer, Queue, Holiday &amp; Vault Property</span>
@@ -924,7 +928,7 @@
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-5">
                 <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-2">
-                        <i class="fa-solid fa-cloud text-indigo-400 text-lg"></i>
+                        <i aria-hidden="true" class="fa-solid fa-cloud text-indigo-400 text-lg"></i>
                         <div>
                             <h3 class="text-base font-bold text-white">Enterprise Deployment &amp; Installation: GCP, AWS &amp; Windows Server</h3>
                             <p class="text-xs text-slate-400">Full step-by-step manuals in <code>WINDOWS_SERVER_INSTALLATION_GUIDE.md</code>, <code>CLOUD_DEPLOYMENT_GUIDE_GCP_AWS.md</code>, and the downloadable PDF manual</p>
@@ -934,21 +938,21 @@
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
                     <div class="bg-slate-900/80 border border-blue-500/40 rounded-xl p-4 space-y-2">
-                        <div class="font-bold text-blue-300 flex items-center"><i class="fa-brands fa-google mr-2"></i> Google Cloud Platform (Cloud Run / GCE + Cloud SQL)</div>
+                        <div class="font-bold text-blue-300 flex items-center"><i aria-hidden="true" class="fa-brands fa-google mr-2"></i> Google Cloud Platform (Cloud Run / GCE + Cloud SQL)</div>
                         <p class="text-slate-400">Prerequisites: Billing project, <code>gcloud</code> CLI, Cloud Run/SQL/Artifact Registry APIs enabled.</p>
-                        <pre class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-emerald-400 overflow-x-auto">gcloud builds submit --tag REGION-docker.pkg.dev/PROJ/repo/nexus:latest -f gcp/Dockerfile .
+                        <pre tabindex="0" role="region" aria-label="Code example 2" class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-emerald-400 overflow-x-auto">gcloud builds submit --tag REGION-docker.pkg.dev/PROJ/repo/nexus:latest -f gcp/Dockerfile .
 gcloud run deploy nexus-orchestrator --image ... --min-instances 1 --add-cloudsql-instances CONN</pre>
                     </div>
                     <div class="bg-slate-900/80 border border-amber-500/40 rounded-xl p-4 space-y-2">
-                        <div class="font-bold text-amber-300 flex items-center"><i class="fa-brands fa-aws mr-2"></i> Amazon Web Services (ECS Fargate / EC2 + RDS PostgreSQL)</div>
+                        <div class="font-bold text-amber-300 flex items-center"><i aria-hidden="true" class="fa-brands fa-aws mr-2"></i> Amazon Web Services (ECS Fargate / EC2 + RDS PostgreSQL)</div>
                         <p class="text-slate-400">Prerequisites: AWS CLI v2, Docker, IAM permissions for ECR, ECS, RDS, VPC subnets &amp; security groups.</p>
-                        <pre class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-amber-400 overflow-x-auto">docker build -t nexus:latest -f gcp/Dockerfile . &amp;&amp; docker push &lt;ACCOUNT&gt;.dkr.ecr.REGION.amazonaws.com/nexus:latest
+                        <pre tabindex="0" role="region" aria-label="Code example 3" class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-amber-400 overflow-x-auto">docker build -t nexus:latest -f gcp/Dockerfile . &amp;&amp; docker push &lt;ACCOUNT&gt;.dkr.ecr.REGION.amazonaws.com/nexus:latest
 aws ecs create-service --cluster nexus-cluster --service-name nexus --task-definition nexus-task --desired-count 1 --launch-type FARGATE</pre>
                     </div>
                     <div class="bg-slate-900/80 border border-sky-500/50 rounded-xl p-4 space-y-2">
-                        <div class="font-bold text-sky-300 flex items-center"><i class="fa-brands fa-windows mr-2"></i> Windows Server (2016 / 2019 / 2022 / 2025)</div>
+                        <div class="font-bold text-sky-300 flex items-center"><i aria-hidden="true" class="fa-brands fa-windows mr-2"></i> Windows Server (2016 / 2019 / 2022 / 2025)</div>
                         <p class="text-slate-400">Prerequisites: 64-bit Python 3.11–3.13, PowerShell, WinSCP, AD Service Account (<i>Log on as a service</i> &amp; UNC share access), PostgreSQL 16 or SQLite, TCP 8080/443.</p>
-                        <pre class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-sky-300 overflow-x-auto">git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\NexusOrchestrator
+                        <pre tabindex="0" role="region" aria-label="Code example 4" class="bg-black/80 p-2.5 rounded font-mono text-[11px] text-sky-300 overflow-x-auto">git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\NexusOrchestrator
 cd C:\NexusOrchestrator
 .\install_windows_server.ps1 -Port 8080</pre>
                     </div>
@@ -959,8 +963,8 @@ cd C:\NexusOrchestrator
             <div id="help-faq-section" class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
                 <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-4">
                     <div class="flex items-center space-x-2.5">
-                        <div class="p-2 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 flex items-center justify-center">
-                            <i class="fa-solid fa-circle-question text-base"></i>
+                        <div class="p-2 rounded-xl bg-cyan-700/20 border border-cyan-500/40 text-cyan-300 flex items-center justify-center">
+                            <i aria-hidden="true" class="fa-solid fa-circle-question text-base"></i>
                         </div>
                         <div>
                             <h3 class="text-base font-bold text-white">Frequently Asked Questions (FAQ)</h3>
@@ -986,7 +990,7 @@ cd C:\NexusOrchestrator
                 <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
                     <div class="flex items-center space-x-2.5">
                         <div class="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 flex items-center justify-center">
-                            <i class="fa-solid fa-circle-info text-base"></i>
+                            <i aria-hidden="true" class="fa-solid fa-circle-info text-base"></i>
                         </div>
                         <div>
                             <h3 class="text-base font-bold text-white flex items-center gap-2">
@@ -1010,7 +1014,7 @@ cd C:\NexusOrchestrator
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                 <h3 id="modal-title" class="text-lg font-bold text-white flex items-center">
-                    <i class="fa-solid fa-circle-plus text-indigo-400 mr-2"></i> Create New Scheduled Job
+                    <i aria-hidden="true" class="fa-solid fa-circle-plus text-indigo-400 mr-2"></i> Create New Scheduled Job
                 </h3>
                 <button onclick="closeModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
             </div>
@@ -1023,7 +1027,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Job Name *
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Job Name</strong><br/>Unique identifier for this job (e.g. <code>partner-ftp-poll</code>, <code>software1-daily-export</code>).</span>
                             </span>
                         </label>
@@ -1032,7 +1036,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Customer Job Folder
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Customer Job Folder</strong><br/>Assigns the job to a specific Customer folder or <b>Generic / Internal Support</b>. Blank server/path/permission fields automatically inherit from the Customer!</span>
                             </span>
                         </label>
@@ -1041,7 +1045,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Batch Queue
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Batch Queue</strong><br/>Choose <b>Single-Thread-Serial</b> (1 job at a time) to prevent overloading/collisions, or <b>Default-MultiThread</b> for parallel execution.</span>
                             </span>
                         </label>
@@ -1054,7 +1058,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Script Type *
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Script Interpreter</strong><br/>Supports PowerShell (<code>.ps1</code> including WinSCP/FTP modules), Windows Batch (<code>.bat/.cmd</code>), Python (<code>.py</code>), Bash (<code>.sh/.bash</code>), Perl (<code>.pl</code>), and POSIX Shell (<code>.sh</code>).</span>
                             </span>
                         </label>
@@ -1070,7 +1074,7 @@ cd C:\NexusOrchestrator
                     <div class="md:col-span-2">
                         <label class="block text-slate-300 font-medium mb-1">
                             Description
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Description</strong><br/>Business notes, SLA details, or downstream dependencies.</span>
                             </span>
                         </label>
@@ -1084,7 +1088,7 @@ cd C:\NexusOrchestrator
                         <div class="flex items-center space-x-4">
                             <label class="text-slate-300 font-medium">
                                 Script Storage:
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Disk vs Inline</strong><br/>• <b>Hard Drive File Path:</b> Stores zero code in the database; runs directly from disk or UNC share.<br/>• <b>Inline Code:</b> Stores script text inside the database.</span>
                                 </span>
                             </label>
@@ -1098,14 +1102,14 @@ cd C:\NexusOrchestrator
                             </label>
                         </div>
                         <button type="button" onclick="fillWinScpTemplate()" class="text-[11px] text-cyan-400 hover:text-cyan-300">
-                            <i class="fa-solid fa-cloud-arrow-down mr-1"></i> Use WinSCP FTP/SFTP Poll Script
+                            <i aria-hidden="true" class="fa-solid fa-cloud-arrow-down mr-1"></i> Use WinSCP FTP/SFTP Poll Script
                         </button>
                     </div>
 
                     <div id="source-file-block">
                         <label class="block text-slate-400 mb-1">
                             Script Path on Hard Drive (relative to Customer script folder, <code>scripts/</code>, or full path)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Script File Path</strong><br/>Examples: <code>sample_winscp_ftp_poll.ps1</code>, <code>D:\Jobs\CustA\import.ps1</code>, or <code>\\fileshare\scripts\job.bat</code>. Supports <code>{{VAR}}</code> tokens!</span>
                             </span>
                         </label>
@@ -1115,7 +1119,7 @@ cd C:\NexusOrchestrator
                     <div id="source-inline-block" class="hidden">
                         <label class="block text-slate-400 mb-1">
                             Inline Script Content
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Inline Script</strong><br/>Code stored in DB and executed in an isolated temp script. Supports <code>{{VARIABLE}}</code> placeholders and <code>$env:PARAM_Name</code>!</span>
                             </span>
                         </label>
@@ -1126,7 +1130,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <label class="block text-slate-300 font-medium mb-1">
                                 Arguments (supports <code>{{VAR}}</code> &amp; <code>{file}</code>)
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Parameters &amp; Pre-Setup Variables</strong><br/>Pass pre-setup variables like <code>-Server {{PRIMARY_FTP_HOST}}</code>, runtime prompt values like <code>-Date {{TargetDate}}</code>, or file trigger <code>{file}</code>.</span>
                                 </span>
                             </label>
@@ -1135,7 +1139,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <label class="block text-slate-300 font-medium mb-1">
                                 Working Directory
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Working Directory</strong><br/>Leave blank to inherit the Customer's default working folder automatically.</span>
                                 </span>
                             </label>
@@ -1147,13 +1151,13 @@ cd C:\NexusOrchestrator
                 <!-- Remote Execution & Domain Permissions / Credentials -->
                 <div class="border border-slate-700/80 rounded-xl p-3 bg-slate-900/40 space-y-3">
                     <div class="text-emerald-400 font-semibold flex items-center">
-                        <i class="fa-solid fa-server mr-2"></i> Server Target, Domain Permissions &amp; Vault Credentials
+                        <i aria-hidden="true" class="fa-solid fa-server mr-2"></i> Server Target, Domain Permissions &amp; Vault Credentials
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div>
                             <label class="block text-slate-300 mb-1">
                                 Execution Mode
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Local or Remote Server</strong><br/>Run locally on this scheduler host, or dispatch remotely via PowerShell WinRM, OpenSSH, or a remote Nexus Worker Agent.</span>
                                 </span>
                             </label>
@@ -1168,7 +1172,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <label class="block text-slate-300 mb-1">
                                 Target Server Name / Host
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Target Server</strong><br/>Hostname, FQDN, or IP:Port for remote execution. Leave blank to inherit the Customer's Default Server Name.</span>
                                 </span>
                             </label>
@@ -1177,7 +1181,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <label class="block text-slate-300 mb-1">
                                 Run-As Domain Account
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Job Permissions (Domain Account)</strong><br/>Windows Domain credential used to run the job. Leave as Inherit to use the Customer's Default Domain Account.</span>
                                 </span>
                             </label>
@@ -1188,7 +1192,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-slate-300 mb-1">
                             Attach Encrypted Vault Credentials (FTP/SFTP Logins, Encryption Keys, Secrets)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Injected Vault Secrets</strong><br/>Selected credentials are decrypted in memory at runtime and injected as <code>$env:NEXUS_CRED_&lt;NAME&gt;_USERNAME</code> &amp; <code>$env:NEXUS_CRED_&lt;NAME&gt;_SECRET</code> (and automatically redacted from logs!).</span>
                             </span>
                         </label>
@@ -1199,13 +1203,13 @@ cd C:\NexusOrchestrator
                 <!-- Schedule, Days of Week (M-F), Holiday Logic & Misfire Recovery -->
                 <div class="border border-slate-700/80 rounded-xl p-3 bg-slate-900/40 space-y-3">
                     <div class="text-indigo-300 font-semibold flex items-center">
-                        <i class="fa-solid fa-calendar-check mr-2"></i> Schedule, M–F Weekday Filter, Holiday Logic &amp; Downtime Recovery
+                        <i aria-hidden="true" class="fa-solid fa-calendar-check mr-2"></i> Schedule, M–F Weekday Filter, Holiday Logic &amp; Downtime Recovery
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-slate-300 font-medium mb-1">
                                 Trigger / Schedule Type
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Schedule Type</strong><br/>Supports Every X Minutes, Every X Hours, Daily at HH:MM, 5-part Cron, File Arrival Triggers, or Manual.</span>
                                 </span>
                             </label>
@@ -1231,7 +1235,7 @@ cd C:\NexusOrchestrator
                         <div class="flex items-center justify-between flex-wrap gap-2">
                             <label class="text-slate-300 font-medium">
                                 Allowed Days of the Week
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>M–F &amp; Specific Days</strong><br/>Restricts execution to checked days. Click <b>M–F Only</b> for Monday–Friday business schedules, or pick specific days like Tue/Thu.</span>
                                 </span>
                             </label>
@@ -1256,7 +1260,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <label class="block text-slate-300 mb-1">
                                 Holiday Calendar
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Holiday Logic</strong><br/>Select <b>None</b> for Software 1 (runs on holidays), or select <b>US Federal &amp; Business Holidays</b> to skip or defer holiday runs.</span>
                                 </span>
                             </label>
@@ -1265,7 +1269,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <label class="block text-slate-300 mb-1">
                                 On Holiday Action
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Holiday Behavior</strong><br/>• <b>Skip Run:</b> Do not run on the holiday.<br/>• <b>Next Business Day:</b> Shift the run to the next valid non-holiday weekday.<br/>• <b>Ignore:</b> Run normally.</span>
                                 </span>
                             </label>
@@ -1278,7 +1282,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <label class="block text-slate-300 mb-1">
                                 Server Downtime / Missed Policy
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Missed Job Recovery</strong><br/>Controls what happens if the server was down when this job (especially a once-per-day job) was supposed to run!</span>
                                 </span>
                             </label>
@@ -1293,13 +1297,13 @@ cd C:\NexusOrchestrator
                     <!-- File Watcher Fields -->
                     <div id="file-watch-block" class="border-t border-slate-700/60 pt-3 space-y-3 hidden">
                         <div class="text-cyan-300 font-semibold flex items-center">
-                            <i class="fa-solid fa-folder-open mr-2"></i> File Arrival Trigger Configuration
+                            <i aria-hidden="true" class="fa-solid fa-folder-open mr-2"></i> File Arrival Trigger Configuration
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-slate-300 mb-1">
                                     Watch Folder Path
-                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                         <span class="tooltip-box"><strong>Watch Folder</strong><br/>Directory monitored for incoming files. Leave blank to inherit the Customer's Default Watch Folder!</span>
                                     </span>
                                 </label>
@@ -1308,7 +1312,7 @@ cd C:\NexusOrchestrator
                             <div>
                                 <label class="block text-slate-300 mb-1">
                                     File Pattern
-                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                         <span class="tooltip-box"><strong>Wildcard Pattern</strong><br/>e.g. <code>*.csv</code>, <code>*.edi</code>, <code>*.*</code>. Waits for copy-lock completion before firing.</span>
                                     </span>
                                 </label>
@@ -1336,12 +1340,12 @@ cd C:\NexusOrchestrator
                 <div class="border border-slate-700/80 rounded-xl p-3 bg-slate-900/40 space-y-2.5">
                     <div class="flex items-center justify-between">
                         <label class="text-amber-300 font-semibold flex items-center">
-                            <i class="fa-solid fa-comment-dots mr-2"></i> Interactive Runtime Prompt Parameters
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <i aria-hidden="true" class="fa-solid fa-comment-dots mr-2"></i> Interactive Runtime Prompt Parameters
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Ask User for Input at Run Time</strong><br/>Define parameters that pop up and prompt the operator when clicking <b>Run</b>. Injected into <code>{{ParamName}}</code> and <code>$env:PARAM_ParamName</code>! Scheduled runs use the Default value.</span>
                             </span>
                         </label>
-                        <button type="button" onclick="addPromptParamRow()" class="px-2.5 py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white text-[11px] font-semibold">
+                        <button type="button" onclick="addPromptParamRow()" class="px-2.5 py-1 rounded bg-amber-700/80 hover:bg-amber-600 text-white text-[11px] font-semibold">
                             + Add Prompt Question
                         </button>
                     </div>
@@ -1353,28 +1357,28 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Timeout (Sec)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i><span class="tooltip-box">Kills runaway process tree if exceeded.</span></span>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i><span class="tooltip-box">Kills runaway process tree if exceeded.</span></span>
                         </label>
                         <input type="number" id="form-timeout" value="3600" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Max Retries
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i><span class="tooltip-box">Automatic retries on non-zero exit code.</span></span>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i><span class="tooltip-box">Automatic retries on non-zero exit code.</span></span>
                         </label>
                         <input type="number" id="form-retries" value="0" min="0" max="10" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Retry Delay (Sec)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i><span class="tooltip-box">Seconds to wait before retrying.</span></span>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i><span class="tooltip-box">Seconds to wait before retrying.</span></span>
                         </label>
                         <input type="number" id="form-retry-delay" value="10" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                     <div>
                         <label class="block text-cyan-300 font-medium mb-1">
                             Keep Logs (Days)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Log Retention — Max Age in Days</strong><br/>Automatically prunes finished run logs older than N days.<br/>&bull; <b>Blank:</b> Inherit Client Folder / System default (30d).<br/>&bull; <b>0:</b> Keep unlimited days.</span>
                             </span>
                         </label>
@@ -1383,7 +1387,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-cyan-300 font-medium mb-1">
                             Max Log Runs Kept
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Log Retention — Max Iterations Kept</strong><br/>Ideal for frequent file-mover or FTP-polling jobs! Keeps only the newest N finished run logs for this job and prunes older iterations automatically.<br/>&bull; <b>Blank:</b> Inherit Client / System default (200).<br/>&bull; <b>0:</b> Unlimited runs.</span>
                             </span>
                         </label>
@@ -1391,20 +1395,20 @@ cd C:\NexusOrchestrator
                     </div>
                 </div>
                 <div id="form-log-retention-hint" class="text-[11px] text-slate-400 -mt-2">
-                    <i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Blank log retention fields inherit from Client Folder / System default (<code>30 days / 200 runs</code>). Enter <code>0</code> for unlimited.
+                    <i aria-hidden="true" class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Blank log retention fields inherit from Client Folder / System default (<code>30 days / 200 runs</code>). Enter <code>0</code> for unlimited.
                 </div>
 
                 <!-- Multi-Step Workflow Dependencies (DAG Chains) & SLA Watchdogs -->
                 <div class="border border-indigo-800/50 rounded-xl p-3 bg-slate-900/50 space-y-3">
                     <div class="text-indigo-300 font-semibold flex items-center justify-between flex-wrap gap-1">
-                        <span><i class="fa-solid fa-diagram-project mr-2"></i> Multi-Step Workflow Chains (DAG) &amp; SLA Watchdog Alerts</span>
+                        <span><i aria-hidden="true" class="fa-solid fa-diagram-project mr-2"></i> Multi-Step Workflow Chains (DAG) &amp; SLA Watchdog Alerts</span>
                         <span class="text-[10px] text-slate-400">Cycle-checked downstream triggers + non-destructive SLA alerts</span>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-emerald-300 font-medium mb-1">
-                                <i class="fa-solid fa-circle-check mr-1"></i> On Success &rarr; Trigger Downstream Job(s)
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i> On Success &rarr; Trigger Downstream Job(s)
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>On-Success Workflow Chain</strong><br/>Checked jobs are automatically queued when this job exits <code>0</code>. Upstream context (<code>UPSTREAM_JOB_NAME</code>, <code>UPSTREAM_RUN_ID</code>, <code>UPSTREAM_FILE</code>) is passed automatically.</span>
                                 </span>
                             </label>
@@ -1412,8 +1416,8 @@ cd C:\NexusOrchestrator
                         </div>
                         <div>
                             <label class="block text-rose-300 font-medium mb-1">
-                                <i class="fa-solid fa-triangle-exclamation mr-1"></i> On Failure / Timeout &rarr; Trigger Rollback / Cleanup Job(s)
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i> On Failure / Timeout &rarr; Trigger Rollback / Cleanup Job(s)
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>On-Failure Workflow Chain</strong><br/>Checked cleanup/recovery jobs are automatically queued if this job fails or times out (after retries are exhausted).</span>
                                 </span>
                             </label>
@@ -1423,8 +1427,8 @@ cd C:\NexusOrchestrator
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 border-t border-slate-800">
                         <div>
                             <label class="block text-amber-300 font-medium mb-1">
-                                <i class="fa-solid fa-stopwatch mr-1"></i> Long-Running SLA Warning (Seconds)
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <i aria-hidden="true" class="fa-solid fa-stopwatch mr-1"></i> Long-Running SLA Warning (Seconds)
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>SLA Duration Watchdog (Non-Destructive)</strong><br/>Sends an Email &amp; SMS warning if the job runs longer than N seconds <b>without killing it</b> (unlike Timeout above). Leave blank to disable.</span>
                                 </span>
                             </label>
@@ -1432,8 +1436,8 @@ cd C:\NexusOrchestrator
                         </div>
                         <div>
                             <label class="block text-amber-300 font-medium mb-1">
-                                <i class="fa-regular fa-bell mr-1"></i> Daily SLA Completion Deadline (24h HH:MM)
-                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <i aria-hidden="true" class="fa-regular fa-bell mr-1"></i> Daily SLA Completion Deadline (24h HH:MM)
+                                <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                     <span class="tooltip-box"><strong>Missed-Deadline SLA Watchdog</strong><br/>Sends an Email &amp; SMS alert if this job has not completed a <code>SUCCESS</code> run today by <code>HH:MM</code> local time (respects M&ndash;F weekdays, Holidays, and Blackout Windows).</span>
                                 </span>
                             </label>
@@ -1444,14 +1448,14 @@ cd C:\NexusOrchestrator
 
                 <div class="border border-rose-800/40 rounded-xl p-3 bg-slate-900/50 space-y-2.5">
                     <div class="text-rose-300 font-semibold flex items-center">
-                        <i class="fa-solid fa-bell mr-2"></i> Error Notifications — Email &amp; SMS Text Messaging (Job Override &rarr; Client Fallback)
+                        <i aria-hidden="true" class="fa-solid fa-bell mr-2"></i> Error Notifications — Email &amp; SMS Text Messaging (Job Override &rarr; Client Fallback)
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div class="space-y-1">
                             <div class="flex items-center justify-between flex-wrap gap-1">
                                 <label class="text-slate-200 font-medium flex items-center">
-                                    <i class="fa-regular fa-envelope text-rose-400 mr-1.5"></i> Error Alert Email(s)
-                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <i aria-hidden="true" class="fa-regular fa-envelope text-rose-400 mr-1.5"></i> Error Alert Email(s)
+                                    <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                         <span class="tooltip-box"><strong>Job &amp; Client Error Email Routing</strong><br/>&bull; <b>If set here:</b> Emails this job-specific address (comma-separated for multiple) when the job fails or times out.<br/>&bull; <b>If left blank:</b> Automatically emails the <b>Client Folder's Error Alert Email</b>!</span>
                                     </span>
                                 </label>
@@ -1462,8 +1466,8 @@ cd C:\NexusOrchestrator
                         <div class="space-y-1">
                             <div class="flex items-center justify-between flex-wrap gap-1">
                                 <label class="text-slate-200 font-medium flex items-center">
-                                    <i class="fa-solid fa-comment-sms text-emerald-400 mr-1.5"></i> Error Alert SMS / Text Number(s)
-                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <i aria-hidden="true" class="fa-solid fa-comment-sms text-emerald-400 mr-1.5"></i> Error Alert SMS / Text Number(s)
+                                    <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                         <span class="tooltip-box"><strong>Job &amp; Client Error SMS Text Routing</strong><br/>&bull; <b>If set here:</b> Texts this job-specific phone number(s) on failure/timeout.<br/>&bull; <b>If left blank:</b> Automatically texts the <b>Client Folder's Error Alert SMS Number(s)</b>!<br/>Accepts <code>+14025550199</code>, <code>402-555-0199</code>, or <code>4025550199@vtext.com</code> (comma-separated).</span>
                                     </span>
                                 </label>
@@ -1495,7 +1499,7 @@ cd C:\NexusOrchestrator
         <div class="bg-slate-800 border border-amber-500/60 rounded-2xl max-w-md w-full shadow-2xl p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                 <h3 class="text-base font-bold text-white flex items-center">
-                    <i class="fa-solid fa-sliders text-amber-400 mr-2"></i> Enter Job Parameters
+                    <i aria-hidden="true" class="fa-solid fa-sliders text-amber-400 mr-2"></i> Enter Job Parameters
                 </h3>
                 <button onclick="closeRunPromptModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
             </div>
@@ -1505,8 +1509,8 @@ cd C:\NexusOrchestrator
                 <div id="run-prompt-fields" class="space-y-3"></div>
                 <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
                     <button type="button" onclick="closeRunPromptModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
-                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
-                        <i class="fa-solid fa-play mr-1"></i> Launch Job
+                    <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">
+                        <i aria-hidden="true" class="fa-solid fa-play mr-1"></i> Launch Job
                     </button>
                 </div>
             </form>
@@ -1541,8 +1545,8 @@ cd C:\NexusOrchestrator
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-900/50 border border-rose-800/40 rounded-xl p-3">
                     <div>
                         <label class="block text-rose-300 font-medium mb-1">
-                            <i class="fa-regular fa-envelope mr-1"></i> Client Error Alert Email(s)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <i aria-hidden="true" class="fa-regular fa-envelope mr-1"></i> Client Error Alert Email(s)
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Client-Level Fallback Alert Email</strong><br/>Notified automatically whenever a job in this Client Folder errors—unless the job specifies its own Job-Level Error Alert Email. Separate multiple addresses with commas.</span>
                             </span>
                         </label>
@@ -1550,8 +1554,8 @@ cd C:\NexusOrchestrator
                     </div>
                     <div>
                         <label class="block text-emerald-300 font-medium mb-1">
-                            <i class="fa-solid fa-comment-sms mr-1"></i> Client Error Alert SMS Number(s)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <i aria-hidden="true" class="fa-solid fa-comment-sms mr-1"></i> Client Error Alert SMS Number(s)
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Client-Level Fallback SMS / Text</strong><br/>Texted automatically whenever a job in this Client Folder errors—unless the job specifies its own Job-Level SMS Number. Accepts <code>+14025550199</code>, <code>402-555-0123</code>, or <code>number@carrier-gateway</code>.</span>
                             </span>
                         </label>
@@ -1608,8 +1612,8 @@ cd C:\NexusOrchestrator
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-cyan-300 font-medium mb-1">
-                            <i class="fa-solid fa-recycle mr-1"></i> Default Log Retention (Days)
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <i aria-hidden="true" class="fa-solid fa-recycle mr-1"></i> Default Log Retention (Days)
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Client Default Log Age</strong><br/>Prunes finished logs older than N days for jobs in this Client Folder (unless overridden on the job). Leave blank for System default; <code>0</code> = Unlimited.</span>
                             </span>
                         </label>
@@ -1617,8 +1621,8 @@ cd C:\NexusOrchestrator
                     </div>
                     <div>
                         <label class="block text-cyan-300 font-medium mb-1">
-                            <i class="fa-solid fa-list-ol mr-1"></i> Default Max Log Runs Kept / Job
-                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                            <i aria-hidden="true" class="fa-solid fa-list-ol mr-1"></i> Default Max Log Runs Kept / Job
+                            <span class="help-bubble"><i aria-hidden="true" class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Client Default Max Iterations</strong><br/>Keeps at most the newest N finished run logs per job in this Client Folder (prevents frequent file-mover log buildup). Leave blank for System default; <code>0</code> = Unlimited.</span>
                             </span>
                         </label>
@@ -1631,7 +1635,7 @@ cd C:\NexusOrchestrator
                 </div>
                 <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
                     <button type="button" onclick="closeCustomerModal()" class="px-4 py-2 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
-                    <button type="submit" class="px-5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">Save Customer Folder</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white font-semibold">Save Customer Folder</button>
                 </div>
             </form>
         </div>
@@ -1643,7 +1647,7 @@ cd C:\NexusOrchestrator
     <div id="credential-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full shadow-2xl p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
-                <h3 class="text-base font-bold text-white flex items-center"><i class="fa-solid fa-lock text-emerald-400 mr-2"></i> Store Encrypted Credential</h3>
+                <h3 class="text-base font-bold text-white flex items-center"><i aria-hidden="true" class="fa-solid fa-lock text-emerald-400 mr-2"></i> Store Encrypted Credential</h3>
                 <button onclick="closeCredentialModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
             </div>
             <form id="credential-form" onsubmit="handleSaveCredential(event)" class="space-y-3 text-xs">
@@ -1696,7 +1700,7 @@ cd C:\NexusOrchestrator
                 </div>
                 <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
                     <button type="button" onclick="closeCredentialModal()" class="px-4 py-2 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
-                    <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Encrypt &amp; Save</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">Encrypt &amp; Save</button>
                 </div>
             </form>
         </div>
@@ -1708,7 +1712,7 @@ cd C:\NexusOrchestrator
     <div id="auth-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full shadow-2xl p-6 space-y-4 text-xs">
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
-                <h3 class="text-base font-bold text-white flex items-center"><i class="fa-solid fa-user-shield text-emerald-400 mr-2"></i> Scheduler Access Control</h3>
+                <h3 class="text-base font-bold text-white flex items-center"><i aria-hidden="true" class="fa-solid fa-user-shield text-emerald-400 mr-2"></i> Scheduler Access Control</h3>
                 <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
             </div>
             <div id="auth-session-info" class="bg-slate-900 border border-slate-700 rounded-lg p-3 space-y-1"></div>
@@ -1734,7 +1738,7 @@ cd C:\NexusOrchestrator
                 </div>
                 <div id="oidc-login-wrap" class="hidden pt-1">
                     <a href="/api/auth/oidc/login" id="btn-oidc-login" class="w-full py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white font-semibold flex items-center justify-center">
-                        <i class="fa-brands fa-microsoft mr-2"></i> Sign In with Enterprise OIDC / Entra ID
+                        <i aria-hidden="true" class="fa-brands fa-microsoft mr-2"></i> Sign In with Enterprise OIDC / Entra ID
                     </a>
                 </div>
                 <div class="text-[11px] text-slate-400">
@@ -1763,27 +1767,27 @@ cd C:\NexusOrchestrator
                 </div>
                 <div class="flex items-center space-x-2">
                     <button type="button" id="btn-log-cancel-run" onclick="cancelActiveModalRun()" class="hidden px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold items-center shadow">
-                        <i class="fa-solid fa-stop mr-1.5"></i> Stop / Kill Process
+                        <i aria-hidden="true" class="fa-solid fa-stop mr-1.5"></i> Stop / Kill Process
                     </button>
                     <button onclick="closeLogModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
                 </div>
             </div>
 
             <div class="text-xs text-slate-400 grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-900/60 p-3 rounded-lg border border-slate-700/60">
-                <div><span class="text-slate-500">Started:</span> <span id="log-started" class="text-slate-300">-</span></div>
-                <div><span class="text-slate-500">Duration:</span> <span id="log-duration" class="text-slate-300">-</span></div>
-                <div><span class="text-slate-500">Exit Code:</span> <span id="log-exit-code" class="text-slate-300">-</span></div>
-                <div><span class="text-slate-500">Queue:</span> <span id="log-queue" class="text-purple-300">-</span></div>
-                <div><span class="text-slate-500">Server:</span> <span id="log-server" class="text-cyan-300">-</span></div>
-                <div><span class="text-slate-500">Run-As:</span> <span id="log-runas" class="text-emerald-300">-</span></div>
-                <div class="col-span-2"><span class="text-slate-500">Runtime Params:</span> <span id="log-params" class="text-amber-300 font-mono">-</span></div>
+                <div><span class="text-slate-400">Started:</span> <span id="log-started" class="text-slate-300">-</span></div>
+                <div><span class="text-slate-400">Duration:</span> <span id="log-duration" class="text-slate-300">-</span></div>
+                <div><span class="text-slate-400">Exit Code:</span> <span id="log-exit-code" class="text-slate-300">-</span></div>
+                <div><span class="text-slate-400">Queue:</span> <span id="log-queue" class="text-purple-300">-</span></div>
+                <div><span class="text-slate-400">Server:</span> <span id="log-server" class="text-cyan-300">-</span></div>
+                <div><span class="text-slate-400">Run-As:</span> <span id="log-runas" class="text-emerald-300">-</span></div>
+                <div class="col-span-2"><span class="text-slate-400">Runtime Params:</span> <span id="log-params" class="text-amber-300 font-mono">-</span></div>
             </div>
 
             <div class="flex-1 flex flex-col min-h-0 space-y-2">
                 <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Console Output (Secrets Auto-Redacted)</span>
                 <div id="log-console-scroll" class="flex-1 overflow-y-auto bg-black/90 border border-slate-700 rounded-xl p-4 font-mono text-xs space-y-3">
                     <div>
-                        <div class="text-slate-500 text-[10px] uppercase font-bold mb-1">Standard Output (stdout)</div>
+                        <div class="text-slate-400 text-[10px] uppercase font-bold mb-1">Standard Output (stdout)</div>
                         <pre id="log-stdout" class="text-emerald-400 whitespace-pre-wrap leading-relaxed select-text">No output captured.</pre>
                     </div>
                     <div id="log-stderr-container">
@@ -1807,7 +1811,7 @@ cd C:\NexusOrchestrator
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
                 <div class="flex items-center space-x-3">
                     <div class="bg-indigo-600 text-white p-2.5 rounded-xl shadow flex items-center justify-center">
-                        <i class="fa-solid fa-network-wired text-lg"></i>
+                        <i aria-hidden="true" class="fa-solid fa-network-wired text-lg"></i>
                     </div>
                     <div>
                         <h3 class="text-base font-bold text-white flex items-center gap-2">
@@ -1823,7 +1827,7 @@ cd C:\NexusOrchestrator
             <div id="about-modal-body" class="space-y-4"></div>
 
             <div class="flex items-center justify-between border-t border-slate-700 pt-3">
-                <span class="text-[11px] text-slate-500">Version source: <code>app/version.py</code></span>
+                <span class="text-[11px] text-slate-400">Version source: <code>app/version.py</code></span>
                 <button type="button" onclick="closeAboutModal()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Close</button>
             </div>
         </div>
