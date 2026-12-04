@@ -21,7 +21,7 @@ from app.executor import (
 from app.models import Job, JobRun, Customer, BatchQueue, Credential, MaintenanceWindow
 from app.notifications import is_smtp_ready, is_sms_ready
 from app.schemas import SystemStatusResponse
-from app.security import is_auth_enforced, vault_crypto, authenticate_websocket
+from app.security import is_auth_enforced, vault_crypto, authenticate_websocket, Principal, require_permission
 from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY, FUTURE_ROADMAP
 from app.api.runs import _assert_run_scope as assert_run_scope
 from app.api.jobs import router as jobs_router
@@ -66,13 +66,17 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if "*" in settings.CORS_ALLOWED_ORIGINS:
+    logger.warning("CORS_ALLOWED_ORIGINS contains '*': any website may call this API from a browser. Not recommended.")
+if settings.CORS_ALLOWED_ORIGINS:
+    # Auth uses Authorization / X-API-Key headers (no cookies), so credentials mode is not needed.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ALLOWED_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Require-Auth"],
+    )
 
 # Include Enterprise API Routers
 app.include_router(jobs_router)
@@ -97,7 +101,7 @@ def get_dashboard():
 
 @app.get("/health", tags=["System"])
 def health_check():
-    return {"status": "ok", "app": settings.APP_NAME, "env": settings.APP_ENV, "version": APP_VERSION}
+    return {"status": "ok", "app": settings.APP_NAME, "version": APP_VERSION}
 
 
 @app.get("/api/docs/pdf", tags=["Documentation"])
@@ -144,7 +148,11 @@ def get_help_page():
 
 
 @app.get("/api/status", response_model=SystemStatusResponse, tags=["System"])
-def get_system_status(db: Session = Depends(get_db)):
+def get_system_status(
+    principal: Principal = Depends(require_permission("view")),
+    db: Session = Depends(get_db),
+):
+    """System telemetry (inventory counts, platform, SMTP/SMS readiness). Requires 'view' permission."""
     total_jobs = db.query(Job).count()
     active_jobs = db.query(Job).filter(Job.is_enabled == True).count()
     paused_jobs = db.query(Job).filter(Job.is_enabled == False).count()

@@ -711,6 +711,24 @@ def is_auth_enforced(db: Session) -> bool:
     return bool(row and row.value == "true")
 
 
+def _origin_is_trusted(headers) -> bool:
+    """True when there is no Origin header (non-browser client) or the Origin is same-site / allow-listed."""
+    from urllib.parse import urlparse
+    origin = (headers.get("Origin") or "").strip()
+    if not origin:
+        return True
+    if origin.lower() == "null":
+        return False
+    if origin.rstrip("/") in settings.CORS_ALLOWED_ORIGINS or "*" in settings.CORS_ALLOWED_ORIGINS:
+        return True
+    netloc = urlparse(origin).netloc.lower()
+    hosts = {(headers.get("Host") or "").lower()}
+    fwd = headers.get("X-Forwarded-Host") or ""
+    if fwd:
+        hosts.add(fwd.split(",")[0].strip().lower())
+    return bool(netloc) and netloc in hosts
+
+
 def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
     from app.models import User, ApiKey, utcnow
 
@@ -761,7 +779,14 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
             detail="Authentication required. Sign in via /api/auth/login or supply an X-API-Key header.",
         )
 
-    # 4. Development convenience fallback when AUTH_REQUIRED=false and no token supplied
+    # 4. Development convenience fallback when AUTH_REQUIRED=false and no token supplied.
+    #    This grants admin to anyone who can reach the port, so at minimum refuse state-changing
+    #    requests (and WebSocket handshakes) that a *browser on another site* is making (CSRF).
+    if getattr(request, "method", "WEBSOCKET") not in ("GET", "HEAD", "OPTIONS") and not _origin_is_trusted(request.headers):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-origin request blocked. Sign in, enable AUTH_REQUIRED, or add the origin to CORS_ALLOWED_ORIGINS.",
+        )
     return Principal(id=1, username="admin (unauthenticated-dev)", role="admin", auth_method="dev_default")
 
 

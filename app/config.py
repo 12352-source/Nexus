@@ -109,6 +109,12 @@ class Settings:
     # also use this secret.
     AGENT_MODE_ENABLED: bool = os.getenv("AGENT_MODE_ENABLED", "false").lower() in ("true", "1", "yes")
     AGENT_SHARED_SECRET: str = _resolve_agent_secret()
+    # Cross-origin browser access. The bundled UI is served same-origin and needs none of this.
+    # Comma-separated exact origins (e.g. https://portal.corp.local:8443) allowed to call the API from
+    # another site / reverse-proxy hostname. Empty (default) = no cross-origin access.
+    CORS_ALLOWED_ORIGINS: list = [
+        o.strip().rstrip("/") for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()
+    ]
     # Login brute-force protection
     LOGIN_MAX_FAILURES: int = max(1, int(os.getenv("LOGIN_MAX_FAILURES", "5")))
     LOGIN_LOCKOUT_SECONDS: int = max(1, int(os.getenv("LOGIN_LOCKOUT_SECONDS", "900")))
