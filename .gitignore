@@ -25,6 +25,7 @@ certs/
 scheduler.db
 
 # Runtime temporary directories, logs & dropped test files
+dist/
 logs/
 *.log
 temp/*

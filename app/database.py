@@ -181,29 +181,41 @@ def _seed_defaults() -> None:
 def _upgrade_legacy_vault_encryption() -> None:
     """
     Transparently upgrades any legacy v1 Fernet ('gAAAAA...') credential records in the database
-    to v2 AES-256-GCM per-secret Envelope Encryption on startup with zero data loss.
+    to v2 AES-256-GCM per-secret Envelope Encryption on startup.
+    If a credential was encrypted under a different/previous machine's master key, logs a warning
+    and skips it instead of blocking server startup (can be re-keyed via Rotate in the Vault UI).
     """
     from app.models import Credential
     from app.security import vault_crypto
 
     upgraded_count = 0
+    skipped_count = 0
     with get_db_context() as db:
         vault_crypto._ensure_initialized()
         for cred in db.query(Credential).all():
             changed = False
-            if cred.encrypted_secret and not vault_crypto.is_current_format(cred.encrypted_secret):
-                plain_sec = vault_crypto.decrypt_secret(cred.encrypted_secret)
-                cred.encrypted_secret = vault_crypto.encrypt_secret(plain_sec)
-                changed = True
-            if cred.encrypted_extra and not vault_crypto.is_current_format(cred.encrypted_extra):
-                extra_dict = vault_crypto.decrypt_json(cred.encrypted_extra)
-                cred.encrypted_extra = vault_crypto.encrypt_json(extra_dict)
-                changed = True
-            if changed:
-                upgraded_count += 1
+            try:
+                if cred.encrypted_secret and not vault_crypto.is_current_format(cred.encrypted_secret):
+                    plain_sec = vault_crypto.decrypt_secret(cred.encrypted_secret)
+                    cred.encrypted_secret = vault_crypto.encrypt_secret(plain_sec)
+                    changed = True
+                if cred.encrypted_extra and not vault_crypto.is_current_format(cred.encrypted_extra):
+                    extra_dict = vault_crypto.decrypt_json(cred.encrypted_extra)
+                    cred.encrypted_extra = vault_crypto.encrypt_json(extra_dict)
+                    changed = True
+                if changed:
+                    upgraded_count += 1
+            except ValueError:
+                skipped_count += 1
+                logger.warning(
+                    f"Skipped Vault credential '{cred.name}' during AES-256-GCM migration: "
+                    "encrypted under a previous or foreign master key. Use 'Rotate' in the Vault UI to re-key it."
+                )
 
     if upgraded_count:
         logger.info(f"Upgraded {upgraded_count} legacy Vault credential(s) to AES-256-GCM Envelope Encryption.")
+    if skipped_count:
+        logger.warning(f"{skipped_count} Vault credential(s) need password re-entry/rotation under the current master key.")
 
 
 def init_db() -> None:

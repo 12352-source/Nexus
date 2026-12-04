@@ -3,10 +3,18 @@ Single canonical version source of truth for NexusOrchestrator.
 Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VERSION_HISTORY on each release.
 """
 
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.1.2"
 RELEASE_DATE = "2026-12-04"
 
 VERSION_HISTORY = [
+    {
+        "version": "2.1.2",
+        "date": "2026-12-04",
+        "highlights": [
+            "Hardened startup Vault AES-256-GCM migration to gracefully skip credentials encrypted under a foreign/previous master key instead of blocking server startup",
+            "Added prepare_server_copy.ps1 packaging helper to exclude local .venv, .env, .master.key, and scheduler.db when copying updates to servers",
+        ],
+    },
     {
         "version": "2.1.1",
         "date": "2026-12-04",

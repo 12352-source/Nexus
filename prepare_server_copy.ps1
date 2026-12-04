@@ -1,0 +1,21 @@
+<#
+.SYNOPSIS
+    Creates a clean server-update folder (dist\NexusOrchestrator_Update) ready to copy to a Windows Server
+    WITHOUT overwriting the server's .venv, .env, .master.key, scheduler.db, certs, or logs.
+#>
+$ErrorActionPreference = "Stop"
+$ProjectDir = $PSScriptRoot
+$OutDir = Join-Path $ProjectDir "dist\NexusOrchestrator_Update"
+
+if (Test-Path $OutDir) {
+    Remove-Item -Recurse -Force $OutDir
+}
+New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+
+$ExcludeDirs = @(".git", ".venv", "__pycache__", "dist", "logs", "temp", "certs", ".pytest_cache")
+$ExcludeFiles = @(".env", ".master.key", "scheduler.db", "scheduler.db-journal", "scheduler.db-wal", "*.pyc", "*.log")
+
+& robocopy $ProjectDir $OutDir /E /XD $ExcludeDirs /XF $ExcludeFiles /NFL /NDL /NJH /NJS /NC /NS | Out-Null
+
+Write-Host "Clean update package created at: $OutDir" -ForegroundColor Green
+Write-Host "Safe to copy over an existing server folder (preserves server .venv, .env, .master.key, and scheduler.db)." -ForegroundColor Cyan
