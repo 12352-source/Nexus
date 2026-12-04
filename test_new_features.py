@@ -1,12 +1,25 @@
 import time
 import os
 import shutil
+import tempfile
 import httpx
 
 BASE_URL = "http://localhost:8080"
-BASE_DIR = r"C:\neldevsrc\AntiGravity\JobScheduler"
-INCOMING_DIR = os.path.join(BASE_DIR, "temp_incoming")
-ARCHIVE_DIR = os.path.join(BASE_DIR, "temp_archive")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Throwaway watch/archive folders (never touch the repo's temp_incoming / temp_archive)
+_TMP_ROOT = tempfile.mkdtemp(prefix="nexus_newfeat_")
+INCOMING_DIR = os.path.join(_TMP_ROOT, "incoming")
+ARCHIVE_DIR = os.path.join(_TMP_ROOT, "archive")
+CREATED_JOB_IDS = []
+
+
+def _track(resp):
+    """Remember created jobs so they can be deleted afterwards (interval jobs would otherwise keep firing)."""
+    try:
+        CREATED_JOB_IDS.append(resp.json()["id"])
+    except Exception:
+        pass
+    return resp
 
 def main():
     print("=== Testing Job Scheduler: Interval & File Arrival Triggers ===")
@@ -29,7 +42,7 @@ def main():
         "timeout_seconds": 60,
         "is_active": True
     }
-    r = httpx.post(f"{BASE_URL}/api/jobs", json=interval_job_payload)
+    r = _track(httpx.post(f"{BASE_URL}/api/jobs", json=interval_job_payload))
     assert r.status_code == 201, f"Failed to create interval job: {r.text}"
     job_data = r.json()
     job_id = job_data["id"]
@@ -46,7 +59,7 @@ def main():
         "schedule_value": "2h",
         "is_active": True
     }
-    r = httpx.post(f"{BASE_URL}/api/jobs", json=hourly_job_payload)
+    r = _track(httpx.post(f"{BASE_URL}/api/jobs", json=hourly_job_payload))
     assert r.status_code == 201
     print(f"[PASS] Created Hourly Interval Job (Every 2 Hours): schedule_value='{r.json().get('schedule_value')}', next_run_at='{r.json().get('next_run_at')}'")
     assert r.json().get("next_run_at") is not None, "next_run_at should not be None for 2h interval!"
@@ -56,14 +69,6 @@ def main():
     os.makedirs(INCOMING_DIR, exist_ok=True)
     os.makedirs(ARCHIVE_DIR, exist_ok=True)
     
-    # Clean up previous test files
-    for f in os.listdir(INCOMING_DIR):
-        try: os.remove(os.path.join(INCOMING_DIR, f))
-        except Exception: pass
-    for f in os.listdir(ARCHIVE_DIR):
-        try: os.remove(os.path.join(ARCHIVE_DIR, f))
-        except Exception: pass
-
     file_trigger_job_payload = {
         "name": f"Incoming CSV Processor {int(time.time())}",
         "description": "Triggered whenever a .csv arrives in watch folder",
@@ -76,7 +81,7 @@ def main():
         "archive_folder": ARCHIVE_DIR,
         "is_active": True
     }
-    r = httpx.post(f"{BASE_URL}/api/jobs", json=file_trigger_job_payload)
+    r = _track(httpx.post(f"{BASE_URL}/api/jobs", json=file_trigger_job_payload))
     assert r.status_code == 201, f"Failed to create file trigger job: {r.text}"
     watch_job = r.json()
     watch_job_id = watch_job["id"]
@@ -117,4 +122,12 @@ def main():
     print("\n=== ALL INTERVAL & FILE TRIGGER TESTS PASSED! ===")
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        for _jid in CREATED_JOB_IDS:
+            try:
+                httpx.delete(f"{BASE_URL}/api/jobs/{_jid}")
+            except Exception:
+                pass
+        shutil.rmtree(_TMP_ROOT, ignore_errors=True)

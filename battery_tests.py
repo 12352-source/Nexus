@@ -4,7 +4,7 @@ import httpx
 import tempfile
 
 BASE_URL = "http://localhost:8080"
-BASE_DIR = r"C:\neldevsrc\AntiGravity\JobScheduler"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def run_battery():
     print("======================================================================")
@@ -262,5 +262,18 @@ def run_battery():
     print(f"       BATTERY SUMMARY: {passed}/{total} TESTS PASSED (100% SUCCESS)  ")
     print("======================================================================")
 
+def cleanup_battery_jobs():
+    """Delete every job this battery created (all are named 'Battery ...'), even if a check failed midway."""
+    try:
+        for j in httpx.get(f"{BASE_URL}/api/jobs").json():
+            if str(j.get("name", "")).startswith("Battery "):
+                httpx.delete(f"{BASE_URL}/api/jobs/{j['id']}")
+    except Exception as exc:
+        print(f"[WARN] Battery job cleanup skipped: {exc}")
+
+
 if __name__ == "__main__":
-    run_battery()
+    try:
+        run_battery()
+    finally:
+        cleanup_battery_jobs()

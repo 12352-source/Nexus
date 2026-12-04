@@ -1,10 +1,16 @@
 import asyncio
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 # Ensure project root is in sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# Use a throwaway SQLite database so this test never touches the real scheduler.db.
+# Must be set BEFORE app.config is imported.
+_TMP_DIR = tempfile.mkdtemp(prefix="nexus_test_sched_")
+os.environ["DATABASE_URL"] = "sqlite:///" + (Path(_TMP_DIR) / "test_scheduler.db").as_posix()
 
 from app.config import settings
 from app.database import init_db, get_db_context
@@ -109,18 +115,32 @@ async def test_all():
 
     print(f"  -> Created DB Jobs: PS ID={ps_id}, BAT ID={bat_id}, PY ID={py_id}")
 
-    # Trigger jobs through scheduler engine
-    await scheduler_engine.execute_job(ps_id, trigger_type="manual")
-    await scheduler_engine.execute_job(bat_id, trigger_type="manual")
-    await scheduler_engine.execute_job(py_id, trigger_type="manual")
+    # execute_job() only ENQUEUES a run; the queue dispatcher (started with the engine) executes it.
+    scheduler_engine.start()
+    try:
+        for jid in (ps_id, bat_id, py_id):
+            run_id = await scheduler_engine.execute_job(jid, trigger_type="manual")
+            assert run_id, f"Job {jid} was not enqueued"
+
+        # Wait (up to 90s) for all three of OUR runs to reach a terminal state
+        terminal = {"success", "failed", "timeout", "cancelled", "missed"}
+        runs = []
+        for _ in range(180):
+            await asyncio.sleep(0.5)
+            with get_db_context() as db:
+                runs = db.query(JobRun).filter(JobRun.job_id.in_([ps_id, bat_id, py_id])).all()
+                done = len(runs) >= 3 and all(r.status in terminal for r in runs)
+                snapshot = [(r.id, r.job_id, r.status, r.exit_code, r.duration_seconds, r.error_message) for r in runs]
+            if done:
+                break
+    finally:
+        await scheduler_engine.stop()
 
     # Verify execution history recorded in DB
-    with get_db_context() as db:
-        runs = db.query(JobRun).order_by(JobRun.id.desc()).limit(3).all()
-        assert len(runs) >= 3, f"Expected at least 3 runs recorded, found {len(runs)}"
-        for run in runs:
-            print(f"  -> Recorded Run #{run.id} for Job #{run.job_id}: status={run.status}, exit_code={run.exit_code}, duration={run.duration_seconds}s")
-            assert run.status == "success", f"Run {run.id} did not succeed: {run.error_message}"
+    assert len(snapshot) >= 3, f"Expected at least 3 runs recorded, found {len(snapshot)}"
+    for rid, jid, st, code, dur, err in snapshot:
+        print(f"  -> Recorded Run #{rid} for Job #{jid}: status={st}, exit_code={code}, duration={dur}s")
+        assert st == "success", f"Run {rid} did not succeed (status={st}): {err}"
 
     print("\n============================================================")
     print(" ALL VERIFICATION TESTS PASSED SUCCESSFULLY! ")
@@ -128,4 +148,13 @@ async def test_all():
 
 
 if __name__ == "__main__":
-    asyncio.run(test_all())
+    import shutil
+    try:
+        asyncio.run(test_all())
+    finally:
+        try:
+            from app.database import engine
+            engine.dispose()
+        except Exception:
+            pass
+        shutil.rmtree(_TMP_DIR, ignore_errors=True)
