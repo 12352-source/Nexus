@@ -60,6 +60,17 @@ class Settings:
     DEFAULT_ADMIN_PASSWORD: str = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin123!")
     AGENT_SHARED_SECRET: str = os.getenv("AGENT_SHARED_SECRET", "nexus-remote-agent-secret")
 
+    # Active Directory (Windows Domain / LDAP) & Entra ID / OIDC Single Sign-On
+    AD_AUTH_ENABLED: bool = os.getenv("AD_AUTH_ENABLED", "true").lower() in ("true", "1", "yes")
+    AD_DEFAULT_DOMAIN: str = os.getenv("AD_DEFAULT_DOMAIN", "").strip()
+    AD_LDAP_URL: str = os.getenv("AD_LDAP_URL", "").strip()
+    AD_AUTO_PROVISION_DEFAULT_ROLE: str = os.getenv("AD_AUTO_PROVISION_DEFAULT_ROLE", "").strip().lower()
+    OIDC_ENABLED: bool = os.getenv("OIDC_ENABLED", "false").lower() in ("true", "1", "yes")
+    OIDC_ISSUER_URL: str = os.getenv("OIDC_ISSUER_URL", "").strip()
+    OIDC_CLIENT_ID: str = os.getenv("OIDC_CLIENT_ID", "").strip()
+    OIDC_CLIENT_SECRET: str = os.getenv("OIDC_CLIENT_SECRET", "").strip()
+    OIDC_REDIRECT_URI: str = os.getenv("OIDC_REDIRECT_URI", "").strip()
+
     # Scheduler & Execution Log Retention settings
     SCHEDULER_CHECK_INTERVAL_SECONDS: int = int(os.getenv("SCHEDULER_CHECK_INTERVAL_SECONDS", "5"))
     MAX_CONCURRENT_JOBS: int = int(os.getenv("MAX_CONCURRENT_JOBS", "10"))

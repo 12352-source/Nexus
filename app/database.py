@@ -225,6 +225,15 @@ def init_db() -> None:
         logger.info(f"Connecting to database ({'PostgreSQL' if settings.is_postgres else 'SQLite'})...")
         Base.metadata.create_all(bind=engine)
 
+        user_columns = [
+            ("auth_provider", "VARCHAR(30) DEFAULT 'local'"),
+            ("allowed_customer_ids", "TEXT"),
+        ]
+
+        apikey_columns = [
+            ("allowed_customer_ids", "TEXT"),
+        ]
+
         customer_columns = [
             ("alert_email", "VARCHAR(500)"),
             ("alert_sms", "VARCHAR(500)"),
@@ -253,6 +262,11 @@ def init_db() -> None:
             ("alert_sms", "VARCHAR(500)"),
             ("log_retention_days", "INTEGER"),
             ("log_retention_max_runs", "INTEGER"),
+            ("on_success_job_ids", "TEXT"),
+            ("on_failure_job_ids", "TEXT"),
+            ("sla_max_duration_seconds", "INTEGER"),
+            ("sla_deadline_time", "VARCHAR(10)"),
+            ("last_sla_deadline_alert_date", "VARCHAR(15)"),
         ]
 
         run_columns = [
@@ -262,16 +276,28 @@ def init_db() -> None:
             ("executed_as_user", "VARCHAR(200)"),
             ("runtime_params", "TEXT"),
             ("queued_at", "TIMESTAMP"),
+            ("sla_alert_sent", "BOOLEAN DEFAULT FALSE"),
+            ("parent_run_id", "INTEGER"),
         ]
 
         with engine.connect() as conn:
+            existing_user_cols: set[str] = set()
+            existing_apikey_cols: set[str] = set()
             existing_cust_cols: set[str] = set()
             existing_job_cols: set[str] = set()
             existing_run_cols: set[str] = set()
             if not settings.is_postgres:
+                existing_user_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(users)").fetchall()}
+                existing_apikey_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(api_keys)").fetchall()}
                 existing_cust_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(customers)").fetchall()}
                 existing_job_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(jobs)").fetchall()}
                 existing_run_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(job_runs)").fetchall()}
+
+            for col_name, col_def in user_columns:
+                _ensure_column(conn, "users", col_name, col_def, existing_user_cols)
+
+            for col_name, col_def in apikey_columns:
+                _ensure_column(conn, "api_keys", col_name, col_def, existing_apikey_cols)
 
             for col_name, col_def in customer_columns:
                 _ensure_column(conn, "customers", col_name, col_def, existing_cust_cols)

@@ -1,14 +1,26 @@
+import asyncio
+import json
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.database import get_db
-from app.models import JobRun
-from app.scheduler import prune_job_runs
+from app.database import get_db, get_db_context
+from app.executor import get_live_run_session, get_live_run_snapshot
+from app.models import Job, JobRun
+from app.scheduler import prune_job_runs, scheduler_engine
 from app.schemas import JobRunResponse
-from app.security import Principal, require_permission, log_audit_event
+from app.security import Principal, log_audit_event, require_permission
 
 router = APIRouter(prefix="/api/runs", tags=["Execution Runs"])
+
+
+def _assert_run_scope(db: Session, principal: Principal, run: JobRun) -> None:
+    if not principal.is_customer_scoped:
+        return
+    job = db.query(Job).filter(Job.id == run.job_id).first()
+    if not job or not principal.can_access_customer(job.customer_id):
+        raise HTTPException(status_code=403, detail="Access denied: run belongs to a Client Folder outside your RBAC scope.")
 
 
 @router.get("", response_model=List[JobRunResponse])
@@ -20,6 +32,10 @@ def list_runs(
     db: Session = Depends(get_db),
 ):
     query = db.query(JobRun)
+    if principal.is_customer_scoped:
+        query = query.join(Job, Job.id == JobRun.job_id).filter(
+            Job.customer_id.in_(principal.allowed_customer_ids or set())
+        )
     if job_id is not None:
         query = query.filter(JobRun.job_id == job_id)
     if status:
@@ -37,6 +53,13 @@ def prune_runs_by_retention(
     db: Session = Depends(get_db),
 ):
     """Enforces Job -> Client -> System log retention policies (max days & max iterations) immediately."""
+    if principal.is_customer_scoped and job_id is None:
+        raise HTTPException(status_code=403, detail="Client-scoped accounts must specify a permitted job_id to prune.")
+    if job_id is not None:
+        job = db.query(Job).filter(Job.id == job_id).first()
+        if job and not principal.can_access_customer(job.customer_id):
+            raise HTTPException(status_code=403, detail="Access denied for this Client Folder.")
+
     summary = prune_job_runs(db, job_id=job_id)
     db.commit()
     log_audit_event(
@@ -56,7 +79,17 @@ def clear_completed_runs(
     principal: Principal = Depends(require_permission("operate")),
     db: Session = Depends(get_db),
 ):
-    db.query(JobRun).filter(JobRun.status.notin_(["running", "queued"])).delete(synchronize_session=False)
+    if principal.is_customer_scoped:
+        permitted_job_ids = [
+            r[0] for r in db.query(Job.id).filter(Job.customer_id.in_(principal.allowed_customer_ids or set())).all()
+        ]
+        if permitted_job_ids:
+            db.query(JobRun).filter(
+                JobRun.job_id.in_(permitted_job_ids),
+                JobRun.status.notin_(["running", "queued"]),
+            ).delete(synchronize_session=False)
+    else:
+        db.query(JobRun).filter(JobRun.status.notin_(["running", "queued"])).delete(synchronize_session=False)
     db.commit()
     return None
 
@@ -70,4 +103,146 @@ def get_run(
     run = db.query(JobRun).filter(JobRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Execution run record not found")
-    return JobRunResponse.model_validate(run)
+    _assert_run_scope(db, principal, run)
+
+    resp = JobRunResponse.model_validate(run)
+    # Overlay live streaming memory buffer if currently running so stdout/stderr is always up-to-the-millisecond!
+    live = get_live_run_snapshot(run_id)
+    if live and live.get("is_live"):
+        resp.stdout = live["stdout"]
+        resp.stderr = live["stderr"]
+        resp.duration_seconds = live["elapsed_seconds"]
+    return resp
+
+
+@router.get("/{run_id}/live")
+def get_live_run_console(
+    run_id: int,
+    principal: Principal = Depends(require_permission("view")),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns live streaming stdout/stderr output for an active run (works seamlessly behind IIS ARR
+    or any HTTP reverse proxy even when WebSockets are disabled).
+    """
+    run = db.query(JobRun).filter(JobRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Execution run record not found")
+    _assert_run_scope(db, principal, run)
+
+    live = get_live_run_snapshot(run_id)
+    if live and (live.get("is_live") or run.status == "running"):
+        return {
+            "run_id": run.id,
+            "job_id": run.job_id,
+            "status": live["status"] if not live["is_live"] else run.status,
+            "is_live": live["is_live"],
+            "pid": live["pid"],
+            "seq": live["seq"],
+            "elapsed_seconds": live["elapsed_seconds"],
+            "exit_code": live["exit_code"] if live["exit_code"] is not None else run.exit_code,
+            "stdout": live["stdout"],
+            "stderr": live["stderr"],
+            "error_message": run.error_message,
+            "executed_on_server": run.executed_on_server or "localhost",
+            "executed_as_user": run.executed_as_user,
+        }
+
+    return {
+        "run_id": run.id,
+        "job_id": run.job_id,
+        "status": run.status,
+        "is_live": run.status in ("running", "queued"),
+        "pid": None,
+        "seq": -1,
+        "elapsed_seconds": run.duration_seconds,
+        "exit_code": run.exit_code,
+        "stdout": run.stdout or "",
+        "stderr": run.stderr or "",
+        "error_message": run.error_message,
+        "executed_on_server": run.executed_on_server or "localhost",
+        "executed_as_user": run.executed_as_user,
+    }
+
+
+@router.get("/{run_id}/stream")
+async def stream_live_run_sse(
+    run_id: int,
+    principal: Principal = Depends(require_permission("view")),
+    db: Session = Depends(get_db),
+):
+    """Server-Sent Events (SSE) live console tail stream for Run #run_id."""
+    run = db.query(JobRun).filter(JobRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Execution run record not found")
+    _assert_run_scope(db, principal, run)
+
+    async def _event_gen():
+        last_seq = -999
+        while True:
+            sess = get_live_run_session(run_id)
+            snap = get_live_run_snapshot(run_id)
+            if snap:
+                if snap["seq"] != last_seq:
+                    last_seq = snap["seq"]
+                    yield f"data: {json.dumps(snap)}\n\n"
+                if not snap["is_live"]:
+                    break
+                if sess is not None:
+                    try:
+                        await asyncio.wait_for(sess.update_event.wait(), timeout=1.0)
+                    except asyncio.TimeoutError:
+                        pass
+                else:
+                    await asyncio.sleep(0.5)
+            else:
+                with get_db_context() as sdb:
+                    r = sdb.query(JobRun).filter(JobRun.id == run_id).first()
+                    if not r:
+                        break
+                    payload = {
+                        "run_id": r.id,
+                        "job_id": r.job_id,
+                        "status": r.status,
+                        "is_live": r.status in ("running", "queued"),
+                        "elapsed_seconds": r.duration_seconds,
+                        "exit_code": r.exit_code,
+                        "stdout": r.stdout or "",
+                        "stderr": r.stderr or "",
+                    }
+                    yield f"data: {json.dumps(payload)}\n\n"
+                    if r.status not in ("running", "queued"):
+                        break
+                await asyncio.sleep(0.8)
+
+    return StreamingResponse(_event_gen(), media_type="text/event-stream")
+
+
+@router.post("/{run_id}/cancel")
+async def cancel_run_endpoint(
+    run_id: int,
+    request: Request,
+    principal: Principal = Depends(require_permission("operate")),
+    db: Session = Depends(get_db),
+):
+    """1-Click Stop/Cancel: terminates an active running OS process tree or cancels a queued run."""
+    run = db.query(JobRun).filter(JobRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Execution run record not found")
+    _assert_run_scope(db, principal, run)
+
+    job = db.query(Job).filter(Job.id == run.job_id).first()
+    outcome = await scheduler_engine.cancel_run(run_id, actor=principal.username)
+    if not outcome.get("ok"):
+        raise HTTPException(status_code=400, detail=outcome.get("detail", "Unable to cancel run."))
+
+    log_audit_event(
+        db,
+        principal,
+        "JOB_RUN_CANCELLED",
+        "job_run",
+        f"{job.name if job else 'Job'} (#{run_id})",
+        outcome.get("detail"),
+        request.client.host if request.client else None,
+    )
+    return outcome

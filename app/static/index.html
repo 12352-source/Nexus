@@ -6,7 +6,7 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css?v=2.2.0">
+    <link rel="stylesheet" href="/static/style.css?v=2.3.0">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
@@ -19,7 +19,7 @@
                 <div>
                     <div class="flex items-center space-x-2">
                         <h1 class="font-bold text-lg text-white tracking-wide">NexusOrchestrator</h1>
-                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.2.0</button>
+                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.3.0</button>
                     </div>
                     <p class="text-[11px] text-slate-400 hidden sm:block">Enterprise Queues • Customer Folders • Encrypted Vault • Multi-Cloud</p>
                 </div>
@@ -55,6 +55,14 @@
 
     <!-- Main Container -->
     <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <!-- Active Maintenance / Blackout Window Banner -->
+        <div id="active-maintenance-banner" class="hidden bg-amber-950/80 border border-amber-500/70 rounded-xl px-4 py-2.5 text-xs text-amber-200 flex items-center justify-between flex-wrap gap-2 shadow">
+            <div class="flex items-center space-x-2">
+                <i class="fa-solid fa-screwdriver-wrench text-amber-400 animate-pulse"></i>
+                <span id="active-maintenance-text">Active Maintenance / Blackout Window</span>
+            </div>
+            <button type="button" onclick="switchTab('orchestration')" class="px-2.5 py-1 rounded-lg bg-amber-800/80 hover:bg-amber-700 text-amber-100 font-semibold text-[11px]">Manage Blackout Windows</button>
+        </div>
         <!-- Metric Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('jobs')">
@@ -128,7 +136,7 @@
                 <i class="fa-solid fa-folder-open mr-1.5 text-cyan-400"></i> Customers &amp; Defaults
             </button>
             <button id="tab-orchestration-btn" onclick="switchTab('orchestration')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
-                <i class="fa-solid fa-layer-group mr-1.5 text-purple-400"></i> Queues, Holidays &amp; Vars
+                <i class="fa-solid fa-layer-group mr-1.5 text-purple-400"></i> Queues, Holidays, Blackouts &amp; Vars
             </button>
             <button id="tab-security-btn" onclick="switchTab('security')" class="pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center">
                 <i class="fa-solid fa-shield-halved mr-1.5 text-emerald-400"></i> Vault &amp; Access Control
@@ -285,6 +293,8 @@
                         <option value="success">Success</option>
                         <option value="failed">Failed</option>
                         <option value="timeout">Timeout</option>
+                        <option value="cancelled">Cancelled / Killed</option>
+                        <option value="skipped">Skipped (Blackout / Holiday)</option>
                         <option value="missed">Missed (Server Downtime)</option>
                     </select>
                 </div>
@@ -419,6 +429,49 @@
                 </div>
             </div>
 
+            <!-- Maintenance / Blackout Windows Manager -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-2 border-b border-slate-700 pb-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white flex items-center">
+                            <i class="fa-solid fa-ban text-amber-400 mr-2"></i> Maintenance &amp; Patching Blackout Windows
+                        </h3>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Hold or skip due jobs during scheduled server patching or maintenance windows without firing false error alerts. Held jobs release automatically when the window ends.</p>
+                    </div>
+                </div>
+
+                <form onsubmit="handleCreateMaintenanceWindow(event)" class="space-y-2.5 text-xs bg-slate-900/60 p-3.5 rounded-xl border border-slate-700/70">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                        <input type="text" id="mw-form-name" required placeholder="Window Name (e.g. Sun Patching)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                        <select id="mw-form-type" onchange="toggleMaintenanceWindowFields()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                            <option value="weekly">Weekly Recurring</option>
+                            <option value="one_time">One-Time Date Range</option>
+                        </select>
+                        <select id="mw-form-behavior" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                            <option value="hold">Hold &amp; Run When Window Ends</option>
+                            <option value="skip">Skip &amp; Log 'Blackout Skipped'</option>
+                        </select>
+                        <select id="mw-form-customer" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                            <option value="">All Client Folders</option>
+                        </select>
+                        <input type="text" id="mw-form-server" placeholder="Server Filter (e.g. helmsdev02* or blank=All)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                    </div>
+                    <div id="mw-weekly-fields" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input type="text" id="mw-form-days" value="sun" placeholder="Days (e.g. sun or sat,sun)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                        <input type="text" id="mw-form-start-time" value="02:00" placeholder="Start HH:MM (24h)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                        <input type="text" id="mw-form-end-time" value="04:00" placeholder="End HH:MM (24h)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                        <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add Blackout Window</button>
+                    </div>
+                    <div id="mw-onetime-fields" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input type="datetime-local" id="mw-form-start-at" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                        <input type="datetime-local" id="mw-form-end-at" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                        <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add One-Time Blackout</button>
+                    </div>
+                </form>
+
+                <div id="maintenance-list-container" class="space-y-2 text-xs"></div>
+            </div>
+
             <!-- Pre-Setup Global Variables -->
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-700 pb-3">
@@ -498,19 +551,56 @@
                         </button>
                     </div>
 
-                    <form onsubmit="handleCreateUser(event)" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
-                        <input type="text" id="u-form-username" required placeholder="Username" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                        <input type="password" id="u-form-password" required placeholder="Password (min 6)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
-                        <select id="u-form-role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
-                            <option value="operator">operator</option>
-                            <option value="viewer">viewer</option>
-                            <option value="credential_rotator">credential_rotator</option>
-                            <option value="admin">admin</option>
-                        </select>
-                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3 py-1.5 font-semibold">+ Add User</button>
+                    <form onsubmit="handleCreateUser(event)" class="space-y-2 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-700/70">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <input type="text" id="u-form-username" required placeholder="Username or DOMAIN\user" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                            <select id="u-form-provider" onchange="onUserProviderChange()" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                                <option value="local">Local Password</option>
+                                <option value="active_directory">Active Directory (SSO)</option>
+                                <option value="oidc">OIDC / Entra ID</option>
+                            </select>
+                            <input type="password" id="u-form-password" required placeholder="Password (min 6)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200">
+                            <select id="u-form-role" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                                <option value="operator">operator</option>
+                                <option value="viewer">viewer</option>
+                                <option value="credential_rotator">credential_rotator</option>
+                                <option value="admin">admin</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <select id="u-form-scope" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200" title="Optional Client Folder RBAC Scope">
+                                <option value="">Client Scope: All Client Folders (Unrestricted)</option>
+                            </select>
+                            <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3.5 py-1.5 font-semibold shrink-0">+ Add User</button>
+                        </div>
                     </form>
 
                     <div id="users-list-container" class="space-y-1.5 text-xs"></div>
+
+                    <!-- Active Directory / OIDC Group-to-Role & Client Scope Mappings -->
+                    <div class="border-t border-slate-700 pt-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <div class="text-xs font-semibold text-cyan-300"><i class="fa-solid fa-building-shield mr-1"></i> Active Directory &amp; OIDC Group / User Role Mappings</div>
+                            <span id="sso-status-pill" class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 text-[10px]">AD Enabled</span>
+                        </div>
+                        <form onsubmit="handleCreateSsoMapping(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs bg-slate-900/60 p-2.5 rounded-xl border border-slate-700/70">
+                            <select id="sso-map-type" class="sm:col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                                <option value="group">AD / OIDC Group</option>
+                                <option value="user">AD / OIDC User</option>
+                            </select>
+                            <input type="text" id="sso-map-val" required placeholder="e.g. SG-Nexus-Ops or DOMAIN\user" class="sm:col-span-4 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono">
+                            <select id="sso-map-role" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                                <option value="operator">operator</option>
+                                <option value="viewer">viewer</option>
+                                <option value="admin">admin</option>
+                            </select>
+                            <select id="sso-map-scope" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200" title="Client Folder Scope">
+                                <option value="">All Clients</option>
+                            </select>
+                            <button type="submit" class="sm:col-span-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg px-2 py-1.5 font-semibold" title="Add Mapping">+</button>
+                        </form>
+                        <div id="sso-mappings-list-container" class="space-y-1 text-xs"></div>
+                    </div>
 
                     <div class="border-t border-slate-700 pt-3 space-y-2">
                         <div class="text-xs font-semibold text-slate-300">Service API Keys (for Password Rotation &amp; Automation)</div>
@@ -551,7 +641,7 @@
             <div class="bg-gradient-to-r from-slate-800 via-indigo-950/40 to-slate-800 border border-slate-700 rounded-2xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="space-y-1">
                     <div class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-900/80 text-indigo-300 border border-indigo-700 mb-1">
-                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.2.0</span> Enterprise Manual
+                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.3.0</span> Enterprise Manual
                     </div>
                     <h2 class="text-xl font-bold text-white">Documentation, Voice-Narrated Videos &amp; Enterprise Reference</h2>
                     <p class="text-xs text-slate-300 max-w-2xl">
@@ -781,6 +871,26 @@
                                 <td class="px-4 py-2.5">Prevents frequent file-mover or FTP-polling jobs from piling up thousands of logs. Enforces both <b>Max Days Kept</b> and <b>Max Run Iterations Kept</b> automatically after every execution using <b>Job Override &rarr; Client Folder Default &rarr; System Default</b> inheritance (<code>0</code> = Unlimited).</td>
                             </tr>
                             <tr>
+                                <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">DAG Workflow Chains</td>
+                                <td class="px-4 py-2.5 text-slate-400">Optional</td>
+                                <td class="px-4 py-2.5">Trigger downstream jobs automatically <b>On Success</b> (e.g. <i>SFTP Poll &rarr; Import &rarr; Archive</i>) or <b>On Failure/Timeout</b> (e.g. rollback/cleanup), passing <code>$env:PARAM_UPSTREAM_*</code> context with built-in cycle validation.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-amber-300 font-semibold">SLA Watchdog Alerts</td>
+                                <td class="px-4 py-2.5 text-slate-400">Optional</td>
+                                <td class="px-4 py-2.5">Sends Email &amp; SMS alerts if a job runs longer than <b>Long-Running SLA Seconds</b> (without killing it) or has not completed a <code>SUCCESS</code> run by its <b>Daily Completion Deadline (HH:MM)</b>.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-amber-300 font-semibold">Maintenance Blackout Windows</td>
+                                <td class="px-4 py-2.5 text-slate-400">Hold / Skip</td>
+                                <td class="px-4 py-2.5">Weekly or one-time patching windows (global, per Client Folder, or per Server wildcard) that hold due jobs until maintenance ends or skip cleanly with zero false error alerts.</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-emerald-300 font-semibold">AD / OIDC SSO &amp; Folder RBAC</td>
+                                <td class="px-4 py-2.5 text-slate-400">All Folders</td>
+                                <td class="px-4 py-2.5">Authenticate via <b>Active Directory</b> (<code>DOMAIN\user</code>), <b>OIDC</b>, or local RBAC, with optional <b>Client Folder Scopes</b> restricting operators/viewers to specific client folders.</td>
+                            </tr>
+                            <tr>
                                 <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Disk Script vs Inline Code</td>
                                 <td class="px-4 py-2.5 text-slate-400">Hard Drive File</td>
                                 <td class="px-4 py-2.5">Store scripts directly on the hard drive (customer script folder, relative <code>scripts/</code>, or UNC/absolute path) with zero script code stored inside the DB.</td>
@@ -866,7 +976,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <h3 class="text-base font-bold text-white flex items-center gap-2">
                                 <span>About NexusOrchestrator</span>
-                                <span id="help-about-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono text-xs font-semibold">v2.2.0</span>
+                                <span id="help-about-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono text-xs font-semibold">v2.3.0</span>
                             </h3>
                             <p class="text-xs text-slate-400">Platform build information, active cryptographic &amp; runtime capabilities, and version release log</p>
                         </div>
@@ -1269,6 +1379,54 @@ cd C:\NexusOrchestrator
                     <i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Blank log retention fields inherit from Client Folder / System default (<code>30 days / 200 runs</code>). Enter <code>0</code> for unlimited.
                 </div>
 
+                <!-- Multi-Step Workflow Dependencies (DAG Chains) & SLA Watchdogs -->
+                <div class="border border-indigo-800/50 rounded-xl p-3 bg-slate-900/50 space-y-3">
+                    <div class="text-indigo-300 font-semibold flex items-center justify-between flex-wrap gap-1">
+                        <span><i class="fa-solid fa-diagram-project mr-2"></i> Multi-Step Workflow Chains (DAG) &amp; SLA Watchdog Alerts</span>
+                        <span class="text-[10px] text-slate-400">Cycle-checked downstream triggers + non-destructive SLA alerts</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-emerald-300 font-medium mb-1">
+                                <i class="fa-solid fa-circle-check mr-1"></i> On Success &rarr; Trigger Downstream Job(s)
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>On-Success Workflow Chain</strong><br/>Checked jobs are automatically queued when this job exits <code>0</code>. Upstream context (<code>UPSTREAM_JOB_NAME</code>, <code>UPSTREAM_RUN_ID</code>, <code>UPSTREAM_FILE</code>) is passed automatically.</span>
+                                </span>
+                            </label>
+                            <div id="form-on-success-jobs" class="max-h-28 overflow-y-auto flex flex-wrap gap-1.5 bg-slate-900 border border-slate-700 rounded-lg p-2 min-h-[38px]"></div>
+                        </div>
+                        <div>
+                            <label class="block text-rose-300 font-medium mb-1">
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i> On Failure / Timeout &rarr; Trigger Rollback / Cleanup Job(s)
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>On-Failure Workflow Chain</strong><br/>Checked cleanup/recovery jobs are automatically queued if this job fails or times out (after retries are exhausted).</span>
+                                </span>
+                            </label>
+                            <div id="form-on-failure-jobs" class="max-h-28 overflow-y-auto flex flex-wrap gap-1.5 bg-slate-900 border border-slate-700 rounded-lg p-2 min-h-[38px]"></div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 border-t border-slate-800">
+                        <div>
+                            <label class="block text-amber-300 font-medium mb-1">
+                                <i class="fa-solid fa-stopwatch mr-1"></i> Long-Running SLA Warning (Seconds)
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>SLA Duration Watchdog (Non-Destructive)</strong><br/>Sends an Email &amp; SMS warning if the job runs longer than N seconds <b>without killing it</b> (unlike Timeout above). Leave blank to disable.</span>
+                                </span>
+                            </label>
+                            <input type="number" id="form-sla-max-duration" min="1" max="604800" placeholder="Optional (e.g. 900 = warn after 15 mins)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-amber-300 font-medium mb-1">
+                                <i class="fa-regular fa-bell mr-1"></i> Daily SLA Completion Deadline (24h HH:MM)
+                                <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                    <span class="tooltip-box"><strong>Missed-Deadline SLA Watchdog</strong><br/>Sends an Email &amp; SMS alert if this job has not completed a <code>SUCCESS</code> run today by <code>HH:MM</code> local time (respects M&ndash;F weekdays, Holidays, and Blackout Windows).</span>
+                                </span>
+                            </label>
+                            <input type="text" id="form-sla-deadline" placeholder="Optional (e.g. 06:30 or 18:00)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        </div>
+                    </div>
+                </div>
+
                 <div class="border border-rose-800/40 rounded-xl p-3 bg-slate-900/50 space-y-2.5">
                     <div class="text-rose-300 font-semibold flex items-center">
                         <i class="fa-solid fa-bell mr-2"></i> Error Notifications — Email &amp; SMS Text Messaging (Job Override &rarr; Client Fallback)
@@ -1541,15 +1699,31 @@ cd C:\NexusOrchestrator
             <div id="auth-session-info" class="bg-slate-900 border border-slate-700 rounded-lg p-3 space-y-1"></div>
             <form onsubmit="handleLogin(event)" class="space-y-3">
                 <div>
+                    <label class="block text-slate-300 mb-1">Authentication Method</label>
+                    <select id="login-provider" onchange="onLoginProviderChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                        <option value="local">Local Scheduler Account</option>
+                        <option value="active_directory">Active Directory (Windows Domain / LDAP)</option>
+                    </select>
+                </div>
+                <div id="login-domain-wrap" class="hidden">
+                    <label class="block text-cyan-300 mb-1">AD Domain (or include <code>DOMAIN\user</code> below)</label>
+                    <input type="text" id="login-domain" placeholder="e.g. NELNET" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                </div>
+                <div>
                     <label class="block text-slate-300 mb-1">Username</label>
-                    <input type="text" id="login-username" required placeholder="admin, operator, or viewer" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    <input type="text" id="login-username" required placeholder="admin, operator, or DOMAIN\username" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                 </div>
                 <div>
                     <label class="block text-slate-300 mb-1">Password</label>
                     <input type="password" id="login-password" required placeholder="Password" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                 </div>
+                <div id="oidc-login-wrap" class="hidden pt-1">
+                    <a href="/api/auth/oidc/login" id="btn-oidc-login" class="w-full py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white font-semibold flex items-center justify-center">
+                        <i class="fa-brands fa-microsoft mr-2"></i> Sign In with Enterprise OIDC / Entra ID
+                    </a>
+                </div>
                 <div class="text-[11px] text-slate-400">
-                    Default local accounts: <code>admin / Admin123!</code>, <code>operator / Operator123!</code>, <code>viewer / Viewer123!</code>
+                    Local accounts: <code>admin / Admin123!</code>, <code>operator / Operator123!</code>, <code>viewer / Viewer123!</code>
                 </div>
                 <div class="flex justify-between pt-2">
                     <button type="button" onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300">Clear Token</button>
@@ -1564,12 +1738,20 @@ cd C:\NexusOrchestrator
     <!-- ===================================================================== -->
     <div id="log-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl p-6 space-y-4">
-            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
-                <div class="flex items-center space-x-3">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3 gap-2 flex-wrap">
+                <div class="flex items-center space-x-2.5">
                     <h3 id="log-modal-title" class="text-base font-bold text-white">Execution Log</h3>
                     <span id="log-modal-status" class="px-2 py-0.5 rounded text-xs font-semibold">SUCCESS</span>
+                    <span id="log-live-indicator" class="hidden px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-600 text-emerald-300 text-[10px] font-semibold items-center">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-ping"></span>LIVE STREAMING
+                    </span>
                 </div>
-                <button onclick="closeLogModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+                <div class="flex items-center space-x-2">
+                    <button type="button" id="btn-log-cancel-run" onclick="cancelActiveModalRun()" class="hidden px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold items-center shadow">
+                        <i class="fa-solid fa-stop mr-1.5"></i> Stop / Kill Process
+                    </button>
+                    <button onclick="closeLogModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+                </div>
             </div>
 
             <div class="text-xs text-slate-400 grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-900/60 p-3 rounded-lg border border-slate-700/60">
@@ -1584,7 +1766,7 @@ cd C:\NexusOrchestrator
 
             <div class="flex-1 flex flex-col min-h-0 space-y-2">
                 <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Console Output (Secrets Auto-Redacted)</span>
-                <div class="flex-1 overflow-y-auto bg-black/90 border border-slate-700 rounded-xl p-4 font-mono text-xs space-y-3">
+                <div id="log-console-scroll" class="flex-1 overflow-y-auto bg-black/90 border border-slate-700 rounded-xl p-4 font-mono text-xs space-y-3">
                     <div>
                         <div class="text-slate-500 text-[10px] uppercase font-bold mb-1">Standard Output (stdout)</div>
                         <pre id="log-stdout" class="text-emerald-400 whitespace-pre-wrap leading-relaxed select-text">No output captured.</pre>
@@ -1615,7 +1797,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <h3 class="text-base font-bold text-white flex items-center gap-2">
                             <span>About NexusOrchestrator</span>
-                            <span id="about-modal-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-600 text-indigo-300 font-mono text-xs font-bold">v2.2.0</span>
+                            <span id="about-modal-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-600 text-indigo-300 font-mono text-xs font-bold">v2.3.0</span>
                         </h3>
                         <p id="about-modal-subtitle" class="text-[11px] text-slate-400">Enterprise Automation &amp; Multi-Cloud Batch Orchestration Platform</p>
                     </div>
@@ -1632,6 +1814,6 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js?v=2.2.0"></script>
+    <script src="/static/app.js?v=2.3.0"></script>
 </body>
 </html>

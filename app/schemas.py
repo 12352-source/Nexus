@@ -53,12 +53,46 @@ def normalize_sms_list(raw: Optional[str]) -> Optional[str]:
     return ", ".join(normalized)
 
 
+def _normalize_id_list_json(val: Optional[Union[str, List[int]]]) -> Optional[str]:
+    if val is None:
+        return None
+    if isinstance(val, list):
+        cleaned = [int(x) for x in val if str(x).isdigit()]
+        return json.dumps(cleaned) if cleaned else None
+    if isinstance(val, str):
+        s = val.strip()
+        if not s or s == "[]":
+            return None
+        parsed = json.loads(s)
+        if isinstance(parsed, list):
+            cleaned = [int(x) for x in parsed if str(x).isdigit()]
+            return json.dumps(cleaned) if cleaned else None
+    return None
+
+
+def _normalize_hhmm(raw: Optional[str]) -> Optional[str]:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    m = re.match(r"^(\d{1,2}):(\d{2})$", cleaned)
+    if not m:
+        raise ValueError(f"Invalid 24-hour HH:MM time format: '{raw}' (expected e.g. '06:30' or '18:00')")
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        raise ValueError(f"Hour must be 00-23 and minute 00-59: '{raw}'")
+    return f"{hh:02d}:{mm:02d}"
+
+
 # ==============================================================================
-# AUTHENTICATION, USERS, API KEYS & AUDIT SCHEMAS
+# AUTHENTICATION, SSO, USERS, API KEYS & AUDIT SCHEMAS
 # ==============================================================================
 class LoginRequest(BaseModel):
     username: str
     password: str
+    auth_provider: str = Field("local", description="'local' or 'active_directory'")
+    domain: Optional[str] = Field(None, description="Optional Active Directory domain (e.g. 'NELNET')")
 
 
 class LoginResponse(BaseModel):
@@ -67,14 +101,18 @@ class LoginResponse(BaseModel):
     username: str
     full_name: Optional[str] = None
     role: str
+    auth_provider: str = "local"
+    allowed_customer_ids: List[int] = []
     permissions: List[str]
 
 
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=2, max_length=80)
     full_name: Optional[str] = None
-    password: str = Field(..., min_length=6)
+    password: Optional[str] = Field(None, description="Required for local users; optional for pre-provisioned AD/OIDC accounts")
     role: str = Field("viewer", description="'admin', 'operator', 'viewer', 'credential_rotator'")
+    auth_provider: str = Field("local", description="'local', 'active_directory', or 'oidc'")
+    allowed_customer_ids: Optional[Union[str, List[int]]] = Field(None, description="Optional Client Folder ID scope (empty/None = All Folders)")
     is_active: bool = True
 
     @field_validator("role")
@@ -86,12 +124,33 @@ class UserCreate(BaseModel):
             raise ValueError(f"role must be one of {allowed}")
         return v
 
+    @field_validator("auth_provider")
+    @classmethod
+    def validate_provider(cls, v: str) -> str:
+        v = (v or "local").lower().strip()
+        allowed = {"local", "active_directory", "oidc"}
+        if v not in allowed:
+            raise ValueError(f"auth_provider must be one of {allowed}")
+        return v
+
+    @field_validator("allowed_customer_ids")
+    @classmethod
+    def validate_user_cust_scope(cls, v):
+        return _normalize_id_list_json(v)
+
 
 class UserUpdate(BaseModel):
     full_name: Optional[str] = None
     password: Optional[str] = None
     role: Optional[str] = None
+    auth_provider: Optional[str] = None
+    allowed_customer_ids: Optional[Union[str, List[int]]] = None
     is_active: Optional[bool] = None
+
+    @field_validator("allowed_customer_ids")
+    @classmethod
+    def validate_user_update_cust_scope(cls, v):
+        return _normalize_id_list_json(v)
 
 
 class UserResponse(BaseModel):
@@ -99,6 +158,55 @@ class UserResponse(BaseModel):
     username: str
     full_name: Optional[str] = None
     role: str
+    auth_provider: str = "local"
+    allowed_customer_ids: Optional[str] = None
+    is_active: bool
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class DirectoryRoleMappingCreate(BaseModel):
+    provider: str = Field("active_directory", description="'active_directory' or 'oidc'")
+    match_type: str = Field("group", description="'group' (AD Security Group / OIDC Group) or 'user' (DOMAIN\\user / UPN / email)")
+    match_value: str = Field(..., min_length=1, max_length=255, description="e.g. 'SG-Nexus-Operators', 'NELNET\\SG-Admins', or 'NELNET\\jdoe'")
+    role: str = Field("operator", description="'admin', 'operator', 'viewer', 'credential_rotator'")
+    allowed_customer_ids: Optional[Union[str, List[int]]] = Field(None, description="Optional Client Folder scope (None/empty = All Folders)")
+    description: Optional[str] = None
+    is_active: bool = True
+
+    @field_validator("role")
+    @classmethod
+    def validate_map_role(cls, v: str) -> str:
+        v = v.lower().strip()
+        allowed = {"admin", "operator", "viewer", "credential_rotator"}
+        if v not in allowed:
+            raise ValueError(f"role must be one of {allowed}")
+        return v
+
+    @field_validator("match_type")
+    @classmethod
+    def validate_match_type(cls, v: str) -> str:
+        v = v.lower().strip()
+        if v not in {"group", "user"}:
+            raise ValueError("match_type must be 'group' or 'user'")
+        return v
+
+    @field_validator("allowed_customer_ids")
+    @classmethod
+    def validate_map_scope(cls, v):
+        return _normalize_id_list_json(v)
+
+
+class DirectoryRoleMappingResponse(BaseModel):
+    id: int
+    provider: str
+    match_type: str
+    match_value: str
+    role: str
+    allowed_customer_ids: Optional[str] = None
+    description: Optional[str] = None
     is_active: bool
     created_at: datetime
 
@@ -109,6 +217,12 @@ class UserResponse(BaseModel):
 class ApiKeyCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     role: str = Field("credential_rotator", description="'admin', 'operator', 'viewer', 'credential_rotator'")
+    allowed_customer_ids: Optional[Union[str, List[int]]] = None
+
+    @field_validator("allowed_customer_ids")
+    @classmethod
+    def validate_ak_scope(cls, v):
+        return _normalize_id_list_json(v)
 
 
 class ApiKeyCreatedResponse(BaseModel):
@@ -117,6 +231,7 @@ class ApiKeyCreatedResponse(BaseModel):
     key_prefix: str
     raw_api_key: str
     role: str
+    allowed_customer_ids: Optional[str] = None
     created_at: datetime
 
 
@@ -125,6 +240,7 @@ class ApiKeyResponse(BaseModel):
     name: str
     key_prefix: str
     role: str
+    allowed_customer_ids: Optional[str] = None
     is_active: bool
     last_used_at: Optional[datetime] = None
     created_at: datetime
@@ -271,6 +387,85 @@ class HolidayCalendarResponse(BaseModel):
     description: Optional[str] = None
     created_at: datetime
     dates: List[HolidayDateResponse] = []
+
+    class Config:
+        from_attributes = True
+
+
+class MaintenanceWindowCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: Optional[str] = None
+    window_type: str = Field("weekly", description="'weekly' or 'one_time'")
+    start_at: Optional[datetime] = None
+    end_at: Optional[datetime] = None
+    days_of_week: Optional[str] = Field("sun", description="e.g. 'sun' or 'sat,sun' for weekly windows")
+    start_time: Optional[str] = Field("02:00", description="24h HH:MM start time for weekly windows")
+    end_time: Optional[str] = Field("04:00", description="24h HH:MM end time for weekly windows")
+    customer_id: Optional[int] = Field(None, description="Optional Customer Folder ID (None = All Clients)")
+    target_server_pattern: Optional[str] = Field(None, description="Optional wildcard server filter e.g. 'helmsdev02*'")
+    behavior: str = Field("hold", description="'hold' (defer until end) or 'skip' (skip and log)")
+    is_active: bool = True
+
+    @field_validator("window_type")
+    @classmethod
+    def validate_mw_type(cls, v: str) -> str:
+        v = v.lower().strip()
+        if v not in {"weekly", "one_time"}:
+            raise ValueError("window_type must be 'weekly' or 'one_time'")
+        return v
+
+    @field_validator("behavior")
+    @classmethod
+    def validate_mw_behavior(cls, v: str) -> str:
+        v = v.lower().strip()
+        if v not in {"hold", "skip"}:
+            raise ValueError("behavior must be 'hold' or 'skip'")
+        return v
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def validate_mw_times(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_hhmm(v)
+
+
+class MaintenanceWindowUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    window_type: Optional[str] = None
+    start_at: Optional[datetime] = None
+    end_at: Optional[datetime] = None
+    days_of_week: Optional[str] = None
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
+    customer_id: Optional[int] = None
+    target_server_pattern: Optional[str] = None
+    behavior: Optional[str] = None
+    is_active: Optional[bool] = None
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def validate_mw_upd_times(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_hhmm(v)
+
+
+class MaintenanceWindowResponse(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    window_type: str
+    start_at: Optional[datetime] = None
+    end_at: Optional[datetime] = None
+    days_of_week: Optional[str] = None
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
+    customer_id: Optional[int] = None
+    customer_name: Optional[str] = None
+    customer_code: Optional[str] = None
+    target_server_pattern: Optional[str] = None
+    behavior: str
+    is_active: bool
+    is_currently_active: bool = False
+    created_at: datetime
 
     class Config:
         from_attributes = True
@@ -460,6 +655,34 @@ class JobBase(BaseModel):
         le=100000,
         description="Job override max finished runs kept (None=Inherit Client/System default, 0=Unlimited)",
     )
+    on_success_job_ids: Optional[Union[str, List[int]]] = Field(
+        None,
+        description="Downstream Job IDs automatically triggered when this job succeeds",
+    )
+    on_failure_job_ids: Optional[Union[str, List[int]]] = Field(
+        None,
+        description="Downstream rollback/cleanup Job IDs triggered when this job fails/times out",
+    )
+    sla_max_duration_seconds: Optional[int] = Field(
+        None,
+        ge=1,
+        le=604800,
+        description="SLA warning threshold in seconds (alerts via Email/SMS if job runs longer, without killing it)",
+    )
+    sla_deadline_time: Optional[str] = Field(
+        None,
+        description="Daily 24h HH:MM SLA completion deadline (alerts via Email/SMS if job has not succeeded today by HH:MM)",
+    )
+
+    @field_validator("on_success_job_ids", "on_failure_job_ids")
+    @classmethod
+    def validate_dag_ids(cls, v):
+        return _normalize_id_list_json(v)
+
+    @field_validator("sla_deadline_time")
+    @classmethod
+    def validate_job_sla_deadline(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_hhmm(v)
 
     @field_validator("alert_email")
     @classmethod
@@ -543,6 +766,20 @@ class JobUpdate(BaseModel):
     alert_sms: Optional[str] = None
     log_retention_days: Optional[int] = Field(None, ge=0, le=3650)
     log_retention_max_runs: Optional[int] = Field(None, ge=0, le=100000)
+    on_success_job_ids: Optional[Union[str, List[int]]] = None
+    on_failure_job_ids: Optional[Union[str, List[int]]] = None
+    sla_max_duration_seconds: Optional[int] = Field(None, ge=1, le=604800)
+    sla_deadline_time: Optional[str] = None
+
+    @field_validator("on_success_job_ids", "on_failure_job_ids")
+    @classmethod
+    def validate_upd_dag_ids(cls, v):
+        return _normalize_id_list_json(v)
+
+    @field_validator("sla_deadline_time")
+    @classmethod
+    def validate_upd_sla_deadline(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_hhmm(v)
 
     @field_validator("alert_email")
     @classmethod
@@ -591,6 +828,8 @@ class JobRunResponse(BaseModel):
     stdout: Optional[str] = None
     stderr: Optional[str] = None
     error_message: Optional[str] = None
+    sla_alert_sent: bool = False
+    parent_run_id: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -615,6 +854,9 @@ class JobResponse(JobBase):
     effective_log_retention_days: int = 30
     effective_log_retention_max_runs: int = 200
     log_retention_source: str = "system"
+    on_success_job_names: List[str] = []
+    on_failure_job_names: List[str] = []
+    upstream_job_names: List[str] = []
     effective_queue_name: Optional[str] = None
     effective_server: Optional[str] = None
 
@@ -654,6 +896,11 @@ class SystemStatusResponse(BaseModel):
     sms_configured: bool = False
     default_log_retention_days: int = 30
     default_log_retention_max_runs: int = 200
+    maintenance_windows_count: int = 0
+    active_maintenance_windows: List[str] = []
+    ad_auth_enabled: bool = True
+    oidc_enabled: bool = False
+    future_roadmap: List[Dict[str, str]] = []
     encryption_cipher: str = "AES-256-GCM (Envelope DEK + HKDF-SHA512)"
     key_protection: str = "256-bit Master Key"
     platform: str

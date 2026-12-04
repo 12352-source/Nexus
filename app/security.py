@@ -8,9 +8,10 @@ import logging
 import os
 import platform
 import secrets
+import subprocess
 import sys
 import time
-from typing import Optional, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
@@ -87,9 +88,24 @@ if IS_WINDOWS:
 
     _kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     _kernel32.LocalFree.restype = ctypes.c_void_p
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+
+    _advapi32 = ctypes.windll.advapi32
+    _advapi32.LogonUserW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    _advapi32.LogonUserW.restype = wintypes.BOOL
 
     _CRYPTPROTECT_UI_FORBIDDEN = 0x01
     _CRYPTPROTECT_LOCAL_MACHINE = 0x04
+    _LOGON32_LOGON_NETWORK = 3
+    _LOGON32_PROVIDER_DEFAULT = 0
 
 
 def dpapi_protect_bytes(raw_bytes: bytes) -> str:
@@ -501,10 +517,190 @@ class Principal:
     username: str
     role: str
     auth_method: str  # "bearer", "api_key", "dev_default"
+    auth_provider: str = "local"
+    allowed_customer_ids: Optional[Set[int]] = None  # None = Unrestricted access to all Client Folders
 
     def has_permission(self, perm: str) -> bool:
         allowed = ROLE_PERMISSIONS.get(self.role, set())
         return perm in allowed
+
+    @property
+    def is_customer_scoped(self) -> bool:
+        return self.allowed_customer_ids is not None
+
+    def can_access_customer(self, customer_id: Optional[int]) -> bool:
+        if self.allowed_customer_ids is None:
+            return True
+        return customer_id is not None and customer_id in self.allowed_customer_ids
+
+
+def _parse_scope_set(raw_json: Optional[str]) -> Optional[Set[int]]:
+    if not raw_json:
+        return None
+    try:
+        parsed = json.loads(raw_json)
+        if isinstance(parsed, list):
+            ids = {int(x) for x in parsed if str(x).isdigit()}
+            return ids if ids else None
+    except Exception:
+        pass
+    return None
+
+
+def authenticate_active_directory(
+    username_input: str,
+    password: str,
+    explicit_domain: Optional[str] = None,
+) -> Tuple[bool, str, str, List[str], str]:
+    """
+    Authenticates an Active Directory account using:
+      1. Native Windows Win32 LogonUserW (advapi32.dll) + ADSI group lookup on domain-joined Windows Servers, OR
+      2. Standard LDAP bind if AD_LDAP_URL is configured (with optional ldap3).
+    Returns (authenticated_ok, canonical_username, display_name, ad_groups, detail_message).
+    """
+    if not password:
+        return False, username_input, username_input, [], "Password cannot be empty."
+
+    raw = username_input.strip()
+    domain = (explicit_domain or "").strip()
+    sam_user = raw
+
+    if "\\" in raw:
+        domain, sam_user = raw.split("\\", 1)
+    elif "@" in raw and not domain:
+        sam_user, domain = raw.split("@", 1)
+    elif not domain and settings.AD_DEFAULT_DOMAIN:
+        domain = settings.AD_DEFAULT_DOMAIN
+
+    canonical = f"{domain.upper()}\\{sam_user}" if domain else sam_user
+
+    # Path A: Native Windows LogonUserW (zero external dependencies on Windows Server!)
+    if IS_WINDOWS and not settings.AD_LDAP_URL:
+        token_handle = wintypes.HANDLE()
+        dom_arg = domain if domain else "."
+        ok = _advapi32.LogonUserW(
+            sam_user,
+            dom_arg,
+            password,
+            _LOGON32_LOGON_NETWORK,
+            _LOGON32_PROVIDER_DEFAULT,
+            ctypes.byref(token_handle),
+        )
+        if not ok:
+            err = ctypes.get_last_error()
+            return False, canonical, sam_user, [], f"Active Directory LogonUserW rejected credentials (winerr={err})."
+        if token_handle:
+            _kernel32.CloseHandle(token_handle)
+
+        groups: List[str] = []
+        display_name = canonical
+        try:
+            env = os.environ.copy()
+            env["_NX_AD_SAM"] = sam_user
+            ps_cmd = (
+                "$ErrorActionPreference='Stop'; "
+                "$s = New-Object System.DirectoryServices.DirectorySearcher(\"(sAMAccountName=$($env:_NX_AD_SAM))\"); "
+                "[void]$s.PropertiesToLoad.Add('displayName'); [void]$s.PropertiesToLoad.Add('memberOf'); "
+                "$r = $s.FindOne(); if ($r) { "
+                "$dn = ($r.Properties['displayname'] | Select-Object -First 1); "
+                "$grps = @($r.Properties['memberof'] | ForEach-Object { if ($_ -match 'CN=([^,]+)') { $Matches[1] } }); "
+                "@{ display_name = [string]$dn; groups = $grps } | ConvertTo-Json -Compress }"
+            )
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=4,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                ad_info = json.loads(proc.stdout.strip())
+                if ad_info.get("display_name"):
+                    display_name = str(ad_info["display_name"])
+                raw_groups = ad_info.get("groups") or []
+                if isinstance(raw_groups, str):
+                    raw_groups = [raw_groups]
+                for g in raw_groups:
+                    groups.append(str(g))
+                    if domain:
+                        groups.append(f"{domain.upper()}\\{g}")
+        except Exception as grp_err:
+            logger.debug(f"AD group lookup skipped/warning for {canonical}: {grp_err}")
+
+        return True, canonical, display_name, groups, "Authenticated via Windows Active Directory (LogonUserW)."
+
+    # Path B: LDAP / LDAPS bind (cross-platform or explicit AD_LDAP_URL)
+    if settings.AD_LDAP_URL:
+        try:
+            import ldap3  # type: ignore
+            server = ldap3.Server(settings.AD_LDAP_URL, get_info=ldap3.NONE)
+            bind_user = f"{domain}\\{sam_user}" if (domain and "." not in domain) else (f"{sam_user}@{domain}" if domain else sam_user)
+            conn = ldap3.Connection(server, user=bind_user, password=password, auto_bind=True)
+            conn.unbind()
+            return True, canonical, canonical, [], f"Authenticated via LDAP ({settings.AD_LDAP_URL})."
+        except ImportError:
+            return False, canonical, sam_user, [], "Install 'ldap3' package to use AD_LDAP_URL on non-Windows hosts."
+        except Exception as ldap_err:
+            return False, canonical, sam_user, [], f"LDAP bind failed: {ldap_err}"
+
+    return False, canonical, sam_user, [], "Active Directory authentication requires a Windows host or AD_LDAP_URL configured."
+
+
+def resolve_directory_role_and_scope(
+    db: Session,
+    provider: str,
+    canonical_username: str,
+    groups: List[str],
+    upn_or_email: Optional[str] = None,
+) -> Optional[Tuple[str, Optional[List[int]]]]:
+    """
+    Matches authenticated AD/OIDC user & groups against DirectoryRoleMapping rules.
+    Returns (highest_role, merged_allowed_customer_ids_or_None_for_all), or None if no mapping matched.
+    """
+    from app.models import DirectoryRoleMapping
+
+    role_rank = {"viewer": 1, "credential_rotator": 2, "operator": 3, "admin": 4}
+    mappings = db.query(DirectoryRoleMapping).filter(
+        DirectoryRoleMapping.provider == provider,
+        DirectoryRoleMapping.is_active == True,
+    ).all()
+
+    user_candidates = {canonical_username.lower()}
+    if "\\" in canonical_username:
+        user_candidates.add(canonical_username.split("\\", 1)[1].lower())
+    if upn_or_email:
+        user_candidates.add(upn_or_email.lower())
+        if "@" in upn_or_email:
+            user_candidates.add(upn_or_email.split("@", 1)[0].lower())
+
+    group_candidates = {g.lower() for g in (groups or [])}
+    for g in list(group_candidates):
+        if "\\" in g:
+            group_candidates.add(g.split("\\", 1)[1])
+
+    matched_rules: List[DirectoryRoleMapping] = []
+    for m in mappings:
+        val_low = m.match_value.strip().lower()
+        if m.match_type == "user" and val_low in user_candidates:
+            matched_rules.append(m)
+        elif m.match_type == "group" and val_low in group_candidates:
+            matched_rules.append(m)
+
+    if not matched_rules:
+        if provider == "active_directory" and settings.AD_AUTO_PROVISION_DEFAULT_ROLE in role_rank:
+            return settings.AD_AUTO_PROVISION_DEFAULT_ROLE, None
+        return None
+
+    best_role = max((r.role for r in matched_rules), key=lambda r: role_rank.get(r, 0))
+    unrestricted = any(not r.get_allowed_customer_ids_list() for r in matched_rules)
+    if unrestricted:
+        return best_role, None
+
+    merged_ids: Set[int] = set()
+    for r in matched_rules:
+        merged_ids.update(r.get_allowed_customer_ids_list())
+    return best_role, sorted(merged_ids) if merged_ids else None
 
 
 def is_auth_enforced(db: Session) -> bool:
@@ -534,6 +730,8 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
             username=f"apikey:{key_rec.name}",
             role=key_rec.role,
             auth_method="api_key",
+            auth_provider="api_key",
+            allowed_customer_ids=_parse_scope_set(key_rec.allowed_customer_ids),
         )
 
     # 2. Check Authorization: Bearer <token>
@@ -551,6 +749,8 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
             username=user.username,
             role=user.role,
             auth_method="bearer",
+            auth_provider=user.auth_provider or "local",
+            allowed_customer_ids=_parse_scope_set(user.allowed_customer_ids),
         )
 
     # 3. Check if strict authentication is enforced

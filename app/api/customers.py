@@ -37,8 +37,11 @@ def list_customers(
     principal: Principal = Depends(require_permission("view")),
     db: Session = Depends(get_db),
 ):
-    # Put Generic folder first, then alphabetical
-    customers = db.query(Customer).order_by(Customer.is_generic.desc(), Customer.name.asc()).all()
+    # Put Generic folder first, then alphabetical; respect Client Folder RBAC scope if restricted
+    query = db.query(Customer)
+    if principal.is_customer_scoped:
+        query = query.filter(Customer.id.in_(principal.allowed_customer_ids or set()))
+    customers = query.order_by(Customer.is_generic.desc(), Customer.name.asc()).all()
     return [_to_customer_resp(db, c) for c in customers]
 
 
@@ -49,6 +52,8 @@ def create_customer(
     principal: Principal = Depends(require_permission("manage_customers")),
     db: Session = Depends(get_db),
 ):
+    if principal.is_customer_scoped:
+        raise HTTPException(status_code=403, detail="Client-scoped accounts cannot create new top-level Client Folders.")
     code_upper = cust_in.code.strip().upper()
     if db.query(Customer).filter((Customer.name == cust_in.name) | (Customer.code == code_upper)).first():
         raise HTTPException(status_code=400, detail="Customer name or code already exists.")
@@ -80,6 +85,8 @@ def update_customer(
     cust = db.query(Customer).filter(Customer.id == customer_id).first()
     if not cust:
         raise HTTPException(status_code=404, detail="Customer folder not found.")
+    if not principal.can_access_customer(cust.id):
+        raise HTTPException(status_code=403, detail="Access denied: outside your assigned Client Folder scope.")
 
     updates = cust_in.model_dump(exclude_unset=True)
     if "code" in updates and updates["code"]:
@@ -110,6 +117,8 @@ def toggle_customer_pause(
     cust = db.query(Customer).filter(Customer.id == customer_id).first()
     if not cust:
         raise HTTPException(status_code=404, detail="Customer folder not found.")
+    if not principal.can_access_customer(cust.id):
+        raise HTTPException(status_code=403, detail="Access denied: outside your assigned Client Folder scope.")
     cust.is_paused = not cust.is_paused
     db.commit()
     db.refresh(cust)
@@ -132,6 +141,8 @@ def delete_customer(
     cust = db.query(Customer).filter(Customer.id == customer_id).first()
     if not cust:
         raise HTTPException(status_code=404, detail="Customer folder not found.")
+    if not principal.can_access_customer(cust.id):
+        raise HTTPException(status_code=403, detail="Access denied: outside your assigned Client Folder scope.")
     if cust.is_generic or cust.code == "GENERIC":
         raise HTTPException(status_code=400, detail="The built-in Generic support folder cannot be deleted.")
 

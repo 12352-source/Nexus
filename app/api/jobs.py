@@ -1,9 +1,10 @@
-from typing import List, Optional
+import json
+from typing import Dict, List, Optional, Set
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Job, Customer, BatchQueue
+from app.models import Job, JobRun, Customer, BatchQueue
 from app.notifications import (
     resolve_alert_recipients, resolve_sms_recipients,
     send_test_alert_email_for_job, send_test_alert_sms_for_job
@@ -15,7 +16,78 @@ from app.security import Principal, require_permission, log_audit_event
 router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
 
 
-def _enrich_job_response(db: Session, job: Job) -> JobResponse:
+def _assert_job_scope(principal: Principal, customer_id: Optional[int]) -> None:
+    if not principal.can_access_customer(customer_id):
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied: job belongs to a Client Folder outside your assigned RBAC scope.",
+        )
+
+
+def _parse_id_list(raw: Optional[str]) -> List[int]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [int(x) for x in parsed if str(x).isdigit()]
+    except Exception:
+        pass
+    return []
+
+
+def _validate_no_dag_cycle(
+    db: Session,
+    source_job_id: Optional[int],
+    on_success_json: Optional[str],
+    on_failure_json: Optional[str],
+) -> None:
+    """Verifies downstream job IDs exist and prevents self-loops or directed cycles (A -> B -> A)."""
+    direct_targets = set(_parse_id_list(on_success_json)) | set(_parse_id_list(on_failure_json))
+    if not direct_targets:
+        return
+
+    all_jobs = db.query(Job).all()
+    job_by_id: Dict[int, Job] = {j.id: j for j in all_jobs}
+
+    for tid in direct_targets:
+        if source_job_id is not None and tid == source_job_id:
+            raise HTTPException(status_code=400, detail="Workflow error: a job cannot trigger itself.")
+        if tid not in job_by_id:
+            raise HTTPException(status_code=400, detail=f"Downstream workflow job ID {tid} does not exist.")
+
+    if source_job_id is None:
+        return
+
+    adj: Dict[int, Set[int]] = {}
+    for j in all_jobs:
+        if j.id == source_job_id:
+            adj[j.id] = set(direct_targets)
+        else:
+            adj[j.id] = set(j.get_on_success_job_ids_list()) | set(j.get_on_failure_job_ids_list())
+
+    def _find_cycle_back_to_source(curr: int, path: List[int], visited: Set[int]) -> Optional[List[int]]:
+        for nxt in adj.get(curr, set()):
+            if nxt == source_job_id:
+                return path + [nxt]
+            if nxt not in visited:
+                visited.add(nxt)
+                found = _find_cycle_back_to_source(nxt, path + [nxt], visited)
+                if found:
+                    return found
+        return None
+
+    for start_target in direct_targets:
+        cycle_path = _find_cycle_back_to_source(start_target, [source_job_id, start_target], {start_target})
+        if cycle_path:
+            names = [job_by_id[jid].name if jid in job_by_id else f"#{jid}" for jid in cycle_path]
+            raise HTTPException(
+                status_code=400,
+                detail=f"Workflow dependency cycle detected: {' -> '.join(names)}",
+            )
+
+
+def _enrich_job_response(db: Session, job: Job, all_jobs_map: Optional[Dict[int, Job]] = None) -> JobResponse:
     resp = JobResponse.model_validate(job)
     if job.runs:
         resp.latest_run = JobRunResponse.model_validate(job.runs[0])
@@ -42,6 +114,15 @@ def _enrich_job_response(db: Session, job: Job) -> JobResponse:
     resp.effective_log_retention_max_runs = eff_max_runs
     resp.log_retention_source = ret_source
 
+    jmap = all_jobs_map if all_jobs_map is not None else {j.id: j for j in db.query(Job).all()}
+    resp.on_success_job_names = [jmap[tid].name for tid in job.get_on_success_job_ids_list() if tid in jmap]
+    resp.on_failure_job_names = [jmap[tid].name for tid in job.get_on_failure_job_ids_list() if tid in jmap]
+    resp.upstream_job_names = [
+        other.name
+        for other in jmap.values()
+        if other.id != job.id and (job.id in other.get_on_success_job_ids_list() or job.id in other.get_on_failure_job_ids_list())
+    ]
+
     eff_q_id = job.queue_id or (cust.default_queue_id if cust else None)
     if eff_q_id:
         q = db.query(BatchQueue).filter(BatchQueue.id == eff_q_id).first()
@@ -64,6 +145,8 @@ def list_jobs(
     db: Session = Depends(get_db),
 ):
     query = db.query(Job)
+    if principal.is_customer_scoped:
+        query = query.filter(Job.customer_id.in_(principal.allowed_customer_ids or set()))
     if is_enabled is not None:
         query = query.filter(Job.is_enabled == is_enabled)
     if script_type:
@@ -74,7 +157,8 @@ def list_jobs(
         query = query.filter(Job.queue_id == queue_id)
 
     jobs = query.order_by(Job.id.asc()).all()
-    return [_enrich_job_response(db, job) for job in jobs]
+    jmap = {j.id: j for j in db.query(Job).all()}
+    return [_enrich_job_response(db, job, jmap) for job in jobs]
 
 
 @router.post("", response_model=JobResponse, status_code=201)
@@ -93,6 +177,9 @@ def create_job(
         generic_cust = db.query(Customer).filter(Customer.code == "GENERIC").first()
         if generic_cust:
             job_data["customer_id"] = generic_cust.id
+
+    _assert_job_scope(principal, job_data.get("customer_id"))
+    _validate_no_dag_cycle(db, None, job_data.get("on_success_job_ids"), job_data.get("on_failure_job_ids"))
 
     job = Job(**job_data)
     db.add(job)
@@ -121,6 +208,7 @@ def get_job(
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
     return _enrich_job_response(db, job)
 
 
@@ -135,8 +223,15 @@ def update_job(
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
 
     update_data = job_in.model_dump(exclude_unset=True)
+    if "customer_id" in update_data:
+        _assert_job_scope(principal, update_data["customer_id"])
+
+    next_succ = update_data.get("on_success_job_ids", job.on_success_job_ids)
+    next_fail = update_data.get("on_failure_job_ids", job.on_failure_job_ids)
+    _validate_no_dag_cycle(db, job.id, next_succ, next_fail)
 
     if "name" in update_data and update_data["name"] != job.name:
         existing = db.query(Job).filter(Job.name == update_data["name"]).first()
@@ -172,6 +267,7 @@ def delete_job(
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
 
     j_name = job.name
     db.delete(job)
@@ -196,6 +292,7 @@ async def trigger_job(
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
 
     runtime_params = trigger_req.runtime_params if trigger_req else None
 
@@ -236,6 +333,7 @@ def toggle_job(
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
 
     job.is_enabled = not job.is_enabled
     if job.is_enabled and job.schedule_type in ("cron", "interval", "daily"):
@@ -264,15 +362,60 @@ async def trigger_misfire_recovery_scan(
     return {"status": "ok", **summary}
 
 
+@router.post("/check-slas")
+async def trigger_sla_watchdog_scan(
+    principal: Principal = Depends(require_permission("operate")),
+):
+    """Evaluates Long-Running Duration and Daily Completion Deadline SLA watchdogs immediately."""
+    summary = await scheduler_engine.check_sla_watchdogs_now()
+    return {"status": "ok", **summary}
+
+
+@router.post("/{job_id}/cancel")
+async def cancel_job_active_runs(
+    job_id: int,
+    request: Request,
+    principal: Principal = Depends(require_permission("operate")),
+    db: Session = Depends(get_db),
+):
+    """Stops/cancels any currently running or queued execution of this job."""
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
+
+    active_runs = db.query(JobRun).filter(
+        JobRun.job_id == job_id,
+        JobRun.status.in_(["running", "queued"]),
+    ).order_by(JobRun.id.desc()).all()
+
+    if not active_runs:
+        raise HTTPException(status_code=400, detail=f"Job '{job.name}' has no active running or queued execution.")
+
+    outcomes = []
+    for r in active_runs:
+        out = await scheduler_engine.cancel_run(r.id, actor=principal.username)
+        outcomes.append(out)
+        log_audit_event(
+            db, principal, "JOB_RUN_CANCELLED", "job_run", f"{job.name} (#{r.id})",
+            out.get("detail"),
+            request.client.host if request.client else None,
+        )
+    return {"status": "ok", "cancelled_runs": outcomes}
+
+
 @router.post("/{job_id}/test-alert-email")
 async def trigger_test_alert_email(
     job_id: int,
     principal: Principal = Depends(require_permission("operate")),
+    db: Session = Depends(get_db),
 ):
     """Verifies Job -> Client fallback email resolution and sends a test alert email if SMTP is configured."""
-    outcome = await send_test_alert_email_for_job(job_id)
-    if outcome.get("error") == "Job not found":
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
+    outcome = await send_test_alert_email_for_job(job_id)
     return outcome
 
 
@@ -280,9 +423,12 @@ async def trigger_test_alert_email(
 async def trigger_test_alert_sms(
     job_id: int,
     principal: Principal = Depends(require_permission("operate")),
+    db: Session = Depends(get_db),
 ):
     """Verifies Job -> Client fallback SMS resolution and sends a test text message if SMS gateway is configured."""
-    outcome = await send_test_alert_sms_for_job(job_id)
-    if outcome.get("error") == "Job not found":
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    _assert_job_scope(principal, job.customer_id)
+    outcome = await send_test_alert_sms_for_job(job_id)
     return outcome

@@ -1,28 +1,34 @@
 from contextlib import asynccontextmanager
+import asyncio
+import json
 import os
 import platform
 import sys
 import logging
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.database import init_db, get_db
-from app.scheduler import scheduler_engine
-from app.executor import find_powershell_executable, find_bash_executable, find_perl_executable
-from app.models import Job, JobRun, Customer, BatchQueue, Credential
+from app.database import init_db, get_db, get_db_context
+from app.scheduler import scheduler_engine, list_active_maintenance_window_names
+from app.executor import (
+    find_powershell_executable, find_bash_executable, find_perl_executable,
+    get_live_run_session, get_live_run_snapshot
+)
+from app.models import Job, JobRun, Customer, BatchQueue, Credential, MaintenanceWindow
 from app.notifications import is_smtp_ready, is_sms_ready
 from app.schemas import SystemStatusResponse
 from app.security import is_auth_enforced, vault_crypto
-from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY
+from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY, FUTURE_ROADMAP
 from app.api.jobs import router as jobs_router
 from app.api.runs import router as runs_router
 from app.api.customers import router as customers_router
 from app.api.queues import router as queues_router
 from app.api.holidays import router as holidays_router
+from app.api.maintenance import router as maintenance_router
 from app.api.variables import router as variables_router
 from app.api.credentials import router as credentials_router
 from app.api.auth import router as auth_router, agent_router
@@ -70,6 +76,7 @@ app.include_router(runs_router)
 app.include_router(customers_router)
 app.include_router(queues_router)
 app.include_router(holidays_router)
+app.include_router(maintenance_router)
 app.include_router(variables_router)
 app.include_router(credentials_router)
 app.include_router(auth_router)
@@ -139,6 +146,8 @@ def get_system_status(db: Session = Depends(get_db)):
     customers_cnt = db.query(Customer).count()
     queues_cnt = db.query(BatchQueue).count()
     creds_cnt = db.query(Credential).count()
+    mw_cnt = db.query(MaintenanceWindow).count()
+    active_mws = list_active_maintenance_window_names(db)
 
     is_windows = platform.system().lower() == "windows"
     ps_detected = find_powershell_executable() is not None
@@ -165,6 +174,11 @@ def get_system_status(db: Session = Depends(get_db)):
         sms_configured=is_sms_ready(db),
         default_log_retention_days=settings.LOG_RETENTION_DAYS,
         default_log_retention_max_runs=settings.LOG_RETENTION_MAX_RUNS_PER_JOB,
+        maintenance_windows_count=mw_cnt,
+        active_maintenance_windows=active_mws,
+        ad_auth_enabled=settings.AD_AUTH_ENABLED,
+        oidc_enabled=bool(settings.OIDC_ENABLED and settings.OIDC_ISSUER_URL and settings.OIDC_CLIENT_ID),
+        future_roadmap=FUTURE_ROADMAP,
         encryption_cipher="AES-256-GCM (Envelope DEK + HKDF-SHA512)",
         key_protection=vault_crypto.key_protection_mode,
         platform=f"{platform.system()} {platform.release()} ({platform.machine()})",
@@ -174,3 +188,54 @@ def get_system_status(db: Session = Depends(get_db)):
         bash_detected=find_bash_executable() is not None,
         perl_detected=find_perl_executable() is not None,
     )
+
+
+@app.websocket("/ws/runs/{run_id}")
+async def websocket_live_run_console(websocket: WebSocket, run_id: int):
+    """Real-time WebSocket stream pushing stdout/stderr chunks while a job executes."""
+    await websocket.accept()
+    last_seq = -999
+    try:
+        while True:
+            sess = get_live_run_session(run_id)
+            snap = get_live_run_snapshot(run_id)
+            if snap:
+                if snap["seq"] != last_seq:
+                    last_seq = snap["seq"]
+                    await websocket.send_text(json.dumps(snap))
+                if not snap["is_live"]:
+                    break
+                if sess is not None:
+                    try:
+                        await asyncio.wait_for(sess.update_event.wait(), timeout=1.0)
+                    except asyncio.TimeoutError:
+                        pass
+                else:
+                    await asyncio.sleep(0.5)
+            else:
+                with get_db_context() as db:
+                    r = db.query(JobRun).filter(JobRun.id == run_id).first()
+                    if not r:
+                        await websocket.send_text(json.dumps({"error": "Run not found"}))
+                        break
+                    payload = {
+                        "run_id": r.id,
+                        "job_id": r.job_id,
+                        "status": r.status,
+                        "is_live": r.status in ("running", "queued"),
+                        "elapsed_seconds": r.duration_seconds,
+                        "exit_code": r.exit_code,
+                        "stdout": r.stdout or "",
+                        "stderr": r.stderr or "",
+                    }
+                    await websocket.send_text(json.dumps(payload))
+                    if r.status not in ("running", "queued"):
+                        break
+                await asyncio.sleep(0.8)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass

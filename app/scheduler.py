@@ -14,10 +14,10 @@ from croniter import croniter
 from app.config import settings
 from app.database import get_db_context
 from app.models import (
-    Job, JobRun, Customer, BatchQueue, HolidayCalendar,
+    Job, JobRun, Customer, BatchQueue, HolidayCalendar, MaintenanceWindow,
     Credential, GlobalVariable, SystemState
 )
-from app.executor import run_script, RunAsAccount
+from app.executor import run_script, RunAsAccount, cancel_live_run, get_live_run_snapshot
 from app.security import vault_crypto
 
 logger = logging.getLogger("scheduler.engine")
@@ -357,6 +357,82 @@ def prune_job_runs(db, job_id: Optional[int] = None) -> Dict[str, int]:
     }
 
 
+def _hhmm_to_minutes(hhmm: Optional[str]) -> Optional[int]:
+    if not hhmm or ":" not in hhmm:
+        return None
+    try:
+        h, m = hhmm.strip().split(":", 1)
+        return int(h) * 60 + int(m)
+    except Exception:
+        return None
+
+
+def is_maintenance_window_active_now(mw: MaintenanceWindow, at_utc: Optional[datetime] = None) -> bool:
+    """Evaluates whether a one-time or recurring weekly Maintenance/Blackout Window is active right now."""
+    if not mw or not mw.is_active:
+        return False
+    now_u = ensure_utc(at_utc) or utcnow()
+    wtype = (mw.window_type or "weekly").lower()
+
+    if wtype == "one_time":
+        st = ensure_utc(mw.start_at)
+        en = ensure_utc(mw.end_at)
+        return bool(st and en and st <= now_u < en)
+
+    # Weekly recurring window in local server time
+    local_dt = now_u.astimezone()
+    st_mins = _hhmm_to_minutes(mw.start_time)
+    en_mins = _hhmm_to_minutes(mw.end_time)
+    if st_mins is None or en_mins is None:
+        return False
+
+    allowed_wd = parse_allowed_weekdays(mw.days_of_week)
+    cur_mins = local_dt.hour * 60 + local_dt.minute
+    today_wd = local_dt.weekday()
+
+    if st_mins < en_mins:
+        if allowed_wd is not None and today_wd not in allowed_wd:
+            return False
+        return st_mins <= cur_mins < en_mins
+    elif st_mins > en_mins:
+        # Spans midnight (e.g. 23:00 -> 03:00)
+        if cur_mins >= st_mins:
+            return allowed_wd is None or today_wd in allowed_wd
+        if cur_mins < en_mins:
+            prev_wd = (today_wd - 1) % 7
+            return allowed_wd is None or prev_wd in allowed_wd
+    return False
+
+
+def find_matching_maintenance_window(
+    db,
+    job: Job,
+    cust: Optional[Customer] = None,
+    at_utc: Optional[datetime] = None,
+) -> Optional[MaintenanceWindow]:
+    """Returns the first active MaintenanceWindow matching this job's client folder & target server, if any."""
+    now_u = ensure_utc(at_utc) or utcnow()
+    eff_server = (job.target_server or (cust.default_target_server if cust else None) or "localhost").strip().lower()
+    active_windows = db.query(MaintenanceWindow).filter(MaintenanceWindow.is_active == True).all()
+    for mw in active_windows:
+        if not is_maintenance_window_active_now(mw, now_u):
+            continue
+        if mw.customer_id is not None and mw.customer_id != job.customer_id:
+            continue
+        if mw.target_server_pattern:
+            pat = mw.target_server_pattern.strip().lower()
+            if pat and not fnmatch.fnmatch(eff_server, pat):
+                continue
+        return mw
+    return None
+
+
+def list_active_maintenance_window_names(db, at_utc: Optional[datetime] = None) -> List[str]:
+    now_u = ensure_utc(at_utc) or utcnow()
+    windows = db.query(MaintenanceWindow).filter(MaintenanceWindow.is_active == True).all()
+    return [w.name for w in windows if is_maintenance_window_active_now(w, now_u)]
+
+
 def is_file_ready(file_path: Path) -> bool:
     """Verifies that a file is finished writing and not locked by another process."""
     if not file_path.exists():
@@ -545,6 +621,7 @@ class JobSchedulerEngine:
         while self._running:
             try:
                 await self._check_and_run_due_jobs()
+                await self._check_sla_watchdogs()
                 if time.monotonic() - last_prune_mono >= 900:
                     with get_db_context() as db:
                         prune_summary = prune_job_runs(db)
@@ -589,9 +666,38 @@ class JobSchedulerEngine:
                     continue
 
                 # Check if customer folder is paused
+                cust: Optional[Customer] = None
                 if job.customer_id:
                     cust = db.query(Customer).filter(Customer.id == job.customer_id).first()
                     if cust and cust.is_paused:
+                        continue
+
+                # Check Maintenance / Blackout Windows before misfire or normal dispatch
+                active_mw = find_matching_maintenance_window(db, job, cust, now)
+                if active_mw is not None:
+                    if (active_mw.behavior or "hold").lower() == "skip":
+                        job.next_run_at = calculate_job_next_run(db, job, from_time=now)
+                        db.add(JobRun(
+                            job_id=job.id,
+                            trigger_type="blackout_skipped",
+                            status="skipped",
+                            queued_at=now,
+                            started_at=now,
+                            finished_at=now,
+                            duration_seconds=0.0,
+                            error_message=f"Scheduled execution skipped during Maintenance Window '{active_mw.name}'.",
+                        ))
+                        job.last_status = "skipped"
+                        continue
+                    else:
+                        # 'hold': enqueue at most one waiting run and keep it held safely until maintenance ends
+                        already_waiting = db.query(JobRun.id).filter(
+                            JobRun.job_id == job.id,
+                            JobRun.status == "queued",
+                        ).first()
+                        job.next_run_at = calculate_job_next_run(db, job, from_time=now)
+                        if not already_waiting:
+                            jobs_to_enqueue.append((job.id, "scheduled"))
                         continue
 
                 # If severely overdue (e.g. host slept or DB restored), route through misfire policy
@@ -663,6 +769,12 @@ class JobSchedulerEngine:
                 if not is_day_permitted(now, allowed_wd, hols, job.holiday_behavior or "skip"):
                     continue
 
+                # Respect Maintenance / Blackout Windows on file triggers
+                active_mw = find_matching_maintenance_window(db, job, cust, now)
+                if active_mw is not None and (active_mw.behavior or "hold").lower() == "hold":
+                    # Leave file untouched in incoming folder until blackout window ends
+                    continue
+
                 folder = Path(effective_watch)
                 if not folder.exists() or not folder.is_dir():
                     continue
@@ -681,6 +793,20 @@ class JobSchedulerEngine:
                                 continue
 
                             self._processed_files[cache_key] = mtime
+                            if active_mw is not None and (active_mw.behavior or "hold").lower() == "skip":
+                                db.add(JobRun(
+                                    job_id=job.id,
+                                    trigger_type="blackout_skipped",
+                                    triggered_file=file_str,
+                                    status="skipped",
+                                    queued_at=now,
+                                    started_at=now,
+                                    finished_at=now,
+                                    duration_seconds=0.0,
+                                    error_message=f"File trigger skipped during Maintenance Window '{active_mw.name}'.",
+                                ))
+                                job.last_status = "skipped"
+                                continue
                             logger.info(f"File Trigger detected for Job {job.id} ('{job.name}'): {entry.name}")
                             to_trigger.append((job.id, file_str))
                 except Exception as scan_err:
@@ -689,12 +815,122 @@ class JobSchedulerEngine:
         for job_id, f_str in to_trigger:
             await self.enqueue_job(job_id, trigger_type="file_watch", triggered_file=f_str)
 
+    async def check_sla_watchdogs_now(self) -> Dict[str, int]:
+        """Public wrapper allowing tests and operators to evaluate SLA watchdogs immediately."""
+        return await self._check_sla_watchdogs()
+
+    async def _check_sla_watchdogs(self) -> Dict[str, int]:
+        """
+        Evaluates two enterprise SLA watchdogs without killing running jobs:
+          1. Long-Running Duration SLA (job.sla_max_duration_seconds)
+          2. Daily Completion Deadline SLA (job.sla_deadline_time 'HH:MM')
+        """
+        now = utcnow()
+        local_now = now.astimezone()
+        today_str = local_now.strftime("%Y-%m-%d")
+        local_midnight_utc = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+        long_running_alerts: List[Tuple[int, int, float, int]] = []
+        deadline_alerts: List[Tuple[int, str]] = []
+
+        with get_db_context() as db:
+            # 1. Check active running jobs exceeding sla_max_duration_seconds
+            active_runs = db.query(JobRun).filter(
+                JobRun.status == "running",
+                JobRun.sla_alert_sent == False,
+            ).all()
+            for r in active_runs:
+                if not r.started_at:
+                    continue
+                job = db.query(Job).filter(Job.id == r.job_id).first()
+                if not job or not job.sla_max_duration_seconds or job.sla_max_duration_seconds <= 0:
+                    continue
+                elapsed = (now - ensure_utc(r.started_at)).total_seconds()
+                if elapsed >= job.sla_max_duration_seconds:
+                    r.sla_alert_sent = True
+                    long_running_alerts.append((job.id, r.id, round(elapsed, 1), job.sla_max_duration_seconds))
+
+            # 2. Check enabled jobs with a daily sla_deadline_time ('HH:MM')
+            deadline_jobs = db.query(Job).filter(
+                Job.is_enabled == True,
+                Job.sla_deadline_time != None,
+            ).all()
+            for job in deadline_jobs:
+                dl_str = (job.sla_deadline_time or "").strip()
+                if not dl_str or job.last_sla_deadline_alert_date == today_str:
+                    continue
+                dl_mins = _hhmm_to_minutes(dl_str)
+                if dl_mins is None:
+                    continue
+
+                cust = db.query(Customer).filter(Customer.id == job.customer_id).first() if job.customer_id else None
+                if cust and cust.is_paused:
+                    continue
+
+                # Skip deadline breach if an active Maintenance Window currently covers this job
+                if find_matching_maintenance_window(db, job, cust, now) is not None:
+                    continue
+
+                # Only enforce on allowed non-holiday business days for this job
+                hols = get_holiday_entries_for_job(db, job)
+                allowed_wd = parse_allowed_weekdays(job.allowed_days)
+                if not is_day_permitted(now, allowed_wd, hols, job.holiday_behavior or "skip"):
+                    continue
+
+                deadline_local = local_now.replace(hour=dl_mins // 60, minute=dl_mins % 60, second=0, microsecond=0)
+                if local_now < deadline_local:
+                    continue
+
+                # Avoid false-alerting on the day a morning job is newly created after its morning deadline
+                deadline_utc = deadline_local.astimezone(timezone.utc)
+                if job.created_at and ensure_utc(job.created_at) > deadline_utc:
+                    job.last_sla_deadline_alert_date = today_str
+                    continue
+
+                succeeded_today = db.query(JobRun.id).filter(
+                    JobRun.job_id == job.id,
+                    JobRun.status == "success",
+                    JobRun.finished_at >= local_midnight_utc,
+                ).first()
+                if not succeeded_today:
+                    job.last_sla_deadline_alert_date = today_str
+                    deadline_alerts.append((job.id, dl_str))
+
+        from app.notifications import notify_sla_breach_async
+
+        for jid, rid, elapsed_s, threshold_s in long_running_alerts:
+            try:
+                await notify_sla_breach_async(
+                    job_id=jid,
+                    breach_type="long_running",
+                    headline=f"Job running for {elapsed_s}s (SLA warning threshold: {threshold_s}s)",
+                    diagnostic="Process is still executing (not killed; hard timeout_seconds still governs termination).",
+                    run_record_id=rid,
+                    elapsed_seconds=elapsed_s,
+                )
+            except Exception as exc:
+                logger.error(f"Long-running SLA alert error for job {jid}: {exc}")
+
+        for jid, dl_hhmm in deadline_alerts:
+            try:
+                await notify_sla_breach_async(
+                    job_id=jid,
+                    breach_type="missed_deadline",
+                    headline=f"Missed daily SLA completion deadline ({dl_hhmm} local time)",
+                    diagnostic=f"No successful execution recorded on {today_str} prior to {dl_hhmm}.",
+                )
+            except Exception as exc:
+                logger.error(f"Deadline SLA alert error for job {jid}: {exc}")
+
+        return {"long_running_breaches": len(long_running_alerts), "deadline_breaches": len(deadline_alerts)}
+
     async def enqueue_job(
         self,
         job_id: int,
         trigger_type: str = "manual",
         triggered_file: Optional[str] = None,
         runtime_params: Optional[Dict[str, Any]] = None,
+        parent_run_id: Optional[int] = None,
     ) -> Optional[int]:
         """
         Places a job execution into its assigned BatchQueue (Single-Thread FIFO or Multi-Thread Parallel)
@@ -725,6 +961,7 @@ class JobSchedulerEngine:
                 queue_name=q_name,
                 runtime_params=json.dumps(runtime_params) if runtime_params else None,
                 queued_at=utcnow(),
+                parent_run_id=parent_run_id,
             )
             db.add(run_record)
             db.flush()
@@ -750,6 +987,69 @@ class JobSchedulerEngine:
             triggered_file=triggered_file,
             runtime_params=runtime_params,
         )
+
+    async def cancel_run(self, run_id: int, actor: str = "operator") -> Dict[str, Any]:
+        """
+        Cancels a waiting 'queued' run immediately or terminates an active 'running' OS process tree.
+        """
+        with get_db_context() as db:
+            run_rec = db.query(JobRun).filter(JobRun.id == run_id).first()
+            if not run_rec:
+                return {"ok": False, "reason": "not_found", "detail": f"Run #{run_id} not found."}
+
+            if run_rec.status == "queued":
+                now = utcnow()
+                run_rec.status = "cancelled"
+                run_rec.finished_at = now
+                run_rec.duration_seconds = 0.0
+                run_rec.error_message = f"Cancelled by {actor} while queued."
+                job = db.query(Job).filter(Job.id == run_rec.job_id).first()
+                if job and job.last_status == "queued":
+                    job.last_status = "cancelled"
+                return {
+                    "ok": True,
+                    "run_id": run_id,
+                    "job_id": run_rec.job_id,
+                    "previous_status": "queued",
+                    "status": "cancelled",
+                    "detail": f"Queued Run #{run_id} cancelled before execution.",
+                }
+
+            if run_rec.status != "running":
+                return {
+                    "ok": False,
+                    "reason": "already_finished",
+                    "status": run_rec.status,
+                    "detail": f"Run #{run_id} is already in terminal state '{run_rec.status}'.",
+                }
+
+            target_job_id = run_rec.job_id
+
+        killed_live = cancel_live_run(run_id, actor=actor)
+        if not killed_live:
+            # Fallback if process already exited or stale record
+            with get_db_context() as db:
+                run_rec = db.query(JobRun).filter(JobRun.id == run_id).first()
+                if run_rec and run_rec.status == "running":
+                    run_rec.status = "cancelled"
+                    run_rec.finished_at = utcnow()
+                    run_rec.error_message = f"Cancelled by {actor}."
+                job = db.query(Job).filter(Job.id == target_job_id).first()
+                if job and job.last_status == "running":
+                    job.last_status = "cancelled"
+            self._running_jobs.discard(target_job_id)
+
+        if self._queue_wakeup:
+            self._queue_wakeup.set()
+
+        return {
+            "ok": True,
+            "run_id": run_id,
+            "job_id": target_job_id,
+            "previous_status": "running",
+            "status": "cancelled",
+            "detail": f"Termination signal sent to running process tree for Run #{run_id}.",
+        }
 
     async def _queue_dispatcher_loop(self):
         """
@@ -791,6 +1091,14 @@ class JobSchedulerEngine:
                 if run_rec.job_id in self._running_jobs:
                     continue
 
+                job = db.query(Job).filter(Job.id == run_rec.job_id).first()
+                if job and run_rec.trigger_type != "manual":
+                    cust = db.query(Customer).filter(Customer.id == job.customer_id).first() if job.customer_id else None
+                    active_mw = find_matching_maintenance_window(db, job, cust, utcnow())
+                    if active_mw is not None and (active_mw.behavior or "hold").lower() == "hold":
+                        # Keep held safely in queue until Maintenance Window ends
+                        continue
+
                 q_obj = queues.get(run_rec.queue_name or "")
                 q_id = q_obj.id if q_obj else 0
                 max_conc = q_obj.max_concurrency if q_obj else settings.MAX_CONCURRENT_JOBS
@@ -811,7 +1119,8 @@ class JobSchedulerEngine:
 
                 run_rec.status = "running"
                 run_rec.started_at = utcnow()
-                job = db.query(Job).filter(Job.id == run_rec.job_id).first()
+                if not job:
+                    job = db.query(Job).filter(Job.id == run_rec.job_id).first()
                 if job:
                     job.last_status = "running"
                     job.last_run_at = run_rec.started_at
@@ -981,23 +1290,55 @@ class JobSchedulerEngine:
 
             logger.info(f"Dispatching job {job_id} (run_id={run_record_id}, queue_id={queue_id}, trigger={trigger_type})")
 
-            # 6. Execute locally or remotely
-            result = await run_script(
-                script_type=script_type,
-                script_path=raw_script_path,
-                script_content=raw_script_content,
-                arguments=arguments,
-                working_dir=effective_working_dir,
-                env_vars=env_vars,
-                timeout_seconds=timeout,
-                execution_mode=effective_exec_mode,
-                target_server=effective_server,
-                run_as=run_as_account,
-                customer_script_folder=effective_script_folder,
-                secrets_to_redact=secrets_to_redact,
-            )
+            # 6. Execute locally or remotely with live streaming capture
+            async def _periodic_live_db_sync():
+                last_synced_seq = -1
+                while True:
+                    await asyncio.sleep(1.5)
+                    snap = get_live_run_snapshot(run_record_id)
+                    if not snap or not snap.get("is_live"):
+                        break
+                    if snap["seq"] != last_synced_seq:
+                        last_synced_seq = snap["seq"]
+                        try:
+                            with get_db_context() as db:
+                                rr = db.query(JobRun).filter(JobRun.id == run_record_id).first()
+                                if rr and rr.status == "running":
+                                    rr.stdout = snap["stdout"]
+                                    rr.stderr = snap["stderr"]
+                        except Exception:
+                            pass
 
-            # 7. Persist Run Outcome
+            sync_task = asyncio.create_task(_periodic_live_db_sync())
+            try:
+                result = await run_script(
+                    script_type=script_type,
+                    script_path=raw_script_path,
+                    script_content=raw_script_content,
+                    arguments=arguments,
+                    working_dir=effective_working_dir,
+                    env_vars=env_vars,
+                    timeout_seconds=timeout,
+                    execution_mode=effective_exec_mode,
+                    target_server=effective_server,
+                    run_as=run_as_account,
+                    customer_script_folder=effective_script_folder,
+                    secrets_to_redact=secrets_to_redact,
+                    run_id=run_record_id,
+                    job_id=job_id,
+                )
+            finally:
+                sync_task.cancel()
+                try:
+                    await sync_task
+                except asyncio.CancelledError:
+                    pass
+
+            # 7. Persist Run Outcome & Read Downstream DAG Targets
+            on_success_targets: List[int] = []
+            on_failure_targets: List[int] = []
+            upstream_job_name = f"job-{job_id}"
+
             with get_db_context() as db:
                 run_rec = db.query(JobRun).filter(JobRun.id == run_record_id).first()
                 target_job = db.query(Job).filter(Job.id == job_id).first()
@@ -1014,7 +1355,10 @@ class JobSchedulerEngine:
                     run_rec.executed_as_user = result.executed_as_user
 
                 if target_job:
+                    upstream_job_name = target_job.name
                     target_job.last_status = result.status
+                    on_success_targets = target_job.get_on_success_job_ids_list()
+                    on_failure_targets = target_job.get_on_failure_job_ids_list()
                     if not target_job.next_run_at and target_job.is_enabled and target_job.schedule_type in ("cron", "interval", "daily"):
                         target_job.next_run_at = calculate_job_next_run(db, target_job)
 
@@ -1039,7 +1383,7 @@ class JobSchedulerEngine:
                 except Exception as post_err:
                     logger.error(f"Failed post-action '{watch_action}' on file {triggered_file}: {post_err}")
 
-            # 9. Retry on failure if configured; otherwise dispatch Error Alert Email (Job -> Client fallback)
+            # 9. Retry on failure if configured; otherwise dispatch Error Alert Email/SMS & Downstream DAG Workflows
             will_retry = result.status == "failed" and max_retries > 0 and trigger_type != "retry"
             if will_retry:
                 logger.info(f"Job {job_id} failed. Scheduling retry in {retry_delay} seconds...")
@@ -1051,6 +1395,39 @@ class JobSchedulerEngine:
                     await notify_job_error_async(job_id, run_record_id)
                 except Exception as notify_err:
                     logger.error(f"Error notification hook failed for job {job_id}: {notify_err}")
+
+            # 9b. Trigger Downstream DAG Workflow Chains (On-Success or On-Failure after retries)
+            dag_targets: List[Tuple[int, str]] = []
+            if result.status == "success" and on_success_targets:
+                dag_targets = [(tid, "dependency_success") for tid in on_success_targets]
+            elif result.status in ("failed", "timeout") and not will_retry and on_failure_targets:
+                dag_targets = [(tid, "dependency_failure") for tid in on_failure_targets]
+
+            if dag_targets:
+                chain_params = {
+                    "UPSTREAM_JOB_ID": str(job_id),
+                    "UPSTREAM_JOB_NAME": upstream_job_name,
+                    "UPSTREAM_RUN_ID": str(run_record_id),
+                    "UPSTREAM_STATUS": result.status,
+                }
+                if triggered_file:
+                    chain_params["UPSTREAM_FILE"] = triggered_file
+                for downstream_id, dep_trigger in dag_targets:
+                    with get_db_context() as db:
+                        ds_job = db.query(Job).filter(Job.id == downstream_id).first()
+                        if not ds_job or not ds_job.is_enabled:
+                            continue
+                        if ds_job.customer_id:
+                            ds_cust = db.query(Customer).filter(Customer.id == ds_job.customer_id).first()
+                            if ds_cust and ds_cust.is_paused:
+                                continue
+                    logger.info(f"DAG Workflow Chain: {upstream_job_name} ({result.status}) -> enqueueing Job #{downstream_id} ({dep_trigger})")
+                    await self.enqueue_job(
+                        downstream_id,
+                        trigger_type=dep_trigger,
+                        runtime_params=chain_params,
+                        parent_run_id=run_record_id,
+                    )
 
         except Exception as e:
             logger.error(f"Unexpected error executing job {job_id} (run {run_record_id}): {e}", exc_info=True)

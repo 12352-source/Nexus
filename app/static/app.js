@@ -3,8 +3,13 @@ let allRuns = [];
 let allCustomers = [];
 let allQueues = [];
 let allHolidays = [];
+let allMaintenanceWindows = [];
 let allCredentials = [];
 let allVariables = [];
+
+let activeLogRunId = null;
+let liveLogTimer = null;
+let liveLogSocket = null;
 
 let selectedCustomerFilter = null; // legacy single-id compatibility
 let selectedJobShortCodes = new Set(); // empty = All Short Codes
@@ -163,6 +168,17 @@ async function checkStatus() {
             const sysDays = data.default_log_retention_days ?? 30;
             const sysRuns = data.default_log_retention_max_runs ?? 200;
             retSummary.innerHTML = `<i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>System Default Retention: <b>${formatRetentionLabel(sysDays, sysRuns)}</b>`;
+        }
+        const mwBanner = document.getElementById('active-maintenance-banner');
+        const mwText = document.getElementById('active-maintenance-text');
+        if (mwBanner && mwText) {
+            const activeMws = data.active_maintenance_windows || [];
+            if (activeMws.length > 0) {
+                mwBanner.classList.remove('hidden');
+                mwText.innerHTML = `<b>Maintenance / Blackout Active:</b> ${activeMws.map(escapeHtml).join(', ')} — matching scheduled/file jobs are held or skipped without false error alerts.`;
+            } else {
+                mwBanner.classList.add('hidden');
+            }
         }
     } catch (e) {
         const badge = document.getElementById('system-status-badge');
@@ -612,6 +628,8 @@ function renderJobsTable(jobs) {
             success: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
             failed: 'bg-rose-900/60 text-rose-300 border-rose-700',
             timeout: 'bg-orange-900/60 text-orange-300 border-orange-700',
+            cancelled: 'bg-slate-700 text-rose-300 border-rose-800/80',
+            skipped: 'bg-amber-950/70 text-amber-200 border-amber-800/70',
             missed: 'bg-rose-950 text-rose-300 border-rose-800',
             paused: 'bg-slate-800 text-amber-300/90 border-amber-800/70',
             idle: 'bg-slate-800 text-slate-400 border-slate-700'
@@ -622,6 +640,8 @@ function renderJobsTable(jobs) {
             success: 'SUCCESS',
             failed: 'FAILED',
             timeout: 'TIMEOUT',
+            cancelled: 'CANCELLED',
+            skipped: 'SKIPPED',
             missed: 'MISSED',
             paused: 'PAUSED',
             idle: 'IDLE'
@@ -653,6 +673,21 @@ function renderJobsTable(jobs) {
         const retentionBadge = job.log_retention_source === 'job'
             ? `<span class="text-[10px] bg-slate-900 text-cyan-300 border border-cyan-900/80 px-1.5 py-0.5 rounded font-mono inline-flex items-center" title="Job-Level Log Retention Override: ${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}"><i class="fa-solid fa-recycle mr-1 text-[9px]"></i>${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}</span>`
             : '';
+
+        const succNames = job.on_success_job_names || [];
+        const failNames = job.on_failure_job_names || [];
+        const dagBadge = (succNames.length || failNames.length)
+            ? `<span class="text-[10px] bg-indigo-950/80 text-indigo-300 border border-indigo-800 px-1.5 py-0.5 rounded inline-flex items-center" title="Workflow Chain — On Success: ${escapeHtml(succNames.join(', ') || 'None')} | On Failure: ${escapeHtml(failNames.join(', ') || 'None')}"><i class="fa-solid fa-diagram-project mr-1 text-[9px]"></i>+${succNames.length + failNames.length} Chain</span>`
+            : '';
+
+        const slaParts = [];
+        if (job.sla_max_duration_seconds) slaParts.push(`>${job.sla_max_duration_seconds}s`);
+        if (job.sla_deadline_time) slaParts.push(`by ${job.sla_deadline_time}`);
+        const slaBadge = slaParts.length
+            ? `<span class="text-[10px] bg-amber-950/80 text-amber-300 border border-amber-800/80 px-1.5 py-0.5 rounded font-mono inline-flex items-center" title="SLA Watchdog: ${escapeHtml(slaParts.join(' & '))}"><i class="fa-solid fa-stopwatch mr-1 text-[9px]"></i>SLA ${escapeHtml(slaParts.join(' '))}</span>`
+            : '';
+
+        const isActiveExecution = effStatus === 'running' || effStatus === 'queued';
 
         const qObj = allQueues.find(q => q.name === job.effective_queue_name);
         const isSerial = qObj && qObj.max_concurrency === 1;
@@ -723,6 +758,8 @@ function renderJobsTable(jobs) {
                         ${alertBadge}
                         ${smsBadge}
                         ${retentionBadge}
+                        ${dagBadge}
+                        ${slaBadge}
                     </div>
                     <div class="text-[11px] text-slate-400 flex items-center space-x-2 mt-0.5">
                         <span class="text-slate-300/90 truncate max-w-[155px]" title="${escapeHtml(custName)}">${escapeHtml(custName)}</span>
@@ -744,9 +781,16 @@ function renderJobsTable(jobs) {
                 <td class="px-3 py-2.5 text-xs text-slate-400 whitespace-nowrap ${dimCls}">${nextRun}</td>
                 <td class="px-3 py-2.5 whitespace-nowrap ${dimCls}">${statusBadge}</td>
                 <td class="sticky-actions-td px-3 py-2.5 text-right whitespace-nowrap space-x-1">
+                    ${isActiveExecution ? `
+                    <button onclick="cancelJobFromRow(${job.id})" title="Stop / Cancel Active Run" class="px-2 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition">
+                        <i class="fa-solid fa-stop"></i> Stop
+                    </button>
+                    ${job.latest_run ? `<button onclick="viewRunLog(${job.latest_run.id})" title="Open Live Streaming Console" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-emerald-300 text-xs transition"><i class="fa-solid fa-terminal"></i> Live</button>` : ''}
+                    ` : `
                     <button onclick="onRunButtonClick(${job.id})" title="Run Job" class="px-2 py-1 rounded-lg bg-emerald-700/70 hover:bg-emerald-600 text-emerald-100 text-xs transition">
                         <i class="fa-solid fa-play"></i> Run
                     </button>
+                    `}
                     <button onclick="toggleJob(${job.id})" title="${job.is_enabled ? 'Pause Job' : 'Resume Job'}" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 text-xs transition">
                         <i class="fa-solid ${job.is_enabled ? 'fa-pause' : 'fa-play'}"></i>
                     </button>
@@ -862,6 +906,20 @@ async function toggleJob(jobId) {
         return;
     }
     loadJobs(false);
+    checkStatus();
+}
+
+async function cancelJobFromRow(jobId) {
+    const job = allJobs.find(j => j.id === jobId);
+    if (!confirm(`Stop / cancel active execution for "${job ? job.name : 'Job #' + jobId}"?`)) return;
+    const res = await apiFetch(`/api/jobs/${jobId}/cancel`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+        alert('Cancel error: ' + (data.detail || res.statusText));
+        return;
+    }
+    loadJobs(false);
+    loadRuns(false);
     checkStatus();
 }
 
@@ -981,6 +1039,8 @@ function renderRunsTable() {
             success: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
             failed: 'bg-rose-900/60 text-rose-300 border-rose-700',
             timeout: 'bg-orange-900/60 text-orange-300 border-orange-700',
+            cancelled: 'bg-slate-700 text-rose-300 border-rose-800/80',
+            skipped: 'bg-amber-950/70 text-amber-200 border-amber-800/70',
             missed: 'bg-rose-950 text-rose-300 border-rose-800'
         };
         const started = run.started_at ? new Date(run.started_at).toLocaleTimeString() : (run.queued_at ? 'Queued' : '-');
@@ -991,6 +1051,12 @@ function renderRunsTable() {
         if (run.trigger_type === 'file_watch' && run.triggered_file) {
             const fname = run.triggered_file.split(/[\\/]/).pop();
             triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px]" title="${escapeHtml(run.triggered_file)}"><i class="fa-solid fa-file-arrow-up mr-1"></i>${escapeHtml(fname)}</span>`;
+        } else if (run.trigger_type === 'dependency_success') {
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 text-[10px]" title="Triggered by upstream job #${run.parent_run_id || ''}"><i class="fa-solid fa-diagram-project mr-1"></i>Chain: Success</span>`;
+        } else if (run.trigger_type === 'dependency_failure') {
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 text-[10px]" title="Triggered on failure of upstream run #${run.parent_run_id || ''}"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Chain: Failover</span>`;
+        } else if (run.trigger_type === 'blackout_skipped') {
+            triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i class="fa-solid fa-ban mr-1"></i>Blackout Window</span>`;
         } else if (run.trigger_type === 'misfire_recovery') {
             triggerDisplay = `<span class="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[10px]"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Downtime Catch-Up</span>`;
         } else if (run.trigger_type === 'missed_downtime') {
@@ -1025,9 +1091,13 @@ function renderRunsTable() {
                 <td class="px-4 py-2.5 text-slate-400">${started}</td>
                 <td class="px-4 py-2.5 text-slate-300 font-mono">${duration}</td>
                 <td class="px-3 py-2.5 font-mono ${run.exit_code === 0 ? 'text-emerald-400' : 'text-rose-400'}">${exitCode}</td>
-                <td class="sticky-actions-td px-3 py-2.5 text-right whitespace-nowrap">
+                <td class="sticky-actions-td px-3 py-2.5 text-right whitespace-nowrap space-x-1">
+                    ${(run.status === 'running' || run.status === 'queued') ? `
+                    <button onclick="cancelRunById(${run.id})" title="Stop / Kill Process" class="px-2 py-1 rounded bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition">
+                        <i class="fa-solid fa-stop mr-0.5"></i> Stop
+                    </button>` : ''}
                     <button onclick="viewRunLog(${run.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-indigo-300 text-xs transition">
-                        <i class="fa-solid fa-terminal mr-1"></i> Log
+                        <i class="fa-solid fa-terminal mr-1"></i> ${run.status === 'running' ? 'Live Tail' : 'Log'}
                     </button>
                 </td>
             </tr>
@@ -1065,26 +1135,53 @@ async function clearHistory() {
     }
 }
 
-async function viewRunLog(runId) {
-    const res = await apiFetch(`/api/runs/${runId}`);
-    if (!res.ok) return;
-    const run = await res.json();
+function stopLiveLogStreams() {
+    if (liveLogTimer) {
+        clearInterval(liveLogTimer);
+        liveLogTimer = null;
+    }
+    if (liveLogSocket) {
+        try { liveLogSocket.close(); } catch (e) {}
+        liveLogSocket = null;
+    }
+}
 
-    document.getElementById('log-modal-title').textContent = `Run #${run.id} (Job #${run.job_id})`;
+function applyRunModalPayload(run, isStreaming = false) {
     const statusBadge = document.getElementById('log-modal-status');
-    statusBadge.textContent = run.status.toUpperCase();
+    const st = (run.status || 'unknown').toLowerCase();
+    statusBadge.textContent = st.toUpperCase();
     statusBadge.className = `px-2 py-0.5 rounded text-xs font-semibold ${
-        run.status === 'success' ? 'bg-emerald-900 text-emerald-300' : 'bg-rose-900 text-rose-300'
+        st === 'success' ? 'bg-emerald-900 text-emerald-300'
+        : (st === 'running' || st === 'queued') ? 'bg-amber-900 text-amber-200'
+        : 'bg-rose-900 text-rose-300'
     }`;
 
-    document.getElementById('log-started').textContent = run.started_at ? new Date(run.started_at).toLocaleString() : '-';
-    document.getElementById('log-duration').textContent = run.duration_seconds !== null ? `${run.duration_seconds}s` : '-';
-    document.getElementById('log-exit-code').textContent = run.exit_code !== null ? run.exit_code : '-';
-    document.getElementById('log-queue').textContent = run.queue_name || '-';
-    document.getElementById('log-server').textContent = run.executed_on_server || 'localhost';
-    document.getElementById('log-runas').textContent = run.executed_as_user || '-';
-    document.getElementById('log-params').textContent = run.runtime_params || 'None';
-    document.getElementById('log-stdout').textContent = run.stdout || '(No standard output)';
+    const liveInd = document.getElementById('log-live-indicator');
+    const cancelBtn = document.getElementById('btn-log-cancel-run');
+    const active = st === 'running' || st === 'queued' || !!run.is_live;
+    if (liveInd) {
+        liveInd.classList.toggle('hidden', !active);
+        liveInd.classList.toggle('inline-flex', active);
+    }
+    if (cancelBtn) {
+        cancelBtn.classList.toggle('hidden', !active);
+        cancelBtn.classList.toggle('inline-flex', active);
+    }
+
+    const durVal = run.elapsed_seconds !== undefined && run.elapsed_seconds !== null
+        ? run.elapsed_seconds
+        : run.duration_seconds;
+    if (run.started_at) {
+        document.getElementById('log-started').textContent = new Date(run.started_at).toLocaleString();
+    }
+    document.getElementById('log-duration').textContent = durVal !== null && durVal !== undefined ? `${durVal}s` : (active ? 'Streaming...' : '-');
+    document.getElementById('log-exit-code').textContent = run.exit_code !== null && run.exit_code !== undefined ? run.exit_code : '-';
+    if (run.queue_name !== undefined) document.getElementById('log-queue').textContent = run.queue_name || '-';
+    if (run.executed_on_server !== undefined) document.getElementById('log-server').textContent = run.executed_on_server || 'localhost';
+    if (run.executed_as_user !== undefined) document.getElementById('log-runas').textContent = run.executed_as_user || '-';
+    if (run.runtime_params !== undefined) document.getElementById('log-params').textContent = run.runtime_params || 'None';
+
+    document.getElementById('log-stdout').textContent = run.stdout || (active ? '(Waiting for live standard output...)' : '(No standard output)');
 
     const errContainer = document.getElementById('log-stderr-container');
     const errBlock = document.getElementById('log-stderr');
@@ -1099,10 +1196,89 @@ async function viewRunLog(runId) {
         errContainer.classList.add('hidden');
     }
 
+    if (isStreaming) {
+        const scroller = document.getElementById('log-console-scroll');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    }
+}
+
+async function viewRunLog(runId) {
+    stopLiveLogStreams();
+    activeLogRunId = runId;
+
+    const res = await apiFetch(`/api/runs/${runId}`);
+    if (!res.ok) return;
+    const run = await res.json();
+
+    document.getElementById('log-modal-title').textContent = `Run #${run.id} (Job #${run.job_id})`;
+    applyRunModalPayload(run, false);
     document.getElementById('log-modal').classList.remove('hidden');
+
+    if (run.status === 'running' || run.status === 'queued') {
+        // Connect native WebSocket when available + HTTP /live fallback for IIS ARR proxies
+        try {
+            const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            liveLogSocket = new WebSocket(`${wsProto}//${window.location.host}/ws/runs/${runId}`);
+            liveLogSocket.onmessage = (evt) => {
+                try {
+                    const snap = JSON.parse(evt.data);
+                    if (activeLogRunId === runId && !snap.error) {
+                        applyRunModalPayload(snap, true);
+                        if (!snap.is_live) {
+                            stopLiveLogStreams();
+                            loadRuns(false);
+                            loadJobs(false);
+                        }
+                    }
+                } catch (e) {}
+            };
+        } catch (wsErr) {}
+
+        liveLogTimer = setInterval(async () => {
+            if (activeLogRunId !== runId) {
+                stopLiveLogStreams();
+                return;
+            }
+            try {
+                const lRes = await apiFetch(`/api/runs/${runId}/live`);
+                if (!lRes.ok) return;
+                const snap = await lRes.json();
+                applyRunModalPayload(snap, true);
+                if (!snap.is_live && snap.status !== 'running' && snap.status !== 'queued') {
+                    stopLiveLogStreams();
+                    loadRuns(false);
+                    loadJobs(false);
+                }
+            } catch (e) {}
+        }, 850);
+    }
+}
+
+async function cancelRunById(runId) {
+    if (!confirm(`Stop / kill active execution Run #${runId}?`)) return;
+    const res = await apiFetch(`/api/runs/${runId}/cancel`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+        alert('Stop/Cancel failed: ' + (data.detail || res.statusText));
+        return;
+    }
+    loadRuns(false);
+    loadJobs(false);
+    checkStatus();
+    if (activeLogRunId === runId) {
+        setTimeout(() => viewRunLog(runId), 300);
+    }
+}
+
+async function cancelActiveModalRun() {
+    if (activeLogRunId) {
+        await cancelRunById(activeLogRunId);
+    }
 }
 
 function closeLogModal() {
+    stopLiveLogStreams();
+    activeLogRunId = null;
     document.getElementById('log-modal').classList.add('hidden');
 }
 
@@ -1298,6 +1474,7 @@ async function loadOrchestrationTab() {
     await loadReferenceData();
     renderQueuesPanel();
     populateHolidayCalendarSelector();
+    await loadMaintenanceWindows();
     renderVariablesPanel();
 }
 
@@ -1414,6 +1591,112 @@ async function handleAddHolidayDate(e) {
 async function deleteHolidayDate(calId, dateId) {
     await apiFetch(`/api/holidays/${calId}/dates/${dateId}`, { method: 'DELETE' });
     await loadOrchestrationTab();
+}
+
+function toggleMaintenanceWindowFields() {
+    const wtype = document.getElementById('mw-form-type')?.value || 'weekly';
+    document.getElementById('mw-weekly-fields')?.classList.toggle('hidden', wtype !== 'weekly');
+    document.getElementById('mw-onetime-fields')?.classList.toggle('hidden', wtype !== 'one_time');
+}
+
+async function loadMaintenanceWindows() {
+    const custSel = document.getElementById('mw-form-customer');
+    if (custSel) {
+        const prev = custSel.value;
+        custSel.innerHTML = '<option value="">All Client Folders</option>' +
+            allCustomers.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`).join('');
+        custSel.value = prev;
+    }
+    const res = await apiFetch('/api/maintenance');
+    if (res.ok) {
+        allMaintenanceWindows = await res.json();
+        renderMaintenanceWindows();
+    }
+}
+
+function renderMaintenanceWindows() {
+    const container = document.getElementById('maintenance-list-container');
+    if (!container) return;
+    if (!allMaintenanceWindows.length) {
+        container.innerHTML = '<div class="py-3 text-slate-500 text-center">No Maintenance / Blackout Windows configured yet.</div>';
+        return;
+    }
+    container.innerHTML = allMaintenanceWindows.map(mw => {
+        const schedSummary = mw.window_type === 'one_time'
+            ? `${mw.start_at ? new Date(mw.start_at).toLocaleString() : '?'} &rarr; ${mw.end_at ? new Date(mw.end_at).toLocaleString() : '?'}`
+            : `Weekly (${escapeHtml((mw.days_of_week || 'all').toUpperCase())}) ${escapeHtml(mw.start_time || '')}&ndash;${escapeHtml(mw.end_time || '')}`;
+        const scopeLabel = [
+            mw.customer_code ? `Client: ${mw.customer_code}` : 'All Clients',
+            mw.target_server_pattern ? `Server: ${mw.target_server_pattern}` : 'All Servers'
+        ].join(' • ');
+        return `
+            <div class="flex items-center justify-between flex-wrap gap-2 bg-slate-900/70 border ${mw.is_currently_active ? 'border-amber-500/80' : 'border-slate-700/70'} rounded-xl p-3">
+                <div>
+                    <div class="font-semibold text-white flex items-center flex-wrap gap-2">
+                        <span>${escapeHtml(mw.name)}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] ${mw.behavior === 'hold' ? 'bg-indigo-950 text-indigo-300 border border-indigo-800' : 'bg-amber-950 text-amber-300 border border-amber-800'}">
+                            ${mw.behavior === 'hold' ? 'Hold & Release' : 'Skip & Log'}
+                        </span>
+                        ${mw.is_currently_active ? '<span class="px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold animate-pulse">ACTIVE NOW</span>' : ''}
+                        ${!mw.is_active ? '<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">DISABLED</span>' : ''}
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-0.5 font-mono">${schedSummary} • <span class="text-cyan-300">${escapeHtml(scopeLabel)}</span></div>
+                </div>
+                <div class="space-x-1">
+                    <button onclick="toggleMaintenanceWindow(${mw.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300">${mw.is_active ? 'Disable' : 'Enable'}</button>
+                    <button onclick="deleteMaintenanceWindow(${mw.id})" class="px-2 py-1 rounded bg-rose-900/60 hover:bg-rose-700 text-rose-200"><i class="fa-solid fa-trash"></i></button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function handleCreateMaintenanceWindow(e) {
+    e.preventDefault();
+    const wtype = document.getElementById('mw-form-type').value;
+    const payload = {
+        name: document.getElementById('mw-form-name').value.trim(),
+        window_type: wtype,
+        behavior: document.getElementById('mw-form-behavior').value,
+        customer_id: parseInt(document.getElementById('mw-form-customer').value) || null,
+        target_server_pattern: document.getElementById('mw-form-server').value.trim() || null,
+        is_active: true
+    };
+    if (wtype === 'weekly') {
+        payload.days_of_week = document.getElementById('mw-form-days').value.trim() || 'sun';
+        payload.start_time = document.getElementById('mw-form-start-time').value.trim();
+        payload.end_time = document.getElementById('mw-form-end-time').value.trim();
+    } else {
+        const stRaw = document.getElementById('mw-form-start-at').value;
+        const enRaw = document.getElementById('mw-form-end-at').value;
+        if (!stRaw || !enRaw) {
+            alert('Please pick both Start and End timestamps for a one-time blackout window.');
+            return;
+        }
+        payload.start_at = new Date(stRaw).toISOString();
+        payload.end_at = new Date(enRaw).toISOString();
+    }
+    const res = await apiFetch('/api/maintenance', { method: 'POST', body: JSON.stringify(payload) });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('Blackout window error: ' + (err.detail || JSON.stringify(err)));
+        return;
+    }
+    document.getElementById('mw-form-name').value = '';
+    await loadMaintenanceWindows();
+    checkStatus();
+}
+
+async function toggleMaintenanceWindow(id) {
+    await apiFetch(`/api/maintenance/${id}/toggle`, { method: 'POST' });
+    await loadMaintenanceWindows();
+    checkStatus();
+}
+
+async function deleteMaintenanceWindow(id) {
+    await apiFetch(`/api/maintenance/${id}`, { method: 'DELETE' });
+    await loadMaintenanceWindows();
+    checkStatus();
 }
 
 function renderVariablesPanel() {
@@ -1595,43 +1878,115 @@ async function deleteCredential(id, name) {
     }
 }
 
+function onUserProviderChange() {
+    const prov = document.getElementById('u-form-provider')?.value || 'local';
+    const pwInput = document.getElementById('u-form-password');
+    if (!pwInput) return;
+    if (prov === 'local') {
+        pwInput.required = true;
+        pwInput.disabled = false;
+        pwInput.placeholder = 'Password (min 6)';
+    } else {
+        pwInput.required = false;
+        pwInput.value = '';
+        pwInput.disabled = true;
+        pwInput.placeholder = 'Verified via AD / OIDC';
+    }
+}
+
+function formatScopeBadge(rawScopeJson) {
+    if (!rawScopeJson) return '<span class="text-[10px] text-slate-400 ml-1">[All Clients]</span>';
+    try {
+        const ids = typeof rawScopeJson === 'string' ? JSON.parse(rawScopeJson) : rawScopeJson;
+        if (!Array.isArray(ids) || !ids.length) return '<span class="text-[10px] text-slate-400 ml-1">[All Clients]</span>';
+        const codes = ids.map(cid => allCustomers.find(c => c.id === cid)?.code || `#${cid}`);
+        return `<span class="px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 text-[10px] font-mono ml-1">[Scope: ${escapeHtml(codes.join(','))}]</span>`;
+    } catch (e) {
+        return '';
+    }
+}
+
 async function loadUsersAndKeys() {
     const uContainer = document.getElementById('users-list-container');
     const kContainer = document.getElementById('apikeys-list-container');
+    const ssoContainer = document.getElementById('sso-mappings-list-container');
     if (!uContainer || !kContainer) return;
+
+    // Populate Client Folder Scope selectors
+    const scopeOpts = allCustomers.map(c => `<option value="${c.id}">Only ${escapeHtml(c.code)} — ${escapeHtml(c.name)}</option>`).join('');
+    const uScope = document.getElementById('u-form-scope');
+    if (uScope) uScope.innerHTML = '<option value="">Client Scope: All Client Folders (Unrestricted)</option>' + scopeOpts;
+    const mScope = document.getElementById('sso-map-scope');
+    if (mScope) mScope.innerHTML = '<option value="">All Clients</option>' + scopeOpts;
 
     const uRes = await apiFetch('/api/auth/users');
     if (!uRes.ok) {
-        uContainer.innerHTML = '<div class="text-slate-500 py-2">Sign in with an <b>admin</b> role to manage users &amp; API keys.</div>';
+        uContainer.innerHTML = '<div class="text-slate-500 py-2">Sign in with an <b>admin</b> role to manage users, SSO mappings &amp; API keys.</div>';
         kContainer.innerHTML = '';
+        if (ssoContainer) ssoContainer.innerHTML = '';
         return;
     }
     const users = await uRes.json();
-    uContainer.innerHTML = users.map(u => `
-        <div class="flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-lg px-3 py-1.5">
-            <div><span class="font-semibold text-white">${escapeHtml(u.username)}</span> <span class="px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 text-[10px] ml-1">${escapeHtml(u.role)}</span></div>
-            ${u.username !== 'admin' ? `<button onclick="deleteUser(${u.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-slate-500">System Admin</span>'}
-        </div>
-    `).join('');
+    uContainer.innerHTML = users.map(u => {
+        const provBadge = u.auth_provider && u.auth_provider !== 'local'
+            ? `<span class="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 text-[10px] ml-1">${escapeHtml(u.auth_provider === 'active_directory' ? 'AD' : u.auth_provider.toUpperCase())}</span>`
+            : '';
+        return `
+            <div class="flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-lg px-3 py-1.5">
+                <div>
+                    <span class="font-semibold text-white">${escapeHtml(u.username)}</span>
+                    <span class="px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 text-[10px] ml-1">${escapeHtml(u.role)}</span>
+                    ${provBadge}
+                    ${formatScopeBadge(u.allowed_customer_ids)}
+                </div>
+                ${u.username !== 'admin' ? `<button onclick="deleteUser(${u.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-slate-500">System Admin</span>'}
+            </div>
+        `;
+    }).join('');
 
     const kRes = await apiFetch('/api/auth/api-keys');
     if (kRes.ok) {
         const keys = await kRes.json();
         kContainer.innerHTML = keys.map(k => `
             <div class="flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-lg px-3 py-1.5">
-                <div><span class="font-semibold text-emerald-300">${escapeHtml(k.name)}</span> <code class="text-slate-400 ml-1">${escapeHtml(k.key_prefix)}...</code> <span class="text-[10px] text-indigo-300 ml-1">[${escapeHtml(k.role)}]</span></div>
+                <div><span class="font-semibold text-emerald-300">${escapeHtml(k.name)}</span> <code class="text-slate-400 ml-1">${escapeHtml(k.key_prefix)}...</code> <span class="text-[10px] text-indigo-300 ml-1">[${escapeHtml(k.role)}]</span>${formatScopeBadge(k.allowed_customer_ids)}</div>
                 <button onclick="revokeApiKey(${k.id})" class="text-rose-400 hover:text-rose-300 text-[11px]">Revoke</button>
             </div>
         `).join('');
+    }
+
+    if (ssoContainer) {
+        const mRes = await apiFetch('/api/auth/sso/mappings');
+        if (mRes.ok) {
+            const mappings = await mRes.json();
+            ssoContainer.innerHTML = mappings.length ? mappings.map(m => `
+                <div class="flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-lg px-3 py-1.5">
+                    <div>
+                        <span class="text-[10px] uppercase text-slate-400 mr-1">${escapeHtml(m.match_type)}:</span>
+                        <code class="text-cyan-300 font-semibold">${escapeHtml(m.match_value)}</code>
+                        <span class="px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 text-[10px] ml-1">&rarr; ${escapeHtml(m.role)}</span>
+                        ${formatScopeBadge(m.allowed_customer_ids)}
+                    </div>
+                    <button onclick="deleteSsoMapping(${m.id})" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button>
+                </div>
+            `).join('') : '<div class="text-slate-500 text-[11px] py-1">No AD / OIDC group mappings yet. Add an AD Security Group or DOMAIN\\user above to grant SSO access.</div>';
+        }
     }
 }
 
 async function handleCreateUser(e) {
     e.preventDefault();
     const username = document.getElementById('u-form-username').value.trim();
-    const password = document.getElementById('u-form-password').value;
+    const auth_provider = document.getElementById('u-form-provider')?.value || 'local';
+    const password = document.getElementById('u-form-password').value || null;
     const role = document.getElementById('u-form-role').value;
-    const res = await apiFetch('/api/auth/users', { method: 'POST', body: JSON.stringify({ username, password, role }) });
+    const scopeCid = parseInt(document.getElementById('u-form-scope')?.value) || null;
+    const allowed_customer_ids = scopeCid ? [scopeCid] : null;
+
+    const res = await apiFetch('/api/auth/users', {
+        method: 'POST',
+        body: JSON.stringify({ username, password, role, auth_provider, allowed_customer_ids })
+    });
     if (!res.ok) {
         const err = await res.json();
         alert('Error creating user: ' + (err.detail || res.statusText));
@@ -1639,6 +1994,36 @@ async function handleCreateUser(e) {
     }
     document.getElementById('u-form-username').value = '';
     document.getElementById('u-form-password').value = '';
+    await loadSecurityTab();
+}
+
+async function handleCreateSsoMapping(e) {
+    e.preventDefault();
+    const match_type = document.getElementById('sso-map-type').value;
+    const match_value = document.getElementById('sso-map-val').value.trim();
+    const role = document.getElementById('sso-map-role').value;
+    const scopeCid = parseInt(document.getElementById('sso-map-scope').value) || null;
+    const res = await apiFetch('/api/auth/sso/mappings', {
+        method: 'POST',
+        body: JSON.stringify({
+            provider: 'active_directory',
+            match_type,
+            match_value,
+            role,
+            allowed_customer_ids: scopeCid ? [scopeCid] : null
+        })
+    });
+    if (!res.ok) {
+        const err = await res.json();
+        alert('SSO mapping error: ' + (err.detail || res.statusText));
+        return;
+    }
+    document.getElementById('sso-map-val').value = '';
+    await loadSecurityTab();
+}
+
+async function deleteSsoMapping(id) {
+    await apiFetch(`/api/auth/sso/mappings/${id}`, { method: 'DELETE' });
     await loadSecurityTab();
 }
 
@@ -1708,11 +2093,27 @@ async function loadAuditLogs() {
     `).join('');
 }
 
+function onLoginProviderChange() {
+    const prov = document.getElementById('login-provider')?.value || 'local';
+    document.getElementById('login-domain-wrap')?.classList.toggle('hidden', prov !== 'active_directory');
+}
+
 function openAuthModal() {
+    const scopeDesc = (currentUser.allowed_customer_ids && currentUser.allowed_customer_ids.length)
+        ? `Scoped (${currentUser.allowed_customer_ids.length} folder(s))`
+        : 'All Client Folders';
     document.getElementById('auth-session-info').innerHTML = `
         <div>Active Principal: <b class="text-emerald-400">${escapeHtml(currentUser.username)}</b></div>
-        <div>Active Role: <b class="text-indigo-300">${escapeHtml(currentUser.role)}</b></div>
+        <div>Active Role: <b class="text-indigo-300">${escapeHtml(currentUser.role)}</b> &bull; <span class="text-cyan-300">${escapeHtml(scopeDesc)}</span></div>
     `;
+    const oidcWrap = document.getElementById('oidc-login-wrap');
+    if (oidcWrap) {
+        oidcWrap.classList.toggle('hidden', !(latestSystemStatus?.oidc_enabled || currentUser.oidc_enabled));
+    }
+    if (currentUser.ad_default_domain && document.getElementById('login-domain') && !document.getElementById('login-domain').value) {
+        document.getElementById('login-domain').value = currentUser.ad_default_domain;
+    }
+    onLoginProviderChange();
     document.getElementById('auth-modal').classList.remove('hidden');
 }
 
@@ -1724,10 +2125,12 @@ async function handleLogin(e) {
     e.preventDefault();
     const username = document.getElementById('login-username').value.trim();
     const password = document.getElementById('login-password').value;
+    const auth_provider = document.getElementById('login-provider')?.value || 'local';
+    const domain = document.getElementById('login-domain')?.value?.trim() || null;
     const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username, password, auth_provider, domain })
     });
     if (!res.ok) {
         const err = await res.json();
@@ -1754,7 +2157,7 @@ async function handleLogout() {
 // =============================================================================
 // 8. JOB MODAL FORM & DYNAMIC PROMPT BUILDER
 // =============================================================================
-function populateJobModalSelectors(selectedAttachedIds = []) {
+function populateJobModalSelectors(selectedAttachedIds = [], editingJobId = null, selectedOnSuccess = [], selectedOnFailure = []) {
     const custSel = document.getElementById('form-customer-id');
     custSel.innerHTML = allCustomers.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`).join('');
 
@@ -1786,6 +2189,32 @@ function populateJobModalSelectors(selectedAttachedIds = []) {
                 </label>
             `;
         }).join('');
+    }
+
+    const candidateJobs = allJobs.filter(j => j.id !== editingJobId);
+    const succBox = document.getElementById('form-on-success-jobs');
+    const failBox = document.getElementById('form-on-failure-jobs');
+    if (succBox && failBox) {
+        if (!candidateJobs.length) {
+            const emptyMsg = '<span class="text-slate-500 text-[11px]">Create another job first to chain downstream workflows.</span>';
+            succBox.innerHTML = emptyMsg;
+            failBox.innerHTML = emptyMsg;
+        } else {
+            succBox.innerHTML = candidateJobs.map(j => `
+                <label class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 cursor-pointer">
+                    <input type="checkbox" value="${j.id}" ${selectedOnSuccess.includes(j.id) ? 'checked' : ''} class="dag-succ-cb rounded bg-slate-900 text-emerald-500">
+                    <span class="font-mono text-[10px] text-cyan-400">[${escapeHtml(getJobShortCode(j))}]</span>
+                    <span class="text-[11px] text-slate-200">${escapeHtml(j.name)}</span>
+                </label>
+            `).join('');
+            failBox.innerHTML = candidateJobs.map(j => `
+                <label class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 cursor-pointer">
+                    <input type="checkbox" value="${j.id}" ${selectedOnFailure.includes(j.id) ? 'checked' : ''} class="dag-fail-cb rounded bg-slate-900 text-rose-500">
+                    <span class="font-mono text-[10px] text-cyan-400">[${escapeHtml(getJobShortCode(j))}]</span>
+                    <span class="text-[11px] text-slate-200">${escapeHtml(j.name)}</span>
+                </label>
+            `).join('');
+        }
     }
 }
 
@@ -1952,7 +2381,7 @@ async function openCreateModal() {
     document.getElementById('form-job-id').value = '';
     document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-circle-plus text-indigo-400 mr-2"></i> Create New Scheduled Job';
     document.getElementById('job-form').reset();
-    populateJobModalSelectors([]);
+    populateJobModalSelectors([], null, [], []);
 
     if (selectedCustomerFilter) {
         document.getElementById('form-customer-id').value = selectedCustomerFilter;
@@ -1966,6 +2395,8 @@ async function openCreateModal() {
     document.getElementById('form-retry-delay').value = '10';
     document.getElementById('form-log-days').value = '';
     document.getElementById('form-log-max-runs').value = '';
+    document.getElementById('form-sla-max-duration').value = '';
+    document.getElementById('form-sla-deadline').value = '';
     document.getElementById('form-alert-email').value = '';
     document.getElementById('form-alert-sms').value = '';
     document.getElementById('form-watch-pattern').value = '*.*';
@@ -1984,11 +2415,13 @@ async function editJob(jobId) {
     if (!job) return;
 
     let attachedIds = [];
-    try {
-        attachedIds = job.credential_ids ? JSON.parse(job.credential_ids) : [];
-    } catch (e) { attachedIds = []; }
+    let succIds = [];
+    let failIds = [];
+    try { attachedIds = job.credential_ids ? JSON.parse(job.credential_ids) : []; } catch (e) { attachedIds = []; }
+    try { succIds = job.on_success_job_ids ? JSON.parse(job.on_success_job_ids) : []; } catch (e) { succIds = []; }
+    try { failIds = job.on_failure_job_ids ? JSON.parse(job.on_failure_job_ids) : []; } catch (e) { failIds = []; }
 
-    populateJobModalSelectors(attachedIds);
+    populateJobModalSelectors(attachedIds, job.id, succIds, failIds);
 
     document.getElementById('form-job-id').value = job.id;
     document.getElementById('modal-title').innerHTML = `<i class="fa-solid fa-pen-to-square text-indigo-400 mr-2"></i> Edit Job: ${escapeHtml(job.name)}`;
@@ -2053,6 +2486,8 @@ async function editJob(jobId) {
     document.getElementById('form-retry-delay').value = job.retry_delay_seconds;
     document.getElementById('form-log-days').value = (job.log_retention_days !== null && job.log_retention_days !== undefined) ? job.log_retention_days : '';
     document.getElementById('form-log-max-runs').value = (job.log_retention_max_runs !== null && job.log_retention_max_runs !== undefined) ? job.log_retention_max_runs : '';
+    document.getElementById('form-sla-max-duration').value = job.sla_max_duration_seconds || '';
+    document.getElementById('form-sla-deadline').value = job.sla_deadline_time || '';
     document.getElementById('form-alert-email').value = job.alert_email || '';
     document.getElementById('form-alert-sms').value = job.alert_sms || '';
     document.getElementById('form-is-enabled').checked = job.is_enabled;
@@ -2159,6 +2594,9 @@ async function handleFormSubmit(e) {
     }
 
     const selectedCredIds = Array.from(document.querySelectorAll('.attached-cred-cb:checked')).map(cb => parseInt(cb.value));
+    const selectedOnSuccIds = Array.from(document.querySelectorAll('.dag-succ-cb:checked')).map(cb => parseInt(cb.value));
+    const selectedOnFailIds = Array.from(document.querySelectorAll('.dag-fail-cb:checked')).map(cb => parseInt(cb.value));
+    const rawSlaDur = parseInt(document.getElementById('form-sla-max-duration').value, 10);
 
     const payload = {
         name: document.getElementById('form-name').value.trim(),
@@ -2190,6 +2628,10 @@ async function handleFormSubmit(e) {
         retry_delay_seconds: parseInt(document.getElementById('form-retry-delay').value) || 10,
         log_retention_days: parseOptionalNonNegativeInt(document.getElementById('form-log-days').value),
         log_retention_max_runs: parseOptionalNonNegativeInt(document.getElementById('form-log-max-runs').value),
+        on_success_job_ids: selectedOnSuccIds,
+        on_failure_job_ids: selectedOnFailIds,
+        sla_max_duration_seconds: (!Number.isNaN(rawSlaDur) && rawSlaDur > 0) ? rawSlaDur : null,
+        sla_deadline_time: document.getElementById('form-sla-deadline').value.trim() || null,
         alert_email: document.getElementById('form-alert-email').value.trim() || null,
         alert_sms: document.getElementById('form-alert-sms').value.trim() || null,
         is_enabled: document.getElementById('form-is-enabled').checked
@@ -2902,6 +3344,22 @@ const FAQ_ITEMS = [
         &bull; <b>Client-Wide or Unlimited:</b> Set defaults for an entire Client Folder in <i>Customers &amp; Defaults</i>, click <b>Enforce Retention</b> in <i>Execution History</i> at any time, or enter <code>0</code> for unlimited retention.`
     },
     {
+        id: 'faq-dag-workflows-sla',
+        category: 'scheduling',
+        question: 'How do Multi-Step Job Workflows (DAG Chains) and SLA Watchdog Alerts work?',
+        answer: `&bull; <b>Multi-Step Workflows (DAG):</b> In any job's modal, select downstream jobs under <b>On Success</b> (e.g. <i>SFTP Poll &rarr; Import &rarr; Archive</i>) or <b>On Failure/Timeout</b> (e.g. rollback/cleanup). Downstream jobs receive <code>$env:PARAM_UPSTREAM_JOB_NAME</code>, <code>$env:PARAM_UPSTREAM_RUN_ID</code>, and <code>$env:PARAM_UPSTREAM_FILE</code> automatically, and saving a job validates against circular loops.<br/>
+        &bull; <b>SLA Watchdogs:</b> Set <i>Long-Running SLA Warning (Sec)</i> to receive an Email/SMS alert when a job runs longer than expected <b>without killing it</b>, and/or set <i>Daily SLA Completion Deadline (HH:MM)</i> (e.g. <code>06:30</code>) to alert if no <code>SUCCESS</code> run has finished by that time on an allowed business day.`
+    },
+    {
+        id: 'faq-live-stream-blackout-sso',
+        category: 'operations',
+        question: 'Can I watch live console output, kill a stuck job, schedule Maintenance Blackouts, or sign in with Active Directory?',
+        answer: `Yes—all four are built into v2.3.0:<br/>
+        &bull; <b>Live Tail &amp; 1-Click Stop:</b> Click <b>Live</b> / <b>Live Tail</b> on any running job to stream real-time <code>stdout</code>/<code>stderr</code> (via WebSocket + HTTP fallback compatible with IIS Reverse Proxy), or click the red <b>Stop</b> button to terminate the entire OS process tree immediately.<br/>
+        &bull; <b>Maintenance Blackout Windows:</b> Add Weekly or One-Time blackout windows in <i>Queues, Holidays, Blackouts &amp; Vars</i> to hold due jobs during server patching and release them automatically when maintenance ends.<br/>
+        &bull; <b>Active Directory / OIDC SSO &amp; Client Scopes:</b> Map AD groups/users in <i>Vault &amp; Access Control</i> to roles and optional <b>Client Folder Scopes</b> so teams only access their own client folders.`
+    },
+    {
         id: 'faq-remote-server2',
         category: 'remote_scripts',
         question: 'If NexusOrchestrator is installed on "Server 1", can it run jobs on "Server 2"? How does that work?',
@@ -3076,6 +3534,17 @@ function renderFaqList() {
 // =============================================================================
 const FALLBACK_VERSION_HISTORY = [
     {
+        version: '2.3.0',
+        date: '2026-12-04',
+        highlights: [
+            'Added Multi-Step DAG Job Workflows (On-Success & On-Failure downstream job chains with cycle validation and upstream context variables)',
+            'Added SLA Watchdog Alerts (Long-Running Duration Warnings without killing the job + Daily HH:MM Completion Deadline Watchdogs via Email & SMS)',
+            'Added Active Directory (Windows LogonUserW / LDAP) & OIDC Single Sign-On + AD Group/User Role Mappings + Client Folder-Scoped RBAC',
+            'Added Live Streaming Console Output (WebSocket + SSE + IIS-compatible live tail) and 1-click Stop / Cancel Running or Queued Job button',
+            'Added Maintenance / Blackout Windows (Weekly & One-Time windows per Client or Server that hold or skip due jobs without false error alerts)'
+        ]
+    },
+    {
         version: '2.2.0',
         date: '2026-12-04',
         highlights: [
@@ -3107,7 +3576,7 @@ const FALLBACK_VERSION_HISTORY = [
 ];
 
 function syncVersionBadges(statusData) {
-    const ver = (statusData && statusData.app_version) || '2.2.0';
+    const ver = (statusData && statusData.app_version) || '2.3.0';
     const relDate = (statusData && statusData.release_date) || '2026-12-04';
     ['nav-version-badge', 'help-manual-version', 'help-about-version-pill', 'about-modal-version-pill'].forEach(id => {
         const el = document.getElementById(id);
@@ -3120,11 +3589,30 @@ function syncVersionBadges(statusData) {
     }
 }
 
+const FALLBACK_FUTURE_ROADMAP = [
+    {
+        title: 'Microsoft Teams / Slack / PagerDuty Rich Adaptive Cards',
+        status: 'Planned Enhancement',
+        summary: 'Native webhook Adaptive Cards with color-coded failure/SLA summaries, client short code, stderr preview, and one-click deep-links into the Run Log modal.'
+    },
+    {
+        title: 'GitOps Job Export / Import & Configuration Change Versioning (JSON / YAML)',
+        status: 'Planned Enhancement',
+        summary: 'Export/promote Client Folders and Job Definitions across DEV -> QA -> PROD with full configuration diff history, audit snapshots, and one-click rollback.'
+    },
+    {
+        title: 'Active/Passive High-Availability (HA) PostgreSQL Leader Election',
+        status: 'Planned Enhancement',
+        summary: 'PostgreSQL advisory-lock leader election enabling dual Windows/Linux scheduler nodes with automatic zero-downtime failover if the primary node goes offline.'
+    }
+];
+
 function buildAboutHtml() {
     const s = latestSystemStatus || {};
-    const ver = s.app_version || '2.2.0';
+    const ver = s.app_version || '2.3.0';
     const relDate = s.release_date || '2026-12-04';
     const history = (Array.isArray(s.version_history) && s.version_history.length) ? s.version_history : FALLBACK_VERSION_HISTORY;
+    const roadmap = (Array.isArray(s.future_roadmap) && s.future_roadmap.length) ? s.future_roadmap : FALLBACK_FUTURE_ROADMAP;
 
     const engines = [
         { label: 'PowerShell', ok: s.powershell_detected !== false },
@@ -3133,7 +3621,8 @@ function buildAboutHtml() {
         { label: 'Bash', ok: !!s.bash_detected },
         { label: 'Perl', ok: !!s.perl_detected },
         { label: 'SMTP Alerts', ok: !!s.smtp_configured },
-        { label: 'SMS Alerts', ok: !!s.sms_configured }
+        { label: 'SMS Alerts', ok: !!s.sms_configured },
+        { label: 'AD / Domain Auth', ok: s.ad_auth_enabled !== false }
     ];
 
     const enginePills = engines.map(e => `
@@ -3174,6 +3663,22 @@ function buildAboutHtml() {
         <div class="space-y-2">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Version Release Log</div>
             ${historyHtml}
+        </div>
+        <div class="space-y-2 pt-1">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-compass"></i> Planned Future Enhancements (Roadmap)
+            </div>
+            <div class="grid grid-cols-1 gap-2">
+                ${roadmap.map(item => `
+                    <div class="bg-slate-900/60 border border-amber-500/30 rounded-xl p-3 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-semibold text-slate-100 text-[11px]">${escapeHtml(item.title)}</span>
+                            <span class="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-800 text-amber-300 text-[10px] font-semibold shrink-0">${escapeHtml(item.status || 'Planned')}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400">${escapeHtml(item.summary || '')}</p>
+                    </div>
+                `).join('')}
+            </div>
         </div>
     `;
 }

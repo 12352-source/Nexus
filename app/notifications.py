@@ -714,3 +714,115 @@ async def send_test_alert_sms_for_job(job_id: int) -> Dict[str, Any]:
     detail = f"Sent test SMS ({sms_cfg['provider']}) to {', '.join(recipients)} (source={source})"
     _record_notification_audit("JOB_TEST_SMS_SENT", job_name, detail)
     return {"sent": True, "skipped": False, "provider": sms_cfg["provider"], "recipients": recipients, "source": source, "detail": detail}
+
+
+async def notify_sla_breach_async(
+    job_id: int,
+    breach_type: str,  # "long_running" or "missed_deadline"
+    headline: str,
+    diagnostic: str,
+    run_record_id: Optional[int] = None,
+    elapsed_seconds: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Dispatches SLA Watchdog breach alerts (Long-Running Duration or Missed Daily Deadline)
+    across Email and SMS using the same Job -> Client -> System Fallback precedence.
+    """
+    with get_db_context() as db:
+        job = db.query(Job).filter(Job.id == job_id).first()
+        if not job:
+            return {"email": {"sent": False, "skipped": True}, "sms": {"sent": False, "skipped": True}}
+
+        cust = db.query(Customer).filter(Customer.id == job.customer_id).first() if job.customer_id else None
+        cust_name = cust.name if cust else "Generic / Internal Support"
+        cust_code = cust.code if cust else "GENERIC"
+        cust_email = cust.alert_email if cust else None
+        cust_sms = cust.alert_sms if cust else None
+
+        email_recipients, email_source = resolve_alert_recipients(job.alert_email, cust_email)
+        sms_recipients, sms_source = resolve_sms_recipients(job.alert_sms, cust_sms)
+        smtp_cfg = _load_smtp_runtime_config(db)
+        sms_cfg = _load_sms_runtime_config(db)
+
+        run_rec = db.query(JobRun).filter(JobRun.id == run_record_id).first() if run_record_id else None
+        eff_server = (
+            (run_rec.executed_on_server if run_rec else None)
+            or job.target_server
+            or (cust.default_target_server if cust else None)
+            or "localhost"
+        )
+        job_name = job.name
+        sla_label = "SLA LONG-RUNNING" if breach_type == "long_running" else "SLA MISSED DEADLINE"
+        audit_action = "SLA_DURATION_BREACHED" if breach_type == "long_running" else "SLA_DEADLINE_BREACHED"
+
+        email_msg = (
+            _build_error_email_message(
+                from_addr=smtp_cfg["from_addr"],
+                recipients=email_recipients,
+                source=email_source or "job",
+                job_name=job.name,
+                script_type=job.script_type,
+                customer_name=cust_name,
+                customer_code=cust_code,
+                run_id=run_record_id,
+                trigger_type=f"sla_{breach_type}",
+                status=sla_label,
+                exit_code=None,
+                server=eff_server,
+                queue_name=(run_rec.queue_name if run_rec else None) or "Default-MultiThread",
+                started_at=run_rec.started_at if run_rec else None,
+                finished_at=None,
+                duration_seconds=elapsed_seconds,
+                error_message=f"{headline} — {diagnostic}",
+                stderr=run_rec.stderr if run_rec else "(Job has not completed today before SLA deadline)",
+                stdout=run_rec.stdout if run_rec else "",
+                is_test=False,
+            )
+            if email_recipients
+            else None
+        )
+
+        sms_text = (
+            _build_sms_text(
+                customer_code=cust_code,
+                job_name=job.name,
+                run_id=run_record_id,
+                status=sla_label,
+                exit_code=None,
+                server=eff_server,
+                error_message=f"{headline}: {diagnostic}",
+                stderr="",
+                is_test=False,
+            )
+            if sms_recipients
+            else None
+        )
+
+    _record_notification_audit(audit_action, job_name, f"{headline} — {diagnostic}")
+
+    async def _send_sla_email() -> Dict[str, Any]:
+        if not email_recipients or email_msg is None:
+            return {"sent": False, "skipped": True, "recipients": [], "source": None}
+        if not smtp_cfg["enabled"] or not smtp_cfg["host"]:
+            return {"sent": False, "skipped": True, "reason": "smtp_not_configured", "recipients": email_recipients, "source": email_source}
+        try:
+            await asyncio.to_thread(_send_smtp_sync, email_msg, smtp_cfg)
+            return {"sent": True, "skipped": False, "recipients": email_recipients, "source": email_source}
+        except Exception as exc:
+            logger.error(f"Failed sending SLA breach email for '{job_name}': {exc}")
+            return {"sent": False, "skipped": False, "error": str(exc), "recipients": email_recipients, "source": email_source}
+
+    async def _send_sla_sms() -> Dict[str, Any]:
+        if not sms_recipients or sms_text is None:
+            return {"sent": False, "skipped": True, "recipients": [], "source": None}
+        if not _is_sms_cfg_ready(sms_cfg, smtp_cfg):
+            return {"sent": False, "skipped": True, "reason": "sms_not_configured", "recipients": sms_recipients, "source": sms_source}
+        try:
+            await _send_sms_async(sms_recipients, sms_text, sms_cfg, smtp_cfg)
+            return {"sent": True, "skipped": False, "recipients": sms_recipients, "source": sms_source}
+        except Exception as exc:
+            logger.error(f"Failed sending SLA breach SMS for '{job_name}': {exc}")
+            return {"sent": False, "skipped": False, "error": str(exc), "recipients": sms_recipients, "source": sms_source}
+
+    e_out, s_out = await asyncio.gather(_send_sla_email(), _send_sla_sms())
+    return {"email": e_out, "sms": s_out}

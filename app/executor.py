@@ -10,7 +10,8 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+import signal
+from typing import Any, Dict, List, Optional
 import httpx
 import logging
 
@@ -18,6 +19,113 @@ from app.config import settings
 
 logger = logging.getLogger("scheduler.executor")
 IS_WINDOWS = platform.system().lower() == "windows"
+
+
+class LiveRunSession:
+    """Tracks live streaming stdout/stderr buffers and process handle for an active JobRun."""
+
+    def __init__(self, run_id: int, job_id: Optional[int] = None):
+        self.run_id = run_id
+        self.job_id = job_id
+        self.started_at = datetime.now(timezone.utc)
+        self.finished_at: Optional[datetime] = None
+        self.process: Optional[asyncio.subprocess.Process] = None
+        self.pid: Optional[int] = None
+        self.stdout_chunks: List[str] = []
+        self.stderr_chunks: List[str] = []
+        self.seq: int = 0
+        self.cancel_requested: bool = False
+        self.cancelled_by: Optional[str] = None
+        self.finished: bool = False
+        self.status: str = "running"
+        self.exit_code: Optional[int] = None
+        self.update_event: asyncio.Event = asyncio.Event()
+
+    @property
+    def stdout_text(self) -> str:
+        return "".join(self.stdout_chunks)
+
+    @property
+    def stderr_text(self) -> str:
+        return "".join(self.stderr_chunks)
+
+    def notify_update(self) -> None:
+        self.seq += 1
+        self.update_event.set()
+        self.update_event = asyncio.Event()
+
+
+_LIVE_RUNS: Dict[int, LiveRunSession] = {}
+
+
+def get_live_run_session(run_id: int) -> Optional[LiveRunSession]:
+    return _LIVE_RUNS.get(run_id)
+
+
+def get_live_run_snapshot(run_id: int) -> Optional[Dict[str, Any]]:
+    sess = _LIVE_RUNS.get(run_id)
+    if not sess:
+        return None
+    end_ref = sess.finished_at or datetime.now(timezone.utc)
+    elapsed = round(max(0.0, (end_ref - sess.started_at).total_seconds()), 2)
+    return {
+        "run_id": sess.run_id,
+        "job_id": sess.job_id,
+        "pid": sess.pid,
+        "status": sess.status,
+        "is_live": not sess.finished,
+        "cancel_requested": sess.cancel_requested,
+        "cancelled_by": sess.cancelled_by,
+        "exit_code": sess.exit_code,
+        "elapsed_seconds": elapsed,
+        "seq": sess.seq,
+        "stdout": sess.stdout_text,
+        "stderr": sess.stderr_text,
+    }
+
+
+def terminate_process_tree(process: Optional[asyncio.subprocess.Process]) -> None:
+    if not process or process.returncode is not None:
+        return
+    try:
+        if IS_WINDOWS and process.pid:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                capture_output=True,
+                check=False,
+            )
+        elif not IS_WINDOWS and process.pid:
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except Exception:
+                process.kill()
+        else:
+            process.kill()
+    except Exception as kill_err:
+        logger.warning(f"Process tree termination warning (pid={ getattr(process, 'pid', None) }): {kill_err}")
+
+
+def cancel_live_run(run_id: int, actor: str = "operator") -> bool:
+    """Signals an active running script to stop immediately and terminates its OS process tree."""
+    sess = _LIVE_RUNS.get(run_id)
+    if not sess or sess.finished:
+        return False
+    sess.cancel_requested = True
+    sess.cancelled_by = actor
+    sess.status = "cancelled"
+    sess.stderr_chunks.append(f"\n[NexusOrchestrator] Stop/Cancel requested by {actor} — terminating process tree...\n")
+    sess.notify_update()
+    if sess.process is not None:
+        terminate_process_tree(sess.process)
+    return True
+
+
+def _prune_finished_live_sessions(max_keep: int = 40) -> None:
+    if len(_LIVE_RUNS) <= max_keep:
+        return
+    finished_ids = [rid for rid, s in _LIVE_RUNS.items() if s.finished]
+    for rid in sorted(finished_ids)[: max(0, len(_LIVE_RUNS) - max_keep)]:
+        _LIVE_RUNS.pop(rid, None)
 
 
 @dataclass
@@ -283,16 +391,27 @@ async def run_script(
     run_as: Optional[RunAsAccount] = None,
     customer_script_folder: Optional[str] = None,
     secrets_to_redact: Optional[List[str]] = None,
+    run_id: Optional[int] = None,
+    job_id: Optional[int] = None,
 ) -> ExecutionResult:
     """
     Executes a script locally or on a remote server (WinRM, SSH, or Remote Agent),
-    with optional Windows Domain Run-As credentials and automatic secret redaction.
+    with live streaming stdout/stderr capture, 1-click process-tree cancellation,
+    optional Windows Domain Run-As credentials, and automatic secret redaction.
     """
     result = ExecutionResult()
     result.started_at = datetime.now(timezone.utc)
     result.status = "running"
     temp_script_path: Optional[Path] = None
     temp_wrapper_path: Optional[Path] = None
+
+    live_session: Optional[LiveRunSession] = None
+    if run_id is not None:
+        _prune_finished_live_sessions()
+        live_session = _LIVE_RUNS.get(run_id)
+        if live_session is None:
+            live_session = LiveRunSession(run_id=run_id, job_id=job_id)
+            _LIVE_RUNS[run_id] = live_session
 
     redaction_list = list(secrets_to_redact or [])
     if run_as and run_as.password:
@@ -543,54 +662,115 @@ exit $proc.ExitCode
         safe_cmd_log = _redact_secrets(" ".join(cmd), redaction_list)
         logger.info(f"Executing ({mode} on {result.executed_on_server} as {result.executed_as_user}): {safe_cmd_log}")
 
+        if live_session and live_session.cancel_requested:
+            result.status = "cancelled"
+            result.exit_code = -15
+            result.error_message = f"Execution cancelled by {live_session.cancelled_by or 'operator'} before launch."
+            return result
+
+        popen_kwargs: Dict[str, Any] = {}
+        if not IS_WINDOWS:
+            popen_kwargs["start_new_session"] = True
+
         process = await asyncio.create_subprocess_exec(
             *cmd,
             stdin=asyncio.subprocess.PIPE if stdin_payload is not None else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=cwd,
-            env=execution_env
+            env=execution_env,
+            **popen_kwargs,
         )
 
+        if live_session is not None:
+            live_session.process = process
+            live_session.pid = process.pid
+            live_session.notify_update()
+            if live_session.cancel_requested:
+                terminate_process_tree(process)
+
+        if stdin_payload is not None and process.stdin is not None:
+            try:
+                process.stdin.write(stdin_payload)
+                await process.stdin.drain()
+            except Exception:
+                pass
+            finally:
+                try:
+                    process.stdin.close()
+                except Exception:
+                    pass
+
+        out_parts: List[str] = []
+        err_parts: List[str] = []
+
+        async def _pump_stream(stream: Optional[asyncio.StreamReader], is_err: bool) -> None:
+            if stream is None:
+                return
+            while True:
+                chunk = await stream.read(2048)
+                if not chunk:
+                    break
+                decoded = _redact_secrets(chunk.decode("utf-8", errors="replace"), redaction_list)
+                if is_err:
+                    err_parts.append(decoded)
+                    if live_session is not None:
+                        live_session.stderr_chunks.append(decoded)
+                        live_session.notify_update()
+                else:
+                    out_parts.append(decoded)
+                    if live_session is not None:
+                        live_session.stdout_chunks.append(decoded)
+                        live_session.notify_update()
+
         try:
-            stdout_data, stderr_data = await asyncio.wait_for(
-                process.communicate(input=stdin_payload),
-                timeout=float(timeout_seconds)
+            await asyncio.wait_for(
+                asyncio.gather(
+                    _pump_stream(process.stdout, False),
+                    _pump_stream(process.stderr, True),
+                    process.wait(),
+                ),
+                timeout=float(timeout_seconds),
             )
             result.exit_code = process.returncode
-            result.stdout = _redact_secrets(stdout_data.decode("utf-8", errors="replace"), redaction_list)
-            result.stderr = _redact_secrets(stderr_data.decode("utf-8", errors="replace"), redaction_list)
+            result.stdout = "".join(out_parts)
+            result.stderr = "".join(err_parts)
 
-            if result.exit_code == 0:
+            if live_session and live_session.cancel_requested:
+                result.status = "cancelled"
+                result.error_message = f"Execution cancelled/stopped by {live_session.cancelled_by or 'operator'}."
+                result.stderr = live_session.stderr_text
+            elif result.exit_code == 0:
                 result.status = "success"
             else:
                 result.status = "failed"
                 result.error_message = f"Process exited with non-zero exit code {result.exit_code}"
 
         except asyncio.TimeoutError:
-            result.status = "timeout"
-            result.error_message = f"Job timed out after {timeout_seconds} seconds. Terminating process tree..."
-            logger.warning(result.error_message)
-
-            try:
-                if IS_WINDOWS:
-                    subprocess.run(
-                        ["taskkill", "/F", "/T", "/PID", str(process.pid)],
-                        capture_output=True,
-                        check=False
-                    )
-                else:
-                    process.kill()
-            except Exception as kill_err:
-                logger.error(f"Failed to kill process {process.pid}: {kill_err}")
-
-            result.exit_code = -1
+            terminate_process_tree(process)
+            result.stdout = "".join(out_parts)
+            if live_session and live_session.cancel_requested:
+                result.status = "cancelled"
+                result.error_message = f"Execution cancelled/stopped by {live_session.cancelled_by or 'operator'}."
+                result.stderr = live_session.stderr_text
+                result.exit_code = -15
+            else:
+                result.status = "timeout"
+                result.error_message = f"Job timed out after {timeout_seconds} seconds. Terminating process tree..."
+                result.stderr = "".join(err_parts)
+                logger.warning(result.error_message)
+                result.exit_code = -1
 
     except Exception as e:
         logger.error(f"Error during job execution: {e}", exc_info=True)
-        result.status = "failed"
-        result.error_message = _redact_secrets(str(e), redaction_list)
-        result.exit_code = -1
+        if live_session and live_session.cancel_requested:
+            result.status = "cancelled"
+            result.error_message = f"Execution cancelled/stopped by {live_session.cancelled_by or 'operator'}."
+            result.exit_code = -15
+        else:
+            result.status = "failed"
+            result.error_message = _redact_secrets(str(e), redaction_list)
+            result.exit_code = -1
 
     finally:
         result.finished_at = datetime.now(timezone.utc)
@@ -598,6 +778,13 @@ exit $proc.ExitCode
             result.duration_seconds = round(
                 (result.finished_at - result.started_at).total_seconds(), 3
             )
+        if live_session is not None:
+            live_session.finished = True
+            live_session.finished_at = result.finished_at
+            live_session.status = result.status
+            live_session.exit_code = result.exit_code
+            live_session.process = None
+            live_session.notify_update()
         for tmp in (temp_script_path, temp_wrapper_path):
             if tmp and tmp.exists():
                 try:

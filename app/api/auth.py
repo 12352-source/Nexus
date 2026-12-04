@@ -1,21 +1,27 @@
+import json
 import secrets
 from typing import List
+from urllib.parse import urlencode
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
+import httpx
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 from app.executor import run_script
-from app.models import User, ApiKey, AuditLog, SystemState
+from app.models import User, ApiKey, AuditLog, SystemState, DirectoryRoleMapping
 from app.schemas import (
     LoginRequest, LoginResponse, UserCreate, UserUpdate, UserResponse,
+    DirectoryRoleMappingCreate, DirectoryRoleMappingResponse,
     ApiKeyCreate, ApiKeyCreatedResponse, ApiKeyResponse, AuditLogResponse,
     RemoteAgentExecuteRequest
 )
 from app.security import (
     Principal, ROLE_PERMISSIONS, get_current_principal, require_permission,
     hash_password, password_needs_rehash, verify_password, create_access_token, generate_api_key,
-    is_auth_enforced, log_audit_event, vault_crypto, wrap_env_master_key_with_dpapi, IS_WINDOWS
+    is_auth_enforced, log_audit_event, vault_crypto, wrap_env_master_key_with_dpapi,
+    authenticate_active_directory, resolve_directory_role_and_scope, IS_WINDOWS
 )
 
 router = APIRouter(prefix="/api/auth", tags=["RBAC & Access Control"])
@@ -24,12 +30,100 @@ agent_router = APIRouter(prefix="/api/agent", tags=["Remote Execution Worker Age
 
 @router.post("/login", response_model=LoginResponse)
 def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == req.username.strip()).first()
-    if not user or not user.is_active or not verify_password(req.password, user.password_hash):
+    uname_raw = req.username.strip()
+    provider = (req.auth_provider or "local").lower().strip()
+    if "\\" in uname_raw and provider == "local":
+        provider = "active_directory"
+
+    client_ip = request.client.host if request.client else None
+
+    if provider == "active_directory":
+        if not settings.AD_AUTH_ENABLED:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Active Directory authentication is disabled in .env.")
+
+        ok, canonical_uname, display_name, ad_groups, ad_detail = authenticate_active_directory(
+            uname_raw, req.password, explicit_domain=req.domain
+        )
+        if not ok:
+            log_audit_event(db, None, "AD_LOGIN_FAILED", "user", uname_raw, ad_detail, client_ip)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Active Directory sign-in failed: {ad_detail}")
+
+        # Check existing pre-provisioned AD user OR DirectoryRoleMapping rules
+        user = db.query(User).filter(User.username.ilike(canonical_uname)).first()
+        if not user and "\\" in canonical_uname:
+            short_sam = canonical_uname.split("\\", 1)[1]
+            user = db.query(User).filter(
+                User.username.ilike(short_sam),
+                User.auth_provider == "active_directory",
+            ).first()
+
+        mapped = resolve_directory_role_and_scope(db, "active_directory", canonical_uname, ad_groups)
+        if not user and not mapped:
+            log_audit_event(
+                db, None, "AD_LOGIN_DENIED_UNMAPPED", "user", canonical_uname,
+                f"AD credentials valid (groups={ad_groups}), but no AD Role Mapping or user record authorizes access.",
+                client_ip,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"AD identity '{canonical_uname}' authenticated, but is not mapped to any NexusOrchestrator role. Ask an admin to add an AD Group/User Mapping.",
+            )
+
+        if user and not user.is_active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is disabled.")
+
+        if not user:
+            mapped_role, mapped_scope = mapped  # type: ignore[misc]
+            user = User(
+                username=canonical_uname,
+                full_name=display_name,
+                password_hash=f"external_ad${secrets.token_hex(16)}",
+                role=mapped_role,
+                auth_provider="active_directory",
+                allowed_customer_ids=json.dumps(mapped_scope) if mapped_scope else None,
+                is_active=True,
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        elif mapped:
+            mapped_role, mapped_scope = mapped
+            user.role = mapped_role
+            user.allowed_customer_ids = json.dumps(mapped_scope) if mapped_scope else None
+            if display_name and not user.full_name:
+                user.full_name = display_name
+            db.commit()
+            db.refresh(user)
+
+        token = create_access_token(user.id, user.username, user.role)
+        perms = sorted(list(ROLE_PERMISSIONS.get(user.role, set())))
+        scope_list = user.get_allowed_customer_ids_list()
         log_audit_event(
-            db, None, "LOGIN_FAILED", "user", req.username,
-            "Invalid credentials or inactive user",
-            request.client.host if request.client else None
+            db,
+            Principal(user.id, user.username, user.role, "bearer", "active_directory", set(scope_list) if scope_list else None),
+            "AD_SSO_LOGIN_SUCCESS",
+            "user",
+            user.username,
+            f"Active Directory sign-in (role='{user.role}', scoped_folders={scope_list or 'ALL'})",
+            client_ip,
+        )
+        return LoginResponse(
+            access_token=token,
+            username=user.username,
+            full_name=user.full_name,
+            role=user.role,
+            auth_provider="active_directory",
+            allowed_customer_ids=scope_list,
+            permissions=perms,
+        )
+
+    # Local RBAC account login
+    user = db.query(User).filter(User.username == uname_raw).first()
+    if not user or not user.is_active or (user.auth_provider or "local") != "local" or not verify_password(req.password, user.password_hash):
+        log_audit_event(
+            db, None, "LOGIN_FAILED", "user", uname_raw,
+            "Invalid credentials, external SSO account, or inactive user",
+            client_ip,
         )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password.")
 
@@ -39,17 +133,24 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
 
     token = create_access_token(user.id, user.username, user.role)
     perms = sorted(list(ROLE_PERMISSIONS.get(user.role, set())))
+    scope_list = user.get_allowed_customer_ids_list()
 
     log_audit_event(
-        db, Principal(user.id, user.username, user.role, "bearer"),
-        "LOGIN_SUCCESS", "user", user.username, f"Signed in with role '{user.role}'",
-        request.client.host if request.client else None
+        db,
+        Principal(user.id, user.username, user.role, "bearer", "local", set(scope_list) if scope_list else None),
+        "LOGIN_SUCCESS",
+        "user",
+        user.username,
+        f"Signed in with role '{user.role}'" + (f" (folders={scope_list})" if scope_list else ""),
+        client_ip,
     )
     return LoginResponse(
         access_token=token,
         username=user.username,
         full_name=user.full_name,
         role=user.role,
+        auth_provider=user.auth_provider or "local",
+        allowed_customer_ids=scope_list,
         permissions=perms,
     )
 
@@ -64,8 +165,14 @@ def get_me(
         "username": principal.username,
         "role": principal.role,
         "auth_method": principal.auth_method,
+        "auth_provider": principal.auth_provider,
+        "allowed_customer_ids": sorted(list(principal.allowed_customer_ids)) if principal.allowed_customer_ids is not None else [],
+        "is_customer_scoped": principal.is_customer_scoped,
         "permissions": perms,
         "strict_auth_mode": is_auth_enforced(db),
+        "ad_auth_enabled": settings.AD_AUTH_ENABLED,
+        "ad_default_domain": settings.AD_DEFAULT_DOMAIN,
+        "oidc_enabled": bool(settings.OIDC_ENABLED and settings.OIDC_ISSUER_URL and settings.OIDC_CLIENT_ID),
         "encryption_cipher": "AES-256-GCM (Envelope DEK + HKDF-SHA512)",
         "key_protection": vault_crypto.key_protection_mode,
         "is_windows": IS_WINDOWS,
@@ -135,11 +242,21 @@ def create_user(
     if db.query(User).filter(User.username == uname).first():
         raise HTTPException(status_code=400, detail=f"Username '{uname}' already exists.")
 
+    provider = (u_in.auth_provider or "local").lower().strip()
+    if provider == "local":
+        if not u_in.password or len(u_in.password) < 6:
+            raise HTTPException(status_code=400, detail="Local users require a password of at least 6 characters.")
+        pw_hash = hash_password(u_in.password)
+    else:
+        pw_hash = f"external_{provider}${secrets.token_hex(16)}"
+
     u = User(
         username=uname,
         full_name=u_in.full_name,
-        password_hash=hash_password(u_in.password),
+        password_hash=pw_hash,
         role=u_in.role,
+        auth_provider=provider,
+        allowed_customer_ids=u_in.allowed_customer_ids,
         is_active=u_in.is_active,
     )
     db.add(u)
@@ -148,7 +265,7 @@ def create_user(
 
     log_audit_event(
         db, principal, "USER_CREATED", "user", u.username,
-        f"Created user with role '{u.role}'",
+        f"Created {provider} user with role '{u.role}' (scope={u.allowed_customer_ids or 'ALL'})",
         request.client.host if request.client else None
     )
     return UserResponse.model_validate(u)
@@ -224,6 +341,7 @@ def create_api_key_endpoint(
         key_prefix=prefix,
         key_hash=k_hash,
         role=k_in.role.lower().strip(),
+        allowed_customer_ids=k_in.allowed_customer_ids,
         is_active=True,
     )
     db.add(rec)
@@ -237,6 +355,7 @@ def create_api_key_endpoint(
         key_prefix=rec.key_prefix,
         raw_api_key=raw_key,
         role=rec.role,
+        allowed_customer_ids=rec.allowed_customer_ids,
         created_at=rec.created_at,
     )
 
@@ -255,6 +374,155 @@ def revoke_api_key(
     db.commit()
     log_audit_event(db, principal, "API_KEY_REVOKED", "api_key", k_name, None, None)
     return None
+
+
+@router.get("/sso/config")
+def get_sso_config():
+    """Public SSO capability discovery for login modal (never exposes secrets)."""
+    return {
+        "ad_auth_enabled": settings.AD_AUTH_ENABLED,
+        "ad_default_domain": settings.AD_DEFAULT_DOMAIN,
+        "oidc_enabled": bool(settings.OIDC_ENABLED and settings.OIDC_ISSUER_URL and settings.OIDC_CLIENT_ID),
+        "oidc_login_url": "/api/auth/oidc/login" if (settings.OIDC_ENABLED and settings.OIDC_ISSUER_URL and settings.OIDC_CLIENT_ID) else None,
+    }
+
+
+@router.get("/sso/mappings", response_model=List[DirectoryRoleMappingResponse])
+def list_sso_mappings(
+    principal: Principal = Depends(require_permission("manage_users")),
+    db: Session = Depends(get_db),
+):
+    rows = db.query(DirectoryRoleMapping).order_by(DirectoryRoleMapping.id.asc()).all()
+    return [DirectoryRoleMappingResponse.model_validate(r) for r in rows]
+
+
+@router.post("/sso/mappings", response_model=DirectoryRoleMappingResponse, status_code=201)
+def create_sso_mapping(
+    m_in: DirectoryRoleMappingCreate,
+    request: Request,
+    principal: Principal = Depends(require_permission("manage_users")),
+    db: Session = Depends(get_db),
+):
+    rec = DirectoryRoleMapping(
+        provider=m_in.provider.lower().strip(),
+        match_type=m_in.match_type.lower().strip(),
+        match_value=m_in.match_value.strip(),
+        role=m_in.role.lower().strip(),
+        allowed_customer_ids=m_in.allowed_customer_ids,
+        description=m_in.description,
+        is_active=m_in.is_active,
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+
+    log_audit_event(
+        db, principal, "SSO_MAPPING_CREATED", "sso_mapping", rec.match_value,
+        f"Provider={rec.provider}, Type={rec.match_type}, Role={rec.role}, Scope={rec.allowed_customer_ids or 'ALL'}",
+        request.client.host if request.client else None,
+    )
+    return DirectoryRoleMappingResponse.model_validate(rec)
+
+
+@router.delete("/sso/mappings/{mapping_id}", status_code=204)
+def delete_sso_mapping(
+    mapping_id: int,
+    principal: Principal = Depends(require_permission("manage_users")),
+    db: Session = Depends(get_db),
+):
+    rec = db.query(DirectoryRoleMapping).filter(DirectoryRoleMapping.id == mapping_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Directory role mapping not found.")
+    val = rec.match_value
+    db.delete(rec)
+    db.commit()
+    log_audit_event(db, principal, "SSO_MAPPING_DELETED", "sso_mapping", val, None, None)
+    return None
+
+
+@router.get("/oidc/login")
+async def oidc_login_redirect(request: Request):
+    """Initiates OpenID Connect (Entra ID / Okta) authorization code redirect."""
+    if not (settings.OIDC_ENABLED and settings.OIDC_ISSUER_URL and settings.OIDC_CLIENT_ID):
+        raise HTTPException(status_code=400, detail="OIDC SSO is not enabled in .env.")
+    issuer = settings.OIDC_ISSUER_URL.rstrip("/")
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        disc = (await client.get(f"{issuer}/.well-known/openid-configuration")).json()
+    auth_endpoint = disc["authorization_endpoint"]
+    redirect_uri = settings.OIDC_REDIRECT_URI or str(request.url_for("oidc_callback"))
+    params = {
+        "client_id": settings.OIDC_CLIENT_ID,
+        "response_type": "code",
+        "scope": "openid profile email",
+        "redirect_uri": redirect_uri,
+        "state": secrets.token_urlsafe(16),
+    }
+    return RedirectResponse(f"{auth_endpoint}?{urlencode(params)}")
+
+
+@router.get("/oidc/callback", name="oidc_callback")
+async def oidc_callback(code: str, request: Request, db: Session = Depends(get_db)):
+    """Completes OIDC code exchange, resolves role/folder mappings, and signs the user into the console."""
+    if not (settings.OIDC_ENABLED and settings.OIDC_ISSUER_URL and settings.OIDC_CLIENT_ID):
+        raise HTTPException(status_code=400, detail="OIDC SSO is not enabled.")
+    issuer = settings.OIDC_ISSUER_URL.rstrip("/")
+    redirect_uri = settings.OIDC_REDIRECT_URI or str(request.url_for("oidc_callback"))
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        disc = (await client.get(f"{issuer}/.well-known/openid-configuration")).json()
+        tok_resp = await client.post(
+            disc["token_endpoint"],
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "client_id": settings.OIDC_CLIENT_ID,
+                "client_secret": settings.OIDC_CLIENT_SECRET,
+            },
+        )
+        if tok_resp.status_code >= 300:
+            raise HTTPException(status_code=401, detail=f"OIDC token exchange failed: {tok_resp.text[:200]}")
+        tok_data = tok_resp.json()
+        userinfo = (await client.get(
+            disc["userinfo_endpoint"],
+            headers={"Authorization": f"Bearer {tok_data['access_token']}"},
+        )).json()
+
+    email_or_upn = userinfo.get("preferred_username") or userinfo.get("email") or userinfo.get("sub")
+    groups = userinfo.get("groups") or []
+    mapped = resolve_directory_role_and_scope(db, "oidc", str(email_or_upn), groups, upn_or_email=str(email_or_upn))
+    user = db.query(User).filter(User.username.ilike(str(email_or_upn))).first()
+    if not user and not mapped:
+        raise HTTPException(status_code=403, detail=f"OIDC user '{email_or_upn}' has no mapped NexusOrchestrator role.")
+    if not user and mapped:
+        m_role, m_scope = mapped
+        user = User(
+            username=str(email_or_upn),
+            full_name=userinfo.get("name") or str(email_or_upn),
+            password_hash=f"external_oidc${secrets.token_hex(16)}",
+            role=m_role,
+            auth_provider="oidc",
+            allowed_customer_ids=json.dumps(m_scope) if m_scope else None,
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    elif user and mapped:
+        m_role, m_scope = mapped
+        user.role = m_role
+        user.allowed_customer_ids = json.dumps(m_scope) if m_scope else None
+        db.commit()
+
+    assert user is not None
+    session_tok = create_access_token(user.id, user.username, user.role)
+    log_audit_event(db, None, "OIDC_SSO_LOGIN_SUCCESS", "user", user.username, f"Role='{user.role}'", None)
+    html = (
+        "<!DOCTYPE html><html><body><script>"
+        f"localStorage.setItem('nexus_auth_token', {json.dumps(session_tok)});"
+        "window.location.replace('/');"
+        "</script></body></html>"
+    )
+    return HTMLResponse(content=html)
 
 
 @router.get("/audit-logs", response_model=List[AuditLogResponse])

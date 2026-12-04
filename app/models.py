@@ -31,8 +31,23 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     # role: "admin", "operator", "viewer", "credential_rotator"
     role = Column(String(30), nullable=False, default="viewer")
+    # auth_provider: "local", "active_directory", "oidc"
+    auth_provider = Column(String(30), nullable=False, default="local")
+    # Optional JSON list of Customer IDs restricting visibility/operations to specific Client Folders (None = All)
+    allowed_customer_ids = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    def get_allowed_customer_ids_list(self) -> list[int]:
+        if not self.allowed_customer_ids:
+            return []
+        try:
+            parsed = json.loads(self.allowed_customer_ids)
+            if isinstance(parsed, list):
+                return [int(x) for x in parsed if str(x).isdigit()]
+        except Exception:
+            pass
+        return []
 
 
 class ApiKey(Base):
@@ -45,6 +60,7 @@ class ApiKey(Base):
     key_hash = Column(String(128), unique=True, nullable=False, index=True)
     # role: "admin", "operator", "viewer", "credential_rotator"
     role = Column(String(30), nullable=False, default="credential_rotator")
+    allowed_customer_ids = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=True)
     last_used_at = Column(DateTime(timezone=True), nullable=True)
@@ -133,6 +149,58 @@ class HolidayDate(Base):
     name = Column(String(120), nullable=False)
 
     calendar = relationship("HolidayCalendar", back_populates="dates")
+
+
+class MaintenanceWindow(Base):
+    """Scheduled or ad-hoc server patching / blackout windows that hold or skip due jobs without false error alerts."""
+    __tablename__ = "maintenance_windows"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(120), unique=True, nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    # window_type: "one_time" (start_at..end_at) or "weekly" (days_of_week + start_time..end_time)
+    window_type = Column(String(20), nullable=False, default="weekly")
+    start_at = Column(DateTime(timezone=True), nullable=True)
+    end_at = Column(DateTime(timezone=True), nullable=True)
+    days_of_week = Column(String(50), nullable=True)  # e.g. "sun" or "sat,sun"
+    start_time = Column(String(10), nullable=True)    # 24h "HH:MM" e.g. "02:00"
+    end_time = Column(String(10), nullable=True)      # 24h "HH:MM" e.g. "04:00"
+
+    # Optional scoping (None = All Client Folders / All Servers)
+    customer_id = Column(Integer, ForeignKey("customers.id", ondelete="CASCADE"), nullable=True, index=True)
+    target_server_pattern = Column(String(255), nullable=True)  # e.g. "helmsdev02*" or "sql-prod*"
+
+    # behavior: "hold" (defer queued/due runs cleanly until window ends) or "skip" (log blackout_skipped)
+    behavior = Column(String(20), nullable=False, default="hold")
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class DirectoryRoleMapping(Base):
+    """Maps Active Directory Security Groups / Users or OIDC Claims to RBAC Roles and optional Client Folder Scopes."""
+    __tablename__ = "directory_role_mappings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    provider = Column(String(30), nullable=False, default="active_directory")  # "active_directory" or "oidc"
+    # match_type: "group" (AD group CN / DOMAIN\Group / OIDC group) or "user" (DOMAIN\user / UPN / email)
+    match_type = Column(String(20), nullable=False, default="group")
+    match_value = Column(String(255), nullable=False, index=True)
+    role = Column(String(30), nullable=False, default="operator")
+    allowed_customer_ids = Column(Text, nullable=True)  # JSON list of Customer IDs (None = Unrestricted)
+    description = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    def get_allowed_customer_ids_list(self) -> list[int]:
+        if not self.allowed_customer_ids:
+            return []
+        try:
+            parsed = json.loads(self.allowed_customer_ids)
+            if isinstance(parsed, list):
+                return [int(x) for x in parsed if str(x).isdigit()]
+        except Exception:
+            pass
+        return []
 
 
 class GlobalVariable(Base):
@@ -254,6 +322,15 @@ class Job(Base):
     log_retention_days = Column(Integer, nullable=True)      # Job override max log age in days (None = Inherit Client/System, 0 = Unlimited)
     log_retention_max_runs = Column(Integer, nullable=True)  # Job override max finished runs kept (None = Inherit Client/System, 0 = Unlimited)
 
+    # DAG / Multi-Step Job Workflow Dependencies (JSON lists of downstream Job IDs)
+    on_success_job_ids = Column(Text, nullable=True)
+    on_failure_job_ids = Column(Text, nullable=True)
+
+    # SLA Watchdog Thresholds (warn via Email/SMS without necessarily killing the job)
+    sla_max_duration_seconds = Column(Integer, nullable=True)       # Warn if still running past N seconds
+    sla_deadline_time = Column(String(10), nullable=True)           # Daily 24h "HH:MM" completion deadline
+    last_sla_deadline_alert_date = Column(String(15), nullable=True)  # Tracks "YYYY-MM-DD" to alert once/day
+
     # Runtime tracking
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
@@ -279,6 +356,28 @@ class Job(Base):
             return []
         try:
             parsed = json.loads(self.credential_ids)
+            if isinstance(parsed, list):
+                return [int(x) for x in parsed if str(x).isdigit()]
+        except Exception:
+            pass
+        return []
+
+    def get_on_success_job_ids_list(self) -> list[int]:
+        if not self.on_success_job_ids:
+            return []
+        try:
+            parsed = json.loads(self.on_success_job_ids)
+            if isinstance(parsed, list):
+                return [int(x) for x in parsed if str(x).isdigit()]
+        except Exception:
+            pass
+        return []
+
+    def get_on_failure_job_ids_list(self) -> list[int]:
+        if not self.on_failure_job_ids:
+            return []
+        try:
+            parsed = json.loads(self.on_failure_job_ids)
             if isinstance(parsed, list):
                 return [int(x) for x in parsed if str(x).isdigit()]
         except Exception:
@@ -338,5 +437,7 @@ class JobRun(Base):
     stdout = Column(Text, nullable=True)
     stderr = Column(Text, nullable=True)
     error_message = Column(Text, nullable=True)
+    sla_alert_sent = Column(Boolean, default=False, nullable=False)
+    parent_run_id = Column(Integer, nullable=True, index=True)
 
     job = relationship("Job", back_populates="runs")

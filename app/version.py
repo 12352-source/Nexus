@@ -3,10 +3,42 @@ Single canonical version source of truth for NexusOrchestrator.
 Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VERSION_HISTORY on each release.
 """
 
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 RELEASE_DATE = "2026-12-04"
 
+FUTURE_ROADMAP = [
+    {
+        "id": "roadmap-6-chatops-cards",
+        "title": "Microsoft Teams / Slack / PagerDuty Rich Adaptive Cards",
+        "status": "Planned Enhancement",
+        "summary": "Native webhook Adaptive Cards with color-coded failure/SLA summaries, client short code, stderr preview, and one-click deep-links into the Run Log modal.",
+    },
+    {
+        "id": "roadmap-7-gitops-versioning",
+        "title": "GitOps Job Export / Import & Configuration Change Versioning (JSON / YAML)",
+        "status": "Planned Enhancement",
+        "summary": "Export/promote Client Folders and Job Definitions across DEV -> QA -> PROD with full configuration diff history, audit snapshots, and one-click rollback.",
+    },
+    {
+        "id": "roadmap-8-ha-clustering",
+        "title": "Active/Passive High-Availability (HA) PostgreSQL Leader Election",
+        "status": "Planned Enhancement",
+        "summary": "PostgreSQL advisory-lock leader election enabling dual Windows/Linux scheduler nodes with automatic zero-downtime failover if the primary node goes offline.",
+    },
+]
+
 VERSION_HISTORY = [
+    {
+        "version": "2.3.0",
+        "date": "2026-12-04",
+        "highlights": [
+            "Added Multi-Step DAG Job Workflows (On-Success & On-Failure downstream job chains with automatic cycle validation and upstream context variables)",
+            "Added SLA Watchdog Alerts (Long-Running Duration Warnings without killing the job + Daily HH:MM Completion Deadline Watchdogs via Email & SMS)",
+            "Added Active Directory (Windows LogonUserW / LDAP) & OIDC Single Sign-On + AD Group/User Role Mappings + Client Folder-Scoped RBAC permissions",
+            "Added Live Streaming Console Output (WebSocket + SSE + IIS-compatible live tail) and 1-click Stop / Cancel Running or Queued Job button",
+            "Added Maintenance / Blackout Windows (Weekly & One-Time windows per Client or Server that hold or skip due jobs without false error alerts)",
+        ],
+    },
     {
         "version": "2.2.0",
         "date": "2026-12-04",
