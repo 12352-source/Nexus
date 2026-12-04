@@ -2,7 +2,7 @@
 
 **Enterprise Multi-Cloud Script Orchestration & Batch Job Scheduling Platform**
 
-NexusOrchestrator (`v2.3.1`) is a zero-lock-in enterprise automation engine built to orchestrate **PowerShell (`.ps1`)**, **Windows Batch (`.bat` / `.cmd`)**, **Python (`.py`)**, **Bash (`.sh` / `.bash`)**, **Perl (`.pl`)**, and **POSIX Shell (`.sh`)** workloads across **On-Premises Windows/Linux**, **AWS (ECS Fargate, EC2, RDS)**, **Google Cloud Platform (Cloud Run, GCE, Cloud SQL)**, and **Docker**.
+NexusOrchestrator (`v2.4.0`) is a zero-lock-in enterprise automation engine built to orchestrate **PowerShell (`.ps1`)**, **Windows Batch (`.bat` / `.cmd`)**, **Python (`.py`)**, **Bash (`.sh` / `.bash`)**, **Perl (`.pl`)**, and **POSIX Shell (`.sh`)** workloads across **On-Premises Windows/Linux**, **AWS (ECS Fargate, EC2, RDS)**, **Google Cloud Platform (Cloud Run, GCE, Cloud SQL)**, and **Docker**.
 
 ---
 

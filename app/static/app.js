@@ -3706,6 +3706,15 @@ function renderFaqList() {
 // =============================================================================
 const FALLBACK_VERSION_HISTORY = [
     {
+        version: '2.4.0',
+        date: '2026-12-04',
+        highlights: [
+            'Security hardening: worker-agent endpoint off by default, auto-generated signing key, no seeded operator/viewer accounts, random first-run admin password, sign-in lockout, authenticated live-log WebSocket, opt-in CORS',
+            'Job schedules are validated on create/update; sign-in now required for /api/status and the PDF/video downloads',
+            'Upgrade tooling for existing servers, updated PDF manual and FAQ, isolated self-cleaning test scripts'
+        ]
+    },
+    {
         version: '2.3.1',
         date: '2026-12-04',
         highlights: [
@@ -3756,7 +3765,7 @@ const FALLBACK_VERSION_HISTORY = [
 ];
 
 function syncVersionBadges(statusData) {
-    const ver = (statusData && statusData.app_version) || '2.3.1';
+    const ver = (statusData && statusData.app_version) || '2.4.0';
     const relDate = (statusData && statusData.release_date) || '2026-12-04';
     ['nav-version-badge', 'help-manual-version', 'help-about-version-pill', 'about-modal-version-pill'].forEach(id => {
         const el = document.getElementById(id);
@@ -3771,7 +3780,7 @@ function syncVersionBadges(statusData) {
 
 function buildAboutHtml() {
     const s = latestSystemStatus || {};
-    const ver = s.app_version || '2.3.1';
+    const ver = s.app_version || '2.4.0';
     const relDate = s.release_date || '2026-12-04';
     const history = (Array.isArray(s.version_history) && s.version_history.length) ? s.version_history : FALLBACK_VERSION_HISTORY;
 

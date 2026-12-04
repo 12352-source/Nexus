@@ -712,15 +712,25 @@ def is_auth_enforced(db: Session) -> bool:
 
 
 def _origin_is_trusted(headers) -> bool:
-    """True when there is no Origin header (non-browser client) or the Origin is same-site / allow-listed."""
+    """
+    True for non-browser clients (no Origin / Sec-Fetch-Site), allow-listed origins, and genuine same-origin
+    browser requests.
+
+    Modern browsers send `Sec-Fetch-Site`, which page scripts cannot forge and which stays correct even when a
+    reverse proxy (IIS ARR, load balancer) rewrites the Host header, so it is trusted first. For older browsers
+    we fall back to comparing Origin with Host / X-Forwarded-Host.
+    """
     from urllib.parse import urlparse
     origin = (headers.get("Origin") or "").strip()
+    if origin.rstrip("/") in settings.CORS_ALLOWED_ORIGINS or "*" in settings.CORS_ALLOWED_ORIGINS:
+        return True
+    fetch_site = (headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if fetch_site:
+        return fetch_site in ("same-origin", "none")
     if not origin:
         return True
     if origin.lower() == "null":
         return False
-    if origin.rstrip("/") in settings.CORS_ALLOWED_ORIGINS or "*" in settings.CORS_ALLOWED_ORIGINS:
-        return True
     netloc = urlparse(origin).netloc.lower()
     hosts = {(headers.get("Host") or "").lower()}
     fwd = headers.get("X-Forwarded-Host") or ""

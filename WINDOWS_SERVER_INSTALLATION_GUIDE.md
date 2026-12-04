@@ -284,9 +284,9 @@ Invoke-RestMethod -Uri "http://localhost:8080/health"
 ```
 Expected response:
 ```json
-{"status": "ok", "app": "NexusOrchestrator", "env": "production", "version": "2.3.1"}
+{"status": "ok", "app": "NexusOrchestrator", "version": "2.4.0"}
 ```
-Then open **`http://<SERVER_HOSTNAME>:8080`**, sign in with `admin`, rotate the default admin password under **Vault & Access Control**, and generate a `credential_rotator` API key if connecting external AD password rotation.
+Then open **`http://<SERVER_HOSTNAME>:8080`**, sign in with `admin` (the password you set in `DEFAULT_ADMIN_PASSWORD`, or the random one printed on first start and saved to `.initial_admin_password.txt`; delete that file afterwards), create your other users under **Vault & Access Control**, and generate a `credential_rotator` API key if connecting external AD password rotation.
 
 ### Backup Checklist
 1. **Encryption Master Key:** Store `ENCRYPTION_MASTER_KEY` (from `.env` or `.master.key`) in your enterprise secret vault — without it, encrypted credentials in the DB cannot be decrypted during disaster recovery.

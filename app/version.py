@@ -3,10 +3,21 @@ Single canonical version source of truth for NexusOrchestrator.
 Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VERSION_HISTORY on each release.
 """
 
-APP_VERSION = "2.3.2"
+APP_VERSION = "2.4.0"
 RELEASE_DATE = "2026-12-04"
 
 VERSION_HISTORY = [
+    {
+        "version": "2.4.0",
+        "date": "2026-12-04",
+        "highlights": [
+            "Security hardening: the remote worker-agent endpoint is now OFF by default (requires AGENT_MODE_ENABLED=true and a strong AGENT_SHARED_SECRET); AUTH_SECRET_KEY is auto-generated when unset; no operator/viewer accounts are seeded and the first-run admin password is random",
+            "Added sign-in lockout (5 failures per IP + username = 15 minutes), authentication and folder-scope checks on the live-log WebSocket, opt-in CORS (CORS_ALLOWED_ORIGINS), cross-site request blocking in dev mode, and sign-in required for /api/status and the PDF/video downloads",
+            "Job schedules are now validated on create and update (cron, interval, daily) instead of silently never running; scripts/check_job_schedules.py audits existing databases",
+            "Added upgrade tooling for existing servers: scripts/upgrade_server_security.ps1 (backup, rotate default passwords, fix .env, restart, health check) and scripts/harden_existing_install.py",
+            "Updated PDF manual and FAQ (users and roles, sign-in security, schedule validation); removed the planned-enhancements panel from the About screen; test scripts now run isolated and always delete their test records",
+        ],
+    },
     {
         "version": "2.3.2",
         "date": "2026-12-04",
