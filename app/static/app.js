@@ -527,6 +527,8 @@ function updateJobSortIcons() {
         } else {
             icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-400';
         }
+        const th = icon.closest('th');
+        if (th) th.setAttribute('aria-sort', jobSortField === f ? (jobSortDir === 'asc' ? 'ascending' : 'descending') : 'none');
     });
 }
 
@@ -1011,6 +1013,8 @@ function updateRunSortIcons() {
         } else {
             icon.className = 'fa-solid fa-sort sort-icon ml-1 text-slate-400';
         }
+        const th = icon.closest('th');
+        if (th) th.setAttribute('aria-sort', runSortField === f ? (runSortDir === 'asc' ? 'ascending' : 'descending') : 'none');
     });
 }
 
@@ -1335,6 +1339,7 @@ function switchTab(tab) {
         const btn = document.getElementById(`tab-${v}-btn`);
         if (sec) sec.classList.toggle('hidden', v !== tab);
         if (btn) {
+            if (v === tab) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
             btn.className = v === tab
                 ? 'pb-3 border-b-2 border-indigo-500 text-indigo-400 flex items-center'
                 : 'pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center';
@@ -3642,6 +3647,8 @@ function toggleFaqItem(faqId) {
         openFaqIds.add(faqId);
     }
     renderFaqList();
+    const again = document.querySelector(`button[aria-controls="faq-answer-${faqId}"]`);
+    if (again) again.focus();
 }
 
 function expandAllFaqs(expand) {
@@ -3688,14 +3695,14 @@ function renderFaqList() {
         const isOpen = openFaqIds.has(item.id) || !!query;
         return `
             <div class="border ${isOpen ? 'border-cyan-700/60 bg-slate-900/80' : 'border-slate-700/80 bg-slate-900/40'} rounded-xl overflow-hidden transition">
-                <button type="button" onclick="toggleFaqItem('${item.id}')" class="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-slate-800/60 transition">
+                <button type="button" onclick="toggleFaqItem('${item.id}')" aria-expanded="${isOpen}" aria-controls="faq-answer-${item.id}" class="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-slate-800/60 transition">
                     <div class="flex items-center gap-2.5 min-w-0">
                         <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-semibold text-cyan-300 shrink-0">${escapeHtml(catLabelMap[item.category] || 'FAQ')}</span>
                         <span class="font-semibold text-slate-100 text-xs sm:text-sm">${escapeHtml(item.question)}</span>
                     </div>
                     <i aria-hidden="true" class="fa-solid fa-chevron-${isOpen ? 'up text-cyan-400' : 'down text-slate-400'} text-xs shrink-0"></i>
                 </button>
-                <div class="faq-answer ${isOpen ? '' : 'hidden'} px-4 pb-3.5 pt-1 text-xs text-slate-300 leading-relaxed border-t border-slate-800/80">
+                <div id="faq-answer-${item.id}" class="faq-answer ${isOpen ? '' : 'hidden'} px-4 pb-3.5 pt-1 text-xs text-slate-300 leading-relaxed border-t border-slate-800/80">
                     ${item.answer}
                 </div>
             </div>

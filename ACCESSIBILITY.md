@@ -19,7 +19,7 @@ Not yet evaluated: the PDF user manual, the narrated overview video, the in-app 
 |---|---|
 | axe-core 4.10.2 with the WCAG 2.0, 2.1 and 2.2 A/AA rule sets plus best-practice rules, run in Microsoft Edge against all six tabs and all seven dialogs while open | 0 violations (initial run: 6 rule failures on 75 elements, all fixed) |
 | Scripted check that each dialog moves focus in when opened, keeps focus inside, closes with Escape, and disables the page behind | Passed for all seven dialogs |
-| Manual keyboard-only walk-through of every screen | **Not yet done** |
+| Scripted keyboard walk-through (Tab order, visible focus, focus not hidden by the sticky header, Enter/Space/Escape behaviour, dialogs) on all six tabs | Passed after fixes. Not the same as a person using the keyboard or a screen reader |
 | Screen reader testing (NVDA, JAWS, VoiceOver) | **Not yet done** |
 | Zoom to 200 percent and 400 percent, narrow-screen reflow, text spacing | **Not yet done** |
 | Error states, sign-in failure messages, live console output | **Not yet scanned** |
@@ -33,12 +33,13 @@ Automated tools find roughly a third of accessibility problems. A clean automate
 - A "Skip to main content" link, a heading outline with no skipped levels, and an announcement when the view changes (2.4.1, 1.3.1, 4.1.3).
 - Dialogs with a dialog role and title, focus moved in and returned on close, Tab kept inside, Escape to close (2.1.2, 2.4.3, 4.1.2).
 - Dashboard cards, sortable table headers, the video progress bar, and scrollable code blocks reachable and operable by keyboard (2.1.1).
+- The selected tab is marked as current, FAQ questions report open or closed, and sortable headers announce their sort direction (1.3.1, 4.1.2).
 - A high-visibility focus outline (2.4.7, 2.4.11) and a minimum 24 by 24 pixel size for the version badge (2.5.8).
 - Animations are disabled when the operating system asks for reduced motion (2.3.3).
 
 ## Known limitations
 
-1. Sortable column headers do not announce whether they are sorted ascending or descending (1.3.1, 4.1.2).
+1. A person has not yet done a hands-on keyboard and screen reader walk-through; only the scripted version above has been done.
 2. Not yet checked for WCAG 2.2 criteria: reflow at 400 percent zoom (1.4.10), text spacing (1.4.12), input purpose attributes (1.3.5), dragging alternatives (2.5.7), consistent help (3.2.6), redundant entry (3.3.7), and accessible authentication (3.3.8, including whether the sign-in form allows password managers and pasting).
 3. Error and status messages that appear after an action may not be announced to screen readers. Only view changes are announced today (4.1.3).
 4. The narrated overview video and in-app tutorials have not been checked for captions, a transcript, or an audio description (1.2.x).
@@ -48,8 +49,8 @@ Automated tools find roughly a third of accessibility problems. A clean automate
 
 ## Planned work
 
-1. Manual keyboard walk-through and screen reader testing (NVDA with Edge and Firefox first), with fixes.
-2. Sort-state announcements, status and error announcements, and the unchecked WCAG 2.2 criteria above.
+1. Hands-on keyboard walk-through and screen reader testing (NVDA with Edge and Firefox first), with fixes.
+2. Status and error announcements, and the unchecked WCAG 2.2 criteria above.
 3. Captions and transcript for the overview video; tagged PDF manual.
 4. Add the axe-core check to the automated test scripts so regressions are caught.
 5. Update this statement after each round, and increase the conformance claim only when manual testing supports it.
