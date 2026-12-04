@@ -50,3 +50,4 @@ Desktop.ini
 .pytest_cache/
 .coverage
 htmlcov/
+.initial_admin_password.txt

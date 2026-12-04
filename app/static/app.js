@@ -1218,7 +1218,7 @@ async function viewRunLog(runId) {
         // Connect native WebSocket when available + HTTP /live fallback for IIS ARR proxies
         try {
             const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            liveLogSocket = new WebSocket(`${wsProto}//${window.location.host}/ws/runs/${runId}`);
+            liveLogSocket = new WebSocket(`${wsProto}//${window.location.host}/ws/runs/${runId}` + (authToken ? `?token=${encodeURIComponent(authToken)}` : ''));
             liveLogSocket.onmessage = (evt) => {
                 try {
                     const snap = JSON.parse(evt.data);

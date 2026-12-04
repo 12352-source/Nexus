@@ -5,14 +5,14 @@ import os
 import platform
 import sys
 import logging
-from fastapi import FastAPI, Depends, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.database import init_db, get_db, get_db_context
+from app.database import init_db, get_db, get_db_context, warn_on_known_default_accounts
 from app.scheduler import scheduler_engine, list_active_maintenance_window_names
 from app.executor import (
     find_powershell_executable, find_bash_executable, find_perl_executable,
@@ -21,8 +21,9 @@ from app.executor import (
 from app.models import Job, JobRun, Customer, BatchQueue, Credential, MaintenanceWindow
 from app.notifications import is_smtp_ready, is_sms_ready
 from app.schemas import SystemStatusResponse
-from app.security import is_auth_enforced, vault_crypto
+from app.security import is_auth_enforced, vault_crypto, authenticate_websocket
 from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY, FUTURE_ROADMAP
+from app.api.runs import _assert_run_scope as assert_run_scope
 from app.api.jobs import router as jobs_router
 from app.api.runs import router as runs_router
 from app.api.customers import router as customers_router
@@ -44,6 +45,9 @@ logger = logging.getLogger("scheduler.main")
 async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.APP_NAME} in {settings.APP_ENV} mode...")
     init_db()
+    warn_on_known_default_accounts()
+    if settings.AGENT_MODE_ENABLED and not settings.AGENT_SHARED_SECRET:
+        logger.error("AGENT_MODE_ENABLED=true but AGENT_SHARED_SECRET is unset/weak (<16 chars or placeholder): /api/agent/execute stays DISABLED.")
     scheduler_engine.start()
     yield
     logger.info("Stopping scheduler engine...")
@@ -198,7 +202,23 @@ def get_system_status(db: Session = Depends(get_db)):
 
 @app.websocket("/ws/runs/{run_id}")
 async def websocket_live_run_console(websocket: WebSocket, run_id: int):
-    """Real-time WebSocket stream pushing stdout/stderr chunks while a job executes."""
+    """
+    Real-time WebSocket stream pushing stdout/stderr chunks while a job executes.
+    Requires the same authentication, 'view' permission and Client-Folder scope as GET /api/runs/{id}.
+    Pass the session token as `?token=` (or `?api_key=`) since browsers cannot set WebSocket headers.
+    """
+    try:
+        with get_db_context() as db:
+            principal = authenticate_websocket(websocket, db)
+            if not principal.has_permission("view"):
+                raise HTTPException(status_code=403, detail="Access denied.")
+            run_rec = db.query(JobRun).filter(JobRun.id == run_id).first()
+            if run_rec is not None:
+                assert_run_scope(db, principal, run_rec)
+    except HTTPException as exc:
+        # Closing before accept() rejects the handshake (HTTP 403); custom code conveys 401 vs 403.
+        await websocket.close(code=4401 if exc.status_code == 401 else 4403)
+        return
     await websocket.accept()
     last_seq = -999
     try:

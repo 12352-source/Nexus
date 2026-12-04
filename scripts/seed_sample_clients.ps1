@@ -12,7 +12,7 @@
 param(
     [string]$BaseUrl = "",
     [string]$Username = "admin",
-    [string]$Password = "Admin123!",
+    [string]$Password = $env:NEXUS_ADMIN_PASSWORD,
     [switch]$Cleanup
 )
 

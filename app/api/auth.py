@@ -21,7 +21,7 @@ from app.security import (
     Principal, ROLE_PERMISSIONS, get_current_principal, require_permission,
     hash_password, password_needs_rehash, verify_password, create_access_token, generate_api_key,
     is_auth_enforced, log_audit_event, vault_crypto, wrap_env_master_key_with_dpapi,
-    authenticate_active_directory, resolve_directory_role_and_scope, IS_WINDOWS
+    authenticate_active_directory, resolve_directory_role_and_scope, IS_WINDOWS, login_throttle
 )
 
 router = APIRouter(prefix="/api/auth", tags=["RBAC & Access Control"])
@@ -37,6 +37,15 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
 
     client_ip = request.client.host if request.client else None
 
+    wait = login_throttle.retry_after(client_ip, uname_raw)
+    if wait:
+        log_audit_event(db, None, "LOGIN_THROTTLED", "user", uname_raw, f"Too many failed sign-ins; locked for {wait}s", client_ip)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many failed sign-in attempts. Try again in {wait} seconds.",
+            headers={"Retry-After": str(wait)},
+        )
+
     if provider == "active_directory":
         if not settings.AD_AUTH_ENABLED:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Active Directory authentication is disabled in .env.")
@@ -45,8 +54,11 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
             uname_raw, req.password, explicit_domain=req.domain
         )
         if not ok:
+            login_throttle.record_failure(client_ip, uname_raw)
             log_audit_event(db, None, "AD_LOGIN_FAILED", "user", uname_raw, ad_detail, client_ip)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Active Directory sign-in failed: {ad_detail}")
+
+        login_throttle.reset(client_ip, uname_raw)
 
         # Check existing pre-provisioned AD user OR DirectoryRoleMapping rules
         user = db.query(User).filter(User.username.ilike(canonical_uname)).first()
@@ -120,12 +132,15 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     # Local RBAC account login
     user = db.query(User).filter(User.username == uname_raw).first()
     if not user or not user.is_active or (user.auth_provider or "local") != "local" or not verify_password(req.password, user.password_hash):
+        login_throttle.record_failure(client_ip, uname_raw)
         log_audit_event(
             db, None, "LOGIN_FAILED", "user", uname_raw,
             "Invalid credentials, external SSO account, or inactive user",
             client_ip,
         )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password.")
+
+    login_throttle.reset(client_ip, uname_raw)
 
     if password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(req.password)
@@ -544,6 +559,9 @@ async def execute_remote_agent_task(
     Worker Agent endpoint enabling a primary NexusOrchestrator server to execute jobs on
     remote Windows or Linux servers running NexusOrchestrator in agent mode.
     """
+    if not settings.agent_endpoint_enabled:
+        # Indistinguishable from a missing route so scanners learn nothing.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     supplied_secret = request.headers.get("X-Agent-Secret", "")
     if not supplied_secret or not secrets.compare_digest(supplied_secret, settings.AGENT_SHARED_SECRET):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid X-Agent-Secret.")

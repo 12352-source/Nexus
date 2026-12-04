@@ -1,9 +1,10 @@
 import logging
+import secrets
 from contextlib import contextmanager
 from typing import Generator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
-from app.config import settings
+from app.config import settings, INSECURE_ADMIN_PASSWORDS
 
 logger = logging.getLogger("scheduler.database")
 
@@ -136,31 +137,23 @@ def _seed_defaults() -> None:
             )
             db.add(generic_cust)
 
-        # 4. Seed Default RBAC Users (Admin, Operator, Viewer)
+        # 4. Seed the initial administrator (no hardcoded operator/viewer accounts are created;
+        #    admins create additional users via /api/auth/users).
         if db.query(User).count() == 0:
-            db.add_all([
-                User(
-                    username="admin",
-                    full_name="Platform Administrator",
-                    password_hash=hash_password(settings.DEFAULT_ADMIN_PASSWORD),
-                    role="admin",
-                    is_active=True
-                ),
-                User(
-                    username="operator",
-                    full_name="Operations Engineer",
-                    password_hash=hash_password("Operator123!"),
-                    role="operator",
-                    is_active=True
-                ),
-                User(
-                    username="viewer",
-                    full_name="Read-Only Auditor",
-                    password_hash=hash_password("Viewer123!"),
-                    role="viewer",
-                    is_active=True
-                ),
-            ])
+            admin_pw = settings.DEFAULT_ADMIN_PASSWORD
+            generated = False
+            if admin_pw.strip().lower() in INSECURE_ADMIN_PASSWORDS or len(admin_pw) < 10:
+                admin_pw = secrets.token_urlsafe(18)
+                generated = True
+            db.add(User(
+                username="admin",
+                full_name="Platform Administrator",
+                password_hash=hash_password(admin_pw),
+                role="admin",
+                is_active=True
+            ))
+            if generated:
+                _announce_generated_admin_password(admin_pw)
 
         # 5. Seed Sample Pre-Setup Global Variables
         if db.query(GlobalVariable).count() == 0:
@@ -176,6 +169,44 @@ def _seed_defaults() -> None:
                     description="Active deployment environment name ({{APP_ENVIRONMENT}})"
                 ),
             ])
+
+
+def _announce_generated_admin_password(password: str) -> None:
+    """Writes the one-time generated admin password to a local file and the console (never to log files)."""
+    from app.config import PROJECT_DIR
+    pw_file = PROJECT_DIR / ".initial_admin_password.txt"
+    try:
+        pw_file.write_text(
+            "username: admin\n"
+            f"password: {password}\n"
+            "(Delete this file after signing in and changing the password.)\n",
+            encoding="utf-8",
+        )
+        where = str(pw_file)
+    except OSError:
+        where = "(could not write file)"
+    print("=" * 70, flush=True)
+    print(" FIRST RUN: generated initial admin credentials", flush=True)
+    print(f"   username: admin  password: {password}", flush=True)
+    print(f" Saved to: {where}  - change it after first login.", flush=True)
+    print("=" * 70, flush=True)
+
+
+def warn_on_known_default_accounts() -> None:
+    """Startup check for upgraded installs that still carry the old seeded default passwords."""
+    from app.models import User
+    from app.security import verify_password
+    known = {"admin": "Admin123!", "operator": "Operator123!", "viewer": "Viewer123!"}
+    try:
+        with get_db_context() as db:
+            for u in db.query(User).filter(User.username.in_(list(known)), User.is_active == True).all():  # noqa: E712
+                if (u.auth_provider or "local") == "local" and verify_password(known[u.username], u.password_hash):
+                    logger.warning(
+                        "SECURITY: account '%s' still uses its publicly-known default password. Change it or disable the account.",
+                        u.username,
+                    )
+    except Exception as exc:  # never block startup
+        logger.debug("Default-account check skipped: %s", exc)
 
 
 def _upgrade_legacy_vault_encryption() -> None:

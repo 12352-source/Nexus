@@ -26,6 +26,51 @@ def _resolve_database_url() -> str:
     return raw
 
 
+# Publicly-known placeholder values (shipped in older releases, .env.example, docs). Never trusted.
+INSECURE_PLACEHOLDERS = {
+    "",
+    "nexus-orchestrator-hmac-signing-key-change-in-prod",
+    "change-this-secret-signing-key-in-production",
+    "nexus-remote-agent-secret",
+    "change-this-remote-agent-secret",
+}
+INSECURE_ADMIN_PASSWORDS = {"", "admin123!", "admin", "password", "changeme"}
+
+
+def _resolve_auth_secret_key() -> str:
+    """
+    Returns AUTH_SECRET_KEY from the environment unless it is unset or a publicly-known placeholder,
+    in which case a random 512-bit signing key is generated once and persisted to .auth_signing.key
+    (so sessions survive restarts, but no two installs share a forgeable key).
+    """
+    import secrets as _secrets
+    raw = os.getenv("AUTH_SECRET_KEY", "").strip()
+    if raw not in INSECURE_PLACEHOLDERS and len(raw) >= 16:
+        return raw
+    key_file = PROJECT_DIR / ".auth_signing.key"
+    try:
+        if key_file.exists():
+            existing = key_file.read_text(encoding="utf-8").strip()
+            if len(existing) >= 32:
+                return existing
+        new_key = _secrets.token_urlsafe(64)
+        key_file.write_text(new_key, encoding="utf-8")
+        try:
+            os.chmod(key_file, 0o600)
+        except OSError:
+            pass
+        return new_key
+    except OSError:
+        # Read-only filesystem (e.g. some containers): fall back to a per-process random key.
+        return _secrets.token_urlsafe(64)
+
+
+def _resolve_agent_secret() -> str:
+    raw = os.getenv("AGENT_SHARED_SECRET", "").strip()
+    # Placeholders / short values are treated as "not configured" => agent endpoint stays disabled.
+    return raw if raw not in INSECURE_PLACEHOLDERS and len(raw) >= 16 else ""
+
+
 class Settings:
     # Project & Server
     APP_NAME: str = os.getenv("APP_NAME", "NexusOrchestrator")
@@ -55,10 +100,18 @@ class Settings:
     # Security, Credential Encryption & RBAC
     ENCRYPTION_MASTER_KEY: str = os.getenv("ENCRYPTION_MASTER_KEY", "")
     MASTER_KEY_FILE: Path = PROJECT_DIR / ".master.key"
-    AUTH_SECRET_KEY: str = os.getenv("AUTH_SECRET_KEY", "nexus-orchestrator-hmac-signing-key-change-in-prod")
+    AUTH_SECRET_KEY: str = _resolve_auth_secret_key()
     AUTH_REQUIRED: bool = os.getenv("AUTH_REQUIRED", "false").lower() in ("true", "1", "yes")
-    DEFAULT_ADMIN_PASSWORD: str = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin123!")
-    AGENT_SHARED_SECRET: str = os.getenv("AGENT_SHARED_SECRET", "nexus-remote-agent-secret")
+    # If unset or a well-known value, a random initial admin password is generated on first run.
+    DEFAULT_ADMIN_PASSWORD: str = os.getenv("DEFAULT_ADMIN_PASSWORD", "")
+    # Worker-agent mode (POST /api/agent/execute). Disabled unless explicitly enabled AND a strong
+    # (>=16 char, non-placeholder) AGENT_SHARED_SECRET is configured. Outbound calls to remote agents
+    # also use this secret.
+    AGENT_MODE_ENABLED: bool = os.getenv("AGENT_MODE_ENABLED", "false").lower() in ("true", "1", "yes")
+    AGENT_SHARED_SECRET: str = _resolve_agent_secret()
+    # Login brute-force protection
+    LOGIN_MAX_FAILURES: int = max(1, int(os.getenv("LOGIN_MAX_FAILURES", "5")))
+    LOGIN_LOCKOUT_SECONDS: int = max(1, int(os.getenv("LOGIN_LOCKOUT_SECONDS", "900")))
 
     # Active Directory (Windows Domain / LDAP) & Entra ID / OIDC Single Sign-On
     AD_AUTH_ENABLED: bool = os.getenv("AD_AUTH_ENABLED", "true").lower() in ("true", "1", "yes")
@@ -111,6 +164,10 @@ class Settings:
     SMS_CREDENTIAL_NAME: str = os.getenv("SMS_CREDENTIAL_NAME", "").strip()
     SMS_FALLBACK_TO: str = os.getenv("SMS_FALLBACK_TO", "").strip()
     SMS_TIMEOUT_SECONDS: int = int(os.getenv("SMS_TIMEOUT_SECONDS", "15"))
+
+    @property
+    def agent_endpoint_enabled(self) -> bool:
+        return bool(self.AGENT_MODE_ENABLED and self.AGENT_SHARED_SECRET)
 
     @property
     def is_smtp_configured(self) -> bool:

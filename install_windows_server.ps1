@@ -93,7 +93,7 @@ if (-not (Test-Path $EnvPath)) {
 
     $EnvContent = Get-Content $EnvPath -Raw
     $EnvContent = $EnvContent -replace "# ENCRYPTION_MASTER_KEY=", "ENCRYPTION_MASTER_KEY=$MasterKey"
-    $EnvContent = $EnvContent -replace "AUTH_SECRET_KEY=change-this-secret-signing-key-in-production", "AUTH_SECRET_KEY=$AuthSecret"
+    $EnvContent = $EnvContent -replace "(?m)^AUTH_SECRET_KEY=\s*$", "AUTH_SECRET_KEY=$AuthSecret"
     $EnvContent = $EnvContent -replace "PORT=8080", "PORT=$Port"
     if ($DatabaseUrl) {
         $EnvContent = $EnvContent -replace "DATABASE_URL=sqlite:///scheduler.db", "DATABASE_URL=$DatabaseUrl"

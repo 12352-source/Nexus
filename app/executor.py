@@ -309,6 +309,10 @@ async def _execute_via_remote_agent(
         "env_vars": env_vars,
         "timeout_seconds": timeout_seconds,
     }
+    if not settings.AGENT_SHARED_SECRET:
+        raise RuntimeError(
+            "Remote Nexus Worker Agent execution requires AGENT_SHARED_SECRET (>=16 chars, not a placeholder) in .env."
+        )
     headers = {"X-Agent-Secret": settings.AGENT_SHARED_SECRET}
 
     async with httpx.AsyncClient(timeout=float(timeout_seconds + 15)) as client:

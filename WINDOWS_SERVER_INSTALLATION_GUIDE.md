@@ -186,7 +186,12 @@ python -m venv .venv
    ENCRYPTION_MASTER_KEY=<PASTE_GENERATED_FERNET_KEY>
    AUTH_REQUIRED=true
    AUTH_SECRET_KEY=<PASTE_GENERATED_AUTH_SECRET>
+   # Leave blank to have a random admin password generated on first start (printed once to the console and
+   # saved to .initial_admin_password.txt). No operator/viewer accounts are seeded; create them in Users.
    DEFAULT_ADMIN_PASSWORD=<SET_INITIAL_ADMIN_PASSWORD>
+   # Only if this server runs jobs for a primary scheduler (or dispatches to agents). The agent endpoint is
+   # DISABLED unless AGENT_MODE_ENABLED=true and the secret is >=16 chars (use secrets.token_urlsafe(32)):
+   AGENT_MODE_ENABLED=false
    AGENT_SHARED_SECRET=<SET_SHARED_AGENT_SECRET>
 
    # Optional explicit executable paths:

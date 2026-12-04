@@ -765,6 +765,89 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
     return Principal(id=1, username="admin (unauthenticated-dev)", role="admin", auth_method="dev_default")
 
 
+class _CaseInsensitiveHeaders(dict):
+    def __init__(self, items=()):
+        super().__init__((k.lower(), v) for k, v in items)
+
+    def get(self, key, default=None):
+        return super().get(key.lower(), default)
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key.lower(), value)
+
+
+class _ConnectionCredentials:
+    """Minimal Request stand-in (exposes only `.headers`) so WebSocket handshakes reuse get_current_principal."""
+
+    def __init__(self, headers: dict):
+        self.headers = headers
+
+
+def authenticate_websocket(websocket, db: Session) -> Principal:
+    """
+    Authenticates a WebSocket handshake. Browsers cannot set headers on WebSocket, so besides the usual
+    Authorization / X-API-Key headers this accepts `?token=<session token>` or `?api_key=<key>`.
+    Honors strict-auth mode exactly like REST (dev fallback only when auth is not enforced).
+    Raises HTTPException (401) on failure.
+    """
+    headers = _CaseInsensitiveHeaders(websocket.headers.items())
+    qp = websocket.query_params
+    if not headers.get("Authorization") and qp.get("token"):
+        headers["Authorization"] = f"Bearer {qp.get('token')}"
+    if not headers.get("X-API-Key") and qp.get("api_key"):
+        headers["X-API-Key"] = qp.get("api_key")
+    return get_current_principal(_ConnectionCredentials(headers), db)  # type: ignore[arg-type]
+
+
+class LoginThrottle:
+    """
+    In-memory brute-force protection. After LOGIN_MAX_FAILURES failed sign-ins for the same
+    (client IP, username) within LOGIN_LOCKOUT_SECONDS, further attempts from that pair are rejected
+    (even with the correct password) until the window expires. A per-IP cap (4x) also slows username spraying.
+    Keying on IP+username (not username alone) prevents an attacker from locking real users out.
+    Note: behind a reverse proxy, all clients share the proxy's IP unless it is the direct peer.
+    """
+
+    def __init__(self):
+        self._failures: dict = {}
+        import threading
+        self._lock = threading.Lock()
+
+    def _prune(self, now: float) -> None:
+        window = settings.LOGIN_LOCKOUT_SECONDS
+        for k in [k for k, v in self._failures.items() if not v or now - v[-1] > window]:
+            self._failures.pop(k, None)
+
+    def _recent(self, key, now: float) -> list:
+        window = settings.LOGIN_LOCKOUT_SECONDS
+        return [t for t in self._failures.get(key, []) if now - t <= window]
+
+    def retry_after(self, ip: Optional[str], username: str) -> int:
+        """Seconds the caller must wait (0 = allowed)."""
+        now = time.time()
+        with self._lock:
+            self._prune(now)
+            for key, limit in (((ip, username.lower()), settings.LOGIN_MAX_FAILURES),
+                               ((ip, None), settings.LOGIN_MAX_FAILURES * 4)):
+                recent = self._recent(key, now)
+                if len(recent) >= limit:
+                    return max(1, int(settings.LOGIN_LOCKOUT_SECONDS - (now - recent[-1])))
+        return 0
+
+    def record_failure(self, ip: Optional[str], username: str) -> None:
+        now = time.time()
+        with self._lock:
+            for key in ((ip, username.lower()), (ip, None)):
+                self._failures.setdefault(key, []).append(now)
+
+    def reset(self, ip: Optional[str], username: str) -> None:
+        with self._lock:
+            self._failures.pop((ip, username.lower()), None)
+
+
+login_throttle = LoginThrottle()
+
+
 def require_permission(permission: str):
     def _dependency(principal: Principal = Depends(get_current_principal)) -> Principal:
         if not principal.has_permission(permission):

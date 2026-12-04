@@ -34,6 +34,7 @@ def run_all_enterprise_tests():
     created_cred_ids = []
     created_cust_ids = []
     created_apikey_ids = []
+    created_user_ids = []
     temp_disk_script: Path | None = None
 
     with httpx.Client(timeout=20.0) as client:
@@ -107,8 +108,16 @@ def run_all_enterprise_tests():
         r_unauth = client.get(f"{BASE_URL}/api/jobs", headers={"X-Require-Auth": "true"})
         assert r_unauth.status_code == 401
 
+        # No default operator/viewer accounts are seeded any more: create throwaway users for this run.
+        import secrets as _sec
+        test_pw = _sec.token_urlsafe(16)
+        for uname, urole in ((f"t_viewer_{ts}", "viewer"), (f"t_operator_{ts}", "operator")):
+            ru = client.post(f"{BASE_URL}/api/auth/users", json={"username": uname, "password": test_pw, "role": urole})
+            assert ru.status_code == 201, ru.text
+            created_user_ids.append(ru.json()["id"])
+
         # Login as viewer (read-only)
-        r_view_login = client.post(f"{BASE_URL}/api/auth/login", json={"username": "viewer", "password": "Viewer123!"})
+        r_view_login = client.post(f"{BASE_URL}/api/auth/login", json={"username": f"t_viewer_{ts}", "password": test_pw})
         assert r_view_login.status_code == 200
         viewer_token = r_view_login.json()["access_token"]
         viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
@@ -118,7 +127,7 @@ def run_all_enterprise_tests():
         assert client.post(f"{BASE_URL}/api/queues", headers=viewer_headers, json={"name": "hack", "max_concurrency": 1}).status_code == 403
 
         # Login as operator (can manage/run jobs, CANNOT reveal raw passwords!)
-        r_op_login = client.post(f"{BASE_URL}/api/auth/login", json={"username": "operator", "password": "Operator123!"})
+        r_op_login = client.post(f"{BASE_URL}/api/auth/login", json={"username": f"t_operator_{ts}", "password": test_pw})
         assert r_op_login.status_code == 200
         op_headers = {"Authorization": f"Bearer {r_op_login.json()['access_token']}"}
         assert client.post(f"{BASE_URL}/api/credentials/{dom_cred['id']}/reveal", headers=op_headers).status_code == 403
@@ -359,6 +368,11 @@ def run_all_enterprise_tests():
             client.delete(f"{BASE_URL}/api/customers/{cid}")
         for crid in created_cred_ids:
             client.delete(f"{BASE_URL}/api/credentials/{crid}")
+        for uid in created_user_ids:
+            try:
+                client.delete(f"{BASE_URL}/api/auth/users/{uid}")
+            except Exception:
+                pass
         for akid in created_apikey_ids:
             client.delete(f"{BASE_URL}/api/auth/api-keys/{akid}")
         if temp_disk_script and temp_disk_script.exists():
