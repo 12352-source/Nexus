@@ -77,8 +77,15 @@ if ($NeedsVenvRebuild) {
 }
 
 Write-Host "[2/5] Installing Python dependencies from requirements.txt..." -ForegroundColor Cyan
+$PrevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 & $VenvPython -m pip install --upgrade pip --quiet
 & "$ProjectDir\.venv\Scripts\pip.exe" install -r "$ProjectDir\requirements.txt" --quiet
+if ($LASTEXITCODE -ne 0) {
+    $ErrorActionPreference = $PrevEap
+    throw "pip install failed with exit code $LASTEXITCODE"
+}
+$ErrorActionPreference = $PrevEap
 
 # 3. Initialize Production .env & Encryption Key if not present
 $EnvPath = "$ProjectDir\.env"
@@ -112,8 +119,15 @@ if (-not (Test-Path $EnvPath)) {
     Set-Content -Path $EnvPath -Value $EnvContent -Encoding UTF8
 }
 
-# Verify database schema initialization
+# Verify database schema initialization (guard against PowerShell 5.1 stderr NativeCommandError on Python logging)
+$PrevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 & $VenvPython -c "from app.database import init_db; init_db()"
+$InitExit = $LASTEXITCODE
+$ErrorActionPreference = $PrevEap
+if ($InitExit -ne 0) {
+    throw "Database initialization failed with exit code $InitExit"
+}
 Write-Host "      Database schema & seed defaults verified." -ForegroundColor Green
 
 # 4. Configure Windows Defender Firewall Rule

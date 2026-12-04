@@ -338,7 +338,7 @@ class CredentialVaultCrypto:
                 plain_bytes = AESGCM(dek).decrypt(data_nonce, data_cipher, _PAYLOAD_AAD)
                 return plain_bytes.decode("utf-8")
             except Exception as exc:
-                logger.error("AES-256-GCM authentication or decryption failed (tampered ciphertext or wrong master key).")
+                logger.debug("AES-256-GCM authentication or decryption failed (tampered ciphertext or wrong master key).")
                 raise ValueError("Unable to authenticate/decrypt secret with current encryption master key.") from exc
 
         # Fallback: Legacy v1 Fernet token ('gAAAAA...')
@@ -346,7 +346,7 @@ class CredentialVaultCrypto:
             plain = self._legacy_fernet.decrypt(ciphertext.encode("utf-8"))
             return plain.decode("utf-8")
         except InvalidToken as exc:
-            logger.error("Failed to decrypt legacy Fernet secret: Invalid master key or corrupted token.")
+            logger.debug("Failed to decrypt legacy Fernet secret: Invalid master key or corrupted token.")
             raise ValueError("Unable to decrypt secret with current encryption master key.") from exc
 
     def encrypt_json(self, data: Optional[dict]) -> Optional[str]:
