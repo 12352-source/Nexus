@@ -206,19 +206,20 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
     story.append(Paragraph("Enterprise Operations &amp; User Manual", title_style))
     story.append(HRFlowable(width="100%", thickness=3, color=colors.HexColor('#4f46e5'), spaceBefore=8, spaceAfter=20))
     story.append(Paragraph(
-        "A cross-platform task automation and script orchestration engine supporting native PowerShell (.ps1), "
-        "Windows Command Prompt (.bat / .cmd), and Python (.py) workflows with interval scheduling, "
-        "cron timers, file arrival triggers, and PostgreSQL persistence.",
+        "An enterprise multi-cloud task automation and batch orchestration platform supporting native PowerShell (.ps1), "
+        "Windows Batch (.bat / .cmd), Python (.py), Bash (.sh / .bash), Perl (.pl), and POSIX Shell workflows with "
+        "Customer Job Folders, DAG Workflow Chains, SLA Watchdogs, Live Console Streaming, Maintenance Blackout Windows, "
+        "Email &amp; SMS Error Alerting, AES-256-GCM + Windows DPAPI Vault Security, Active Directory / OIDC SSO, and PostgreSQL persistence.",
         body_style
     ))
-    story.append(Spacer(1, 100))
+    story.append(Spacer(1, 85))
 
     meta_text = """
-    <b>Document Version:</b> 1.1.0<br/>
-    <b>Target Environments:</b> Windows Server, Linux, Google Cloud (GCP), Amazon Web Services (AWS), Docker<br/>
-    <b>Supported Script Runtimes:</b> PowerShell 5.1/7+ (pwsh), Windows Batch (cmd.exe), Python 3.10+<br/>
-    <b>Web Interface:</b> http://localhost:8080<br/>
-    <b>API Documentation:</b> http://localhost:8080/docs
+    <b>Document Version:</b> 2.3.1 (2026-12-04)<br/>
+    <b>Target Environments:</b> Windows Server (2016/2019/2022/2025), Linux, Google Cloud (GCP), Amazon Web Services (AWS), Docker<br/>
+    <b>Supported Script Runtimes:</b> PowerShell 5.1/7+ (pwsh), Windows Batch (cmd.exe), Python 3.11+, Bash (.sh/.bash), Perl (.pl), POSIX Shell<br/>
+    <b>Vault Cryptography:</b> AES-256-GCM Per-Secret Envelope Encryption + HKDF-SHA512 + Windows DPAPI + 600k PBKDF2-HMAC-SHA256<br/>
+    <b>Web Interface &amp; API Docs:</b> https://&lt;server-fqdn&gt;:8090/ (IIS HTTPS) or http://localhost:8080/ &bull; /docs
     """
     story.append(Paragraph(meta_text, meta_style))
     story.append(PageBreak())
@@ -233,10 +234,10 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
         "fragmented local schedulers. It consists of three decoupled layers:",
         body_style
     ))
-    story.append(Paragraph("• <b>FastAPI Asynchronous Web Layer:</b> Exposes RESTful endpoints for CRUD operations, manual triggers, live status telemetry, and run logs.", bullet_style))
-    story.append(Paragraph("• <b>Dual Background Scheduler Loops:</b> Independent asynchronous loops handling: (1) Cron &amp; human-interval schedules, and (2) File Arrival Directory Watchers with write-lock stability protection.", bullet_style))
-    story.append(Paragraph("• <b>Subprocess Execution Engine:</b> Executes PowerShell (with execution policy bypass), Windows Command Prompt, or Python with non-blocking real-time stdout/stderr capture, process tree termination on timeout, and exit code trapping.", bullet_style))
-    story.append(Paragraph("• <b>Relational Persistence:</b> Powered by SQLAlchemy with native PostgreSQL support for Google Cloud SQL, and automatic local SQLite fallback for isolated zero-setup execution.", bullet_style))
+    story.append(Paragraph("• <b>FastAPI Asynchronous Web &amp; Streaming Layer:</b> Exposes RESTful CRUD endpoints, WebSocket/SSE/HTTP live console output streaming, 1-click process-tree cancellation, and interactive OpenAPI docs.", bullet_style))
+    story.append(Paragraph("• <b>Orchestration, SLA &amp; Blackout Loops:</b> Asynchronous loops handling Cron/Interval/Daily M–F &amp; Holiday schedules, File Arrival Watchers, FIFO/Parallel Batch Queues, Multi-Step DAG Workflows, SLA Watchdogs, Maintenance Blackout Windows, and Automatic Log Retention.", bullet_style))
+    story.append(Paragraph("• <b>6-Language Local &amp; Remote Execution Engine:</b> Executes PowerShell, Batch, Python, Bash, Perl, and POSIX Shell locally or remotely (WinRM, OpenSSH, or Nexus Agent) with live secret-redacted stdout/stderr streaming.", bullet_style))
+    story.append(Paragraph("• <b>AES-256-GCM Vault, AD/OIDC SSO &amp; Relational Persistence:</b> Per-secret AES-256-GCM Envelope Encryption with Windows DPAPI Master Key protection, Active Directory / OIDC SSO + Client Folder-Scoped RBAC, backed by PostgreSQL 16 or SQLite.", bullet_style))
 
     story.append(Spacer(1, 10))
 
@@ -272,7 +273,7 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
     fields_data = [
         [Paragraph("Field Label", table_header_style), Paragraph("Type", table_header_style), Paragraph("Description &amp; Practical Examples", table_header_style)],
         [Paragraph("Job Name *", table_cell_code), Paragraph("String", table_cell_style), Paragraph("Unique identifier. e.g. <i>daily-db-backup</i>, <i>file-processor-hourly</i>.", table_cell_style)],
-        [Paragraph("Script Type *", table_cell_code), Paragraph("Select", table_cell_style), Paragraph("Target interpreter: <b>powershell</b> (.ps1), <b>batch</b> (.bat), <b>python</b> (.py), or <b>shell</b> (.sh).", table_cell_style)],
+        [Paragraph("Script Type *", table_cell_code), Paragraph("Select", table_cell_style), Paragraph("Target interpreter: <b>powershell</b> (.ps1), <b>batch</b> (.bat/.cmd), <b>python</b> (.py), <b>bash</b> (.sh/.bash), <b>perl</b> (.pl), or <b>shell</b> (.sh).", table_cell_style)],
         [Paragraph("Script Source", table_cell_code), Paragraph("Radio", table_cell_style), Paragraph("Choose between an external file path or storing inline code directly in the database.", table_cell_style)],
         [Paragraph("Script Path", table_cell_code), Paragraph("Path", table_cell_style), Paragraph("Path relative to scripts/ folder or absolute path. e.g. <i>C:\\neldevsrc\\scripts\\process.ps1</i>.", table_cell_style)],
         [Paragraph("Arguments", table_cell_code), Paragraph("String", table_cell_style), Paragraph("Command-line arguments. Supports <i>{file}</i> token replacement during file triggers.", table_cell_style)],
@@ -286,6 +287,10 @@ def generate_pdf_manual(output_path: str = PDF_OUTPUT_PATH) -> str:
         [Paragraph("Post Action", table_cell_code), Paragraph("Select", table_cell_style), Paragraph("Action after successful run: <b>archive</b> (move to folder), <b>delete</b>, or <b>none</b>.", table_cell_style)],
         [Paragraph("Archive Folder", table_cell_code), Paragraph("Path", table_cell_style), Paragraph("Target folder for processed files when post action is set to archive.", table_cell_style)],
         [Paragraph("Timeout (Seconds)", table_cell_code), Paragraph("Integer", table_cell_style), Paragraph("Maximum allowable runtime before killing process tree. Default: 3600 (1 hour).", table_cell_style)],
+        [Paragraph("Log Retention", table_cell_code), Paragraph("Days / Runs", table_cell_style), Paragraph("<b>Keep Logs (Days)</b> &amp; <b>Max Log Runs Kept</b> (Job &rarr; Client &rarr; System default 30d / 200 runs; 0 = Unlimited). Prevents frequent file-mover log buildup.", table_cell_style)],
+        [Paragraph("DAG Workflows", table_cell_code), Paragraph("Job List", table_cell_style), Paragraph("<b>On-Success</b> and <b>On-Failure</b> downstream job chains with cycle validation and <i>UPSTREAM_*</i> context variables.", table_cell_style)],
+        [Paragraph("SLA Watchdogs", table_cell_code), Paragraph("Sec / HH:MM", table_cell_style), Paragraph("<b>Long-Running SLA Warn (Sec)</b> (alerts without killing) and <b>Daily Completion Deadline (HH:MM)</b>.", table_cell_style)],
+        [Paragraph("Error Email &amp; SMS", table_cell_code), Paragraph("Override/Inherit", table_cell_style), Paragraph("Job-level alert Email &amp; SMS numbers; if blank, automatically falls back to Client Folder Email &amp; SMS (Twilio, Webhook, or SMTP Gateway).", table_cell_style)],
         [Paragraph("Active Schedule", table_cell_code), Paragraph("Boolean", table_cell_style), Paragraph("Enables or pauses automatic timer/file execution.", table_cell_style)]
     ]
     t_fields = Table(fields_data, colWidths=[1.5*inch, 0.8*inch, 4.7*inch])
@@ -432,10 +437,17 @@ try {
         [Paragraph("GET /api/status", table_cell_code), Paragraph("System telemetry, active jobs count, and platform detection", table_cell_style)],
         [Paragraph("GET /api/jobs", table_cell_code), Paragraph("List all configured jobs with latest run status", table_cell_style)],
         [Paragraph("POST /api/jobs", table_cell_code), Paragraph("Create a new scheduled job", table_cell_style)],
-        [Paragraph("POST /api/jobs/{id}/run", table_cell_code), Paragraph("Trigger immediate manual execution of a job", table_cell_style)],
+        [Paragraph("POST /api/jobs/{id}/run", table_cell_code), Paragraph("Trigger immediate manual execution of a job (supports runtime_params)", table_cell_style)],
+        [Paragraph("POST /api/jobs/{id}/cancel", table_cell_code), Paragraph("1-click Stop/Cancel any active running or queued execution of a job", table_cell_style)],
         [Paragraph("POST /api/jobs/{id}/toggle", table_cell_code), Paragraph("Toggle enabled/disabled state of a job schedule", table_cell_style)],
-        [Paragraph("GET /api/runs", table_cell_code), Paragraph("Query execution history logs with status and job filters", table_cell_style)],
-        [Paragraph("GET /api/runs/{id}", table_cell_code), Paragraph("Retrieve full run details including complete stdout and stderr", table_cell_style)],
+        [Paragraph("POST /api/jobs/{id}/test-alert-email", table_cell_code), Paragraph("Verify Job -> Client email routing and send test SMTP alert", table_cell_style)],
+        [Paragraph("POST /api/jobs/{id}/test-alert-sms", table_cell_code), Paragraph("Verify Job -> Client SMS routing and send test text message", table_cell_style)],
+        [Paragraph("GET /api/runs", table_cell_code), Paragraph("Query execution history logs with status, short code, and job filters", table_cell_style)],
+        [Paragraph("GET /api/runs/{id}/live", table_cell_code), Paragraph("Live streaming stdout/stderr tail snapshot (plus SSE /stream &amp; /ws/runs/{id})", table_cell_style)],
+        [Paragraph("POST /api/runs/{id}/cancel", table_cell_code), Paragraph("Terminate active OS process tree or cancel queued run immediately", table_cell_style)],
+        [Paragraph("POST /api/runs/prune", table_cell_code), Paragraph("Enforce Job -> Client -> System log retention (days &amp; max iterations) now", table_cell_style)],
+        [Paragraph("GET / POST /api/maintenance", table_cell_code), Paragraph("Manage Weekly &amp; One-Time Maintenance / Patching Blackout Windows", table_cell_style)],
+        [Paragraph("POST /api/auth/sso/mappings", table_cell_code), Paragraph("Map Active Directory / OIDC groups &amp; users to roles and Client Folder scopes", table_cell_style)],
         [Paragraph("GET /docs", table_cell_code), Paragraph("Interactive Swagger / OpenAPI live documentation", table_cell_style)]
     ]
     t_api = Table(api_data, colWidths=[2.2*inch, 4.8*inch])
@@ -549,18 +561,17 @@ Invoke-RestMethod -Uri "http://localhost:8080/health" """
         body_style
     ))
 
-    story.append(Paragraph("E. Encrypted Credential Vault, Password Rotation &amp; RBAC Security", h2_style))
-    story.append(Paragraph("• <b>AES-Fernet Encryption at Rest:</b> Domain accounts, FTP logins, and file encryption passphrases are encrypted in the database.", bullet_style))
+    story.append(Paragraph("E. AES-256-GCM Credential Vault, Password Rotation, AD/OIDC SSO &amp; Scoped RBAC", h2_style))
+    story.append(Paragraph("• <b>AES-256-GCM Envelope Encryption + Windows DPAPI:</b> Every stored secret uses a unique 256-bit DEK wrapped by a 256-bit HKDF-SHA512 KEK, with machine-bound Windows DPAPI Master Key protection on Windows Server.", bullet_style))
     story.append(Paragraph("• <b>Automated External Domain Password Rotation:</b> External systems call <code>PUT /api/credentials/by-name/{name}/rotate-password</code> using a least-privilege <code>credential_rotator</code> API Key (see <code>scripts/rotate_domain_password.ps1</code>).", bullet_style))
-    story.append(Paragraph("• <b>Controlled Retrieval &amp; Redaction:</b> Secrets inject into job memory at runtime (auto-redacted from console logs) or can be retrieved by Admins via audited API endpoints.", bullet_style))
-    story.append(Paragraph("• <b>RBAC Roles:</b> <code>admin</code>, <code>operator</code>, <code>credential_rotator</code>, and <code>viewer</code> roles with an immutable Security Audit Trail.", bullet_style))
+    story.append(Paragraph("• <b>Active Directory &amp; OIDC Single Sign-On:</b> Native Windows <code>LogonUserW</code> / LDAP Active Directory authentication and OIDC SSO with AD Group-to-Role mappings.", bullet_style))
+    story.append(Paragraph("• <b>Client Folder-Scoped RBAC:</b> Restrict operators, viewers, or API keys to specific Client Folder(s), backed by an immutable Security Audit Trail.", bullet_style))
 
-    story.append(Paragraph("F. Pre-Setup Variables &amp; Interactive Runtime Prompt Parameters", h2_style))
-    story.append(Paragraph(
-        "Define Global and Customer variables (e.g. <code>{{PRIMARY_FTP_HOST}}</code>) and interactive Runtime Prompt Questions "
-        "that ask the operator for input values when launching a job via the Web Dashboard or REST API.",
-        body_style
-    ))
+    story.append(Paragraph("F. DAG Workflows, SLA Watchdogs, Live Console Tail/Kill, Blackout Windows &amp; Log Retention", h2_style))
+    story.append(Paragraph("• <b>Multi-Step DAG Job Chains:</b> Trigger downstream jobs automatically <b>On Success</b> or <b>On Failure/Timeout</b> with built-in cycle detection and <code>$env:PARAM_UPSTREAM_*</code> variables.", bullet_style))
+    story.append(Paragraph("• <b>Email &amp; SMS Error + SLA Alerting:</b> Concurrent Email and SMS text alerts (Twilio, REST Webhook, or Carrier Email-to-SMS Gateway) using <b>Job Override &rarr; Client Folder Fallback</b>, including non-destructive <b>Long-Running SLA</b> and <b>Daily HH:MM Completion Deadline</b> watchdogs.", bullet_style))
+    story.append(Paragraph("• <b>Live Streaming Console &amp; 1-Click Stop:</b> Watch real-time secret-redacted <code>stdout</code>/<code>stderr</code> output while scripts execute and terminate stuck local/remote process trees with one click.", bullet_style))
+    story.append(Paragraph("• <b>Maintenance Blackout Windows &amp; Log Retention:</b> Schedule Weekly or One-Time patching windows that hold or skip due jobs without false alerts, and cap high-frequency file-mover logs by both <b>Max Days</b> and <b>Max Iterations Kept</b>.", bullet_style))
 
     doc.build(story, canvasmaker=NumberedCanvas)
     return output_path

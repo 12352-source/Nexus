@@ -21,7 +21,7 @@
 
 ## 1. Architecture & Server Sizing
 
-Running **NexusOrchestrator** directly on Windows Server provides native access to **Windows PowerShell 5.1 & PowerShell 7 (`pwsh`)**, **Windows Command Prompt (`cmd.exe` / `.bat`)**, **WinSCP** `.NET/COM assemblies, **Active Directory Domain Accounts**, **WinRM Remote Execution**, and corporate **SMB/UNC network shares** (`\\fileserver\incoming`).
+Running **NexusOrchestrator** directly on Windows Server provides native access to **Windows PowerShell 5.1 & PowerShell 7 (`pwsh`)**, **Windows Command Prompt (`cmd.exe` / `.bat`)**, **Python 3**, **Bash (`.sh` via Git Bash)**, **Perl (`.pl` via Strawberry/Git Perl)**, **WinSCP** `.NET/COM assemblies, **Windows DPAPI (`Crypt32.dll`) Master Key Protection**, **Active Directory `LogonUserW` Single Sign-On**, **WinRM Remote Execution**, and corporate **SMB/UNC network shares** (`\\fileserver\incoming`).
 
 ```
   [Corporate Browser / API Client]
@@ -265,8 +265,9 @@ To serve NexusOrchestrator on **`https://scheduler.yourcompany.com` (Port 443)**
 2. In `.env`, set `HOST=127.0.0.1` so Uvicorn listens only locally while IIS handles external TLS.
 3. In **IIS Manager**:
    - Open **Application Request Routing Cache** &rarr; *Server Proxy Settings* &rarr; check **Enable proxy**.
-   - Create an IIS Site bound to `https` (`443`) with your domain SSL certificate.
-   - Add an Inbound URL Rewrite Rule forwarding `(.*)` to `http://127.0.0.1:8080/{R:1}`.
+   - Create an IIS Site bound to `https` (`443` or custom HTTPS port such as `8090`) with your server's FQDN SSL certificate.
+   - Add an Inbound URL Rewrite Rule forwarding `(.*)` to `http://127.0.0.1:8080/{R:1}` (or `http://127.0.0.1:8091/{R:1}` if running behind custom ports).
+   - **Important:** When opening a custom HTTPS port in a browser (e.g. `:8090`), always include **`https://`** and the server's full FQDN (`https://server.domain.com:8090/`)—browsers default custom ports without `https://` to plain `http://`, which IIS `HTTP.sys` resets on an SSL-bound port.
 
 ---
 
@@ -278,7 +279,7 @@ Invoke-RestMethod -Uri "http://localhost:8080/health"
 ```
 Expected response:
 ```json
-{"status": "ok", "app": "NexusOrchestrator", "env": "production", "version": "2.0.0"}
+{"status": "ok", "app": "NexusOrchestrator", "env": "production", "version": "2.3.1"}
 ```
 Then open **`http://<SERVER_HOSTNAME>:8080`**, sign in with `admin`, rotate the default admin password under **Vault & Access Control**, and generate a `credential_rotator` API key if connecting external AD password rotation.
 
@@ -287,12 +288,13 @@ Then open **`http://<SERVER_HOSTNAME>:8080`**, sign in with `admin`, rotate the 
 2. **Database:** Enable automated nightly `pg_dump` backups for PostgreSQL (or snapshot `scheduler.db` if using SQLite).
 3. **Disk Scripts:** Back up `C:\NexusOrchestrator\scripts` and any Customer script directories (`D:\Jobs\...`).
 
-### Zero-Friction Upgrade Procedure
-```powershell
-Stop-Service NexusOrchestrator
-cd C:\NexusOrchestrator
-git pull origin main
-.\.venv\Scripts\pip.exe install -r requirements.txt
-Start-Service NexusOrchestrator
-```
+### Zero-Friction Upgrade Procedure (Git Pull or Clean File Copy)
+* **Via Git on Server:**
+  ```powershell
+  cd C:\NexusOrchestrator
+  git pull origin main
+  .\install_windows_server.ps1
+  ```
+* **Via File Copy from Workstation (Preserving Server `.env`, `.master.key` & `scheduler.db`):**
+  Run `.\prepare_server_copy.ps1` on your workstation first, then copy ONLY `dist\NexusOrchestrator_Update\*` into `C:\NexusOrchestrator` (or `D:\NexusOrchestrator`) and run `.\install_windows_server.ps1`. Never copy a workstation's `.master.key`, `.env`, or `.venv` onto a production server.
 *(Database schema migrations run automatically on startup without overwriting existing jobs, queues, customers, or encrypted credentials).*

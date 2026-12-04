@@ -6,7 +6,7 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css?v=2.3.0">
+    <link rel="stylesheet" href="/static/style.css?v=2.3.1">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
@@ -19,7 +19,7 @@
                 <div>
                     <div class="flex items-center space-x-2">
                         <h1 class="font-bold text-lg text-white tracking-wide">NexusOrchestrator</h1>
-                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.3.0</button>
+                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.3.1</button>
                     </div>
                     <p class="text-[11px] text-slate-400 hidden sm:block">Enterprise Queues • Customer Folders • Encrypted Vault • Multi-Cloud</p>
                 </div>
@@ -641,11 +641,11 @@
             <div class="bg-gradient-to-r from-slate-800 via-indigo-950/40 to-slate-800 border border-slate-700 rounded-2xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="space-y-1">
                     <div class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-900/80 text-indigo-300 border border-indigo-700 mb-1">
-                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.3.0</span> Enterprise Manual
+                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.3.1</span> Enterprise Manual
                     </div>
                     <h2 class="text-xl font-bold text-white">Documentation, Voice-Narrated Videos &amp; Enterprise Reference</h2>
                     <p class="text-xs text-slate-300 max-w-2xl">
-                        Complete guide covering Customer Job Folders, Single/Multi-Thread Batch Queues, Business Holiday Calendars, WinSCP FTP/SFTP Polling, Encrypted Credential Vault, Domain Password Rotation, Remote Execution, Downtime Recovery, and GCP/AWS Deployment.
+                        Complete guide covering 6 Native Script Engines (PowerShell, Batch, Python, Bash, Perl, Shell), Customer Job Folders, Batch Queues, Holiday &amp; Blackout Windows, DAG Workflows, SLA Watchdogs, Live Console Tail/Stop, Email &amp; SMS Alerts, Log Retention, AES-256-GCM + DPAPI Vault, AD/OIDC SSO, and Windows Server / Cloud Deployment.
                     </p>
                 </div>
                 <div class="flex items-center flex-wrap gap-2.5">
@@ -675,8 +675,8 @@
                             <i class="fa-solid fa-clapperboard text-base"></i>
                         </div>
                         <div>
-                            <h3 class="text-base font-bold text-white">Complete Executive Overview — All 8 Videos Combined (1080p HD MP4 with Voiceover)</h3>
-                            <p class="text-xs text-slate-400">Ready to share via Outlook Email, Microsoft Teams, or SharePoint (~5 MB Full HD H.264 + AAC Audio)</p>
+                            <h3 class="text-base font-bold text-white">Complete Executive Overview — All 10 Chapters Combined (1080p HD MP4 with Voiceover)</h3>
+                            <p class="text-xs text-slate-400">Ready to share via Outlook Email, Microsoft Teams, or SharePoint (~6 MB Full HD H.264 + AAC Audio)</p>
                         </div>
                     </div>
                     <a href="/api/docs/video" download="NexusOrchestrator_Complete_Overview.mp4" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow flex items-center">
@@ -684,7 +684,7 @@
                     </a>
                 </div>
                 <div class="bg-black rounded-xl overflow-hidden border border-slate-700 shadow-inner">
-                    <video controls preload="metadata" class="w-full max-h-[520px]" src="/static/NexusOrchestrator_Complete_Overview.mp4">
+                    <video controls preload="metadata" class="w-full max-h-[520px]" src="/static/NexusOrchestrator_Complete_Overview.mp4?v=2.3.1">
                         Your browser does not support HTML5 video playback.
                     </video>
                 </div>
@@ -704,7 +704,7 @@
                     </div>
                     <div class="flex items-center space-x-2 text-xs">
                         <button onclick="loadVideoTutorial('master_all'); if (!isVideoPlaying) toggleVideoPlay();" id="vid-btn-master_all" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold mr-2">
-                            <i class="fa-solid fa-circle-play mr-1"></i> Play All 8 Combined
+                            <i class="fa-solid fa-circle-play mr-1"></i> Play All 10 Combined
                         </button>
                         <span class="text-slate-400 mr-1">Speed:</span>
                         <button onclick="setVideoSpeed(1)" id="spd-1x" class="px-2 py-0.5 rounded bg-indigo-600 text-white font-semibold">1x</button>
@@ -713,11 +713,11 @@
                     </div>
                 </div>
 
-                <!-- 8 Video Selectors -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
+                <!-- 10 Video Selectors -->
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                     <button onclick="loadVideoTutorial('ps1_quickstart')" id="vid-btn-ps1_quickstart" class="p-2.5 rounded-xl border border-indigo-500 bg-indigo-950/40 text-left transition space-y-1">
                         <div class="flex items-center justify-between text-indigo-400 font-semibold"><span>Video 1</span><i class="fa-solid fa-terminal"></i></div>
-                        <div class="font-medium text-white truncate">PowerShell &amp; FTP</div>
+                        <div class="font-medium text-white truncate">6 Scripts &amp; FTP</div>
                         <div class="text-[10px] text-slate-400">1:30</div>
                     </button>
                     <button onclick="loadVideoTutorial('interval_scheduling')" id="vid-btn-interval_scheduling" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
@@ -740,18 +740,28 @@
                         <div class="font-medium text-white truncate">Logs &amp; Downtime Rec.</div>
                         <div class="text-[10px] text-slate-400">1:20</div>
                     </button>
+                    <button onclick="loadVideoTutorial('workflows_slas_live')" id="vid-btn-workflows_slas_live" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-rose-400 font-semibold"><span>Video 6</span><i class="fa-solid fa-diagram-project"></i></div>
+                        <div class="font-medium text-white truncate">DAGs, SLAs &amp; Live Stop</div>
+                        <div class="text-[10px] text-slate-400">2:00</div>
+                    </button>
+                    <button onclick="loadVideoTutorial('alerts_retention_sso')" id="vid-btn-alerts_retention_sso" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
+                        <div class="flex items-center justify-between text-teal-400 font-semibold"><span>Video 7</span><i class="fa-solid fa-comment-sms"></i></div>
+                        <div class="font-medium text-white truncate">Email/SMS, Logs &amp; SSO</div>
+                        <div class="text-[10px] text-slate-400">2:00</div>
+                    </button>
                     <button onclick="loadVideoTutorial('gcp_deploy')" id="vid-btn-gcp_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-blue-400 font-semibold"><span>Video 6</span><i class="fa-brands fa-google"></i></div>
+                        <div class="flex items-center justify-between text-blue-400 font-semibold"><span>Video 8</span><i class="fa-brands fa-google"></i></div>
                         <div class="font-medium text-white truncate">GCP Cloud Deploy</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('aws_deploy')" id="vid-btn-aws_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 7</span><i class="fa-brands fa-aws"></i></div>
+                        <div class="flex items-center justify-between text-amber-400 font-semibold"><span>Video 9</span><i class="fa-brands fa-aws"></i></div>
                         <div class="font-medium text-white truncate">AWS Cloud Deploy</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
                     <button onclick="loadVideoTutorial('windows_server_deploy')" id="vid-btn-windows_server_deploy" class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/40 text-left hover:border-slate-600 transition space-y-1">
-                        <div class="flex items-center justify-between text-sky-400 font-semibold"><span>Video 8</span><i class="fa-brands fa-windows"></i></div>
+                        <div class="flex items-center justify-between text-sky-400 font-semibold"><span>Video 10</span><i class="fa-brands fa-windows"></i></div>
                         <div class="font-medium text-white truncate">Windows Server Install</div>
                         <div class="text-[10px] text-slate-400">2:00</div>
                     </button>
@@ -881,6 +891,11 @@
                                 <td class="px-4 py-2.5">Sends Email &amp; SMS alerts if a job runs longer than <b>Long-Running SLA Seconds</b> (without killing it) or has not completed a <code>SUCCESS</code> run by its <b>Daily Completion Deadline (HH:MM)</b>.</td>
                             </tr>
                             <tr>
+                                <td class="px-4 py-2.5 font-mono text-rose-300 font-semibold">Live Console Tail &amp; Stop</td>
+                                <td class="px-4 py-2.5 text-slate-400">Real-Time</td>
+                                <td class="px-4 py-2.5">Click <b>Live Tail</b> on any active job to stream real-time <code>stdout</code>/<code>stderr</code> chunks (WebSocket + SSE + IIS-safe HTTP fallback), or click <b>Stop</b> to terminate the entire OS process tree immediately.</td>
+                            </tr>
+                            <tr>
                                 <td class="px-4 py-2.5 font-mono text-amber-300 font-semibold">Maintenance Blackout Windows</td>
                                 <td class="px-4 py-2.5 text-slate-400">Hold / Skip</td>
                                 <td class="px-4 py-2.5">Weekly or one-time patching windows (global, per Client Folder, or per Server wildcard) that hold due jobs until maintenance ends or skip cleanly with zero false error alerts.</td>
@@ -976,7 +991,7 @@ cd C:\NexusOrchestrator
                         <div>
                             <h3 class="text-base font-bold text-white flex items-center gap-2">
                                 <span>About NexusOrchestrator</span>
-                                <span id="help-about-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono text-xs font-semibold">v2.3.0</span>
+                                <span id="help-about-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono text-xs font-semibold">v2.3.1</span>
                             </h3>
                             <p class="text-xs text-slate-400">Platform build information, active cryptographic &amp; runtime capabilities, and version release log</p>
                         </div>
@@ -1797,7 +1812,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <h3 class="text-base font-bold text-white flex items-center gap-2">
                             <span>About NexusOrchestrator</span>
-                            <span id="about-modal-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-600 text-indigo-300 font-mono text-xs font-bold">v2.3.0</span>
+                            <span id="about-modal-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-600 text-indigo-300 font-mono text-xs font-bold">v2.3.1</span>
                         </h3>
                         <p id="about-modal-subtitle" class="text-[11px] text-slate-400">Enterprise Automation &amp; Multi-Cloud Batch Orchestration Platform</p>
                     </div>
@@ -1814,6 +1829,6 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js?v=2.3.0"></script>
+    <script src="/static/app.js?v=2.3.1"></script>
 </body>
 </html>

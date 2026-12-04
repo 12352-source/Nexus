@@ -3,7 +3,7 @@ Single canonical version source of truth for NexusOrchestrator.
 Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VERSION_HISTORY on each release.
 """
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.3.1"
 RELEASE_DATE = "2026-12-04"
 
 FUTURE_ROADMAP = [
@@ -28,6 +28,14 @@ FUTURE_ROADMAP = [
 ]
 
 VERSION_HISTORY = [
+    {
+        "version": "2.3.1",
+        "date": "2026-12-04",
+        "highlights": [
+            "Updated downloadable PDF User Manual, 10-Chapter Interactive Video Walkthrough Simulator, and 1080p HD Voice-Narrated MP4 Video to cover all v2.1–v2.3 enterprise capabilities",
+            "Updated Windows Server Installation Guide & README with IIS custom-port HTTPS guidance, AD/OIDC SSO setup, SMS/Email alerting, Log Retention, DAGs, SLAs, Live Tail/Stop, and Blackout Windows",
+        ],
+    },
     {
         "version": "2.3.0",
         "date": "2026-12-04",

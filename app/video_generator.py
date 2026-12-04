@@ -47,255 +47,303 @@ FONT_MONO_SM = _load_font(["consola.ttf", "cour.ttf"], 19)
 SCENES: List[Dict[str, Any]] = [
     {
         "chapter": "EXECUTIVE OVERVIEW",
-        "step_badge": "INTRO • PLATFORM SUMMARY",
+        "step_badge": "INTRO • PLATFORM SUMMARY (v2.3.1)",
         "title": "NexusOrchestrator Enterprise Automation Platform",
         "narration": (
-            "Welcome to the executive overview of Nexus Orchestrator. "
-            "Nexus Orchestrator is a unified, cloud-agnostic enterprise batch scheduling and script orchestration platform. "
-            "It consolidates PowerShell, Windows Batch, and Python automation into one centralized control plane, "
-            "complete with Customer Job Folders, Single and Multi-Threaded Batch Queues, an Encrypted Credential Vault, "
-            "Downtime Recovery, and Role-Based Access Control."
+            "Welcome to the executive overview of Nexus Orchestrator version 2 point 3. "
+            "Nexus Orchestrator is a unified, cloud-agnostic enterprise batch scheduling and workflow orchestration platform. "
+            "It consolidates PowerShell, Windows Batch, Python, Bash, Perl, and POSIX Shell automation into one control plane, "
+            "with Customer Folders, Batch Queues, Multi-Step DAG Workflows, SLA Watchdogs, Live Console Streaming, "
+            "Email and SMS Alerting, Log Retention, an AES 256 GCM Encrypted Vault, and Active Directory Single Sign-On."
         ),
         "bullets": [
-            "Zero Vendor Lock-in: Runs on AWS, Google Cloud, Docker, or On-Premises Windows",
-            "Multi-Runtime Engine: Native PowerShell, WinSCP FTP/SFTP, Windows Batch & Python",
-            "Enterprise Governance: AES-Fernet Credential Vault, RBAC & Immutable Audit Trail",
-            "High Reliability: Batch Queues, Holiday Calendars & Automated Downtime Catch-Up",
+            "6 Native Script Runtimes: PowerShell, Batch, Python, Bash, Perl & Shell",
+            "Enterprise Orchestration: DAG Chains, SLA Watchdogs, Live Tail/Stop & Blackouts",
+            "Proactive Governance: Email & SMS Alerts, Auto Log Retention & AD / OIDC SSO",
+            "Federal-Grade Vault: Per-Secret AES-256-GCM Envelope + Windows DPAPI Key Binding",
         ],
-        "window_title": "NexusOrchestrator Control Plane — System Overview",
+        "window_title": "NexusOrchestrator v2.3.1 — Enterprise Control Plane",
         "code_lines": [
-            ("header", "NEXUSORCHESTRATOR v2.0 ARCHITECTURE"),
-            ("ok",     "✓ Web & REST API       : FastAPI Async + Live Console Logs"),
-            ("ok",     "✓ Customer Folders     : Per-Customer Defaults + Generic Support"),
-            ("ok",     "✓ Queue Dispatcher     : Single-Thread FIFO & Multi-Thread Parallel"),
-            ("ok",     "✓ Security Vault       : AES-Fernet Encrypted DB + API Rotation"),
-            ("info",   "✓ Execution Targets    : Localhost, WinRM, OpenSSH & Remote Agent"),
-            ("amber",  "✓ Database Persistence : PostgreSQL (Cloud SQL / AWS RDS) & SQLite"),
+            ("header", "NEXUSORCHESTRATOR v2.3.1 ARCHITECTURE"),
+            ("ok",     "✓ Script Engines     : PowerShell, Batch, Python, Bash, Perl, sh"),
+            ("ok",     "✓ DAG & SLA Engine   : On-Success/Failure Chains + SLA Watchdogs"),
+            ("ok",     "✓ Live Operations    : Live Console Stream + 1-Click Process Stop"),
+            ("ok",     "✓ Alerting & Logs    : Email + SMS Routing & Auto Log Retention"),
+            ("info",   "✓ Security & SSO     : AES-256-GCM + DPAPI Vault & AD / OIDC SSO"),
+            ("amber",  "✓ Deployment Targets : Windows Server (IIS SSL), GCP & AWS Cloud"),
         ],
     },
     {
-        "chapter": "CHAPTER 1 OF 8",
-        "step_badge": "VIDEO 1 • POWERSHELL & INTERNAL FTP",
-        "title": "Disk-Based Scripts & Self-Service WinSCP FTP Polling",
+        "chapter": "CHAPTER 1 OF 10",
+        "step_badge": "VIDEO 1 • 6 SCRIPT RUNTIMES & INTERNAL FTP",
+        "title": "Multi-Language Disk Scripts & WinSCP FTP Polling",
         "narration": (
-            "Chapter One: Disk-Based Scripts and Internal FTP Polling. "
-            "Scripts can remain directly on the hard drive or network share rather than inside the database, "
-            "making version control and maintenance effortless. "
-            "For recurring file transfers, built-in PowerShell and free WinSCP integration polls remote FTP and SFTP sites "
-            "every X minutes or hours internally, pulling encrypted credentials from the Vault without waiting on external MFT teams."
+            "Chapter One: Multi-Language Disk Scripts and Self-Service FTP Polling. "
+            "Nexus Orchestrator executes PowerShell, Windows Batch, Python, Bash, Perl, and POSIX Shell scripts directly from disk or network shares, "
+            "storing zero code inside the database. "
+            "Built-in PowerShell and WinSCP integration polls remote FTP and SFTP sites internally using AES 256 GCM Vault credentials."
         ),
         "bullets": [
-            "Store scripts on the hard drive (local or UNC share) with zero code stored in the DB",
-            "Poll external FTP, FTPS, or SFTP sites every X minutes/hours using PowerShell & WinSCP",
-            "Self-service setup eliminates external MFT team bottlenecks for routine partner polls",
-            "Encrypted FTP credentials inject into process memory and auto-redact from logs",
+            "Keep .ps1, .bat, .py, .sh, and .pl scripts on local disk or UNC network shares",
+            "Auto-detects PowerShell, Python, Git/MSYS2 Bash (with CRLF fix) & Perl runtimes",
+            "Self-service WinSCP FTP/FTPS/SFTP polling without external MFT team bottlenecks",
+            "Vault secrets inject into process memory and auto-redact from console logs",
         ],
-        "window_title": "Job Config — Internal WinSCP SFTP Polling (Hard Drive Script)",
+        "window_title": "Job Config — Multi-Runtime Disk Script & SFTP Poll",
         "code_lines": [
-            ("info",   "Customer Folder : Software 1 Production (SOFTWARE1)"),
-            ("info",   "Script Storage  : Hard Drive File Path (Not Stored in DB)"),
+            ("info",   "Customer Folder : Software 1 Production [SOFTWARE1]"),
+            ("info",   "Supported Types : .ps1 | .bat/.cmd | .py | .sh/.bash | .pl"),
             ("ok",     "Script Path     : D:\\Jobs\\Software1\\sample_winscp_ftp_poll.ps1"),
-            ("amber",  "Vault Secret    : FTP_PARTNER_SFTP (AES-Fernet Encrypted)"),
+            ("amber",  "Vault Secret    : FTP_PARTNER_SFTP (AES-256-GCM + DPAPI)"),
             ("plain",  "Schedule        : Repeat Every 15 Minutes (Mon–Fri Only)"),
-            ("plain",  "------------------------------------------------------------"),
+            ("plain",  "----------------------------------------------------------"),
             ("ok",     "[STDOUT] Connected via WinSCP SFTP to sftp.partner.com:22"),
-            ("ok",     "[STDOUT] Downloaded 3 incoming partner files -> Exit Code 0"),
+            ("ok",     "[STDOUT] Downloaded 3 partner files -> Exit Code 0"),
         ],
     },
     {
-        "chapter": "CHAPTER 2 OF 8",
+        "chapter": "CHAPTER 2 OF 10",
         "step_badge": "VIDEO 2 • SCHEDULING & HOLIDAYS",
         "title": "M–F Weekdays, Intervals, Daily Schedules & Holiday Logic",
         "narration": (
             "Chapter Two: Flexible Business Scheduling and Optional Holiday Logic. "
-            "Operators can schedule jobs every X minutes, every X hours, daily at an exact wall-clock time, or with standard Cron expressions. "
-            "Any job can be restricted to Monday through Friday or specific days of the week. "
-            "Holiday calendars are completely opt-in: Software 1 workflows can ignore holidays and run normally, "
-            "while Software 2 workflows automatically skip holidays or defer execution to the next business day."
+            "Operators schedule jobs every X minutes, every X hours, daily at an exact wall-clock time, or with Cron expressions, "
+            "restricted to Monday through Friday or custom weekdays. "
+            "Holiday calendars are opt-in: Software 1 workflows can ignore holidays, while Software 2 workflows skip or defer to the next business day."
         ),
         "bullets": [
-            "One-click Monday–Friday filter or custom weekday selection (e.g., Tue & Thu)",
-            "Human-friendly intervals (Every 15m, Every 2h) and Daily HH:MM wall-clock schedules",
-            "Opt-in Holiday Calendars: Software 1 ignores holidays; Software 2 Skips or Defers to Next Business Day",
-            "Instant Pause and Resume controls at the Job, Queue, or Customer Folder level",
+            "One-click Monday–Friday filter or custom weekday checkboxes (e.g., Tue & Thu)",
+            "Human-friendly intervals (Every 15m, Every 2h) and Daily HH:MM schedules",
+            "Opt-in Holiday Calendars: Ignore, Skip Holiday, or Defer to Next Business Day",
+            "Instant Pause and Resume at the Job, Queue, or Customer Folder level",
         ],
         "window_title": "Schedule & Holiday Calendar Engine",
         "code_lines": [
             ("header", "BUSINESS SCHEDULE EXAMPLES"),
-            ("ok",     "1. Software 1 Export    : Every 30 mins | Days: M-F | Holidays: Ignore"),
-            ("info",   "2. Nightly Settlement : Daily @ 18:30 | Days: M-F | Holidays: Next Bus. Day"),
-            ("amber",  "3. Partner Sync       : Every 2 hours | Days: Tue,Thu | Holidays: Skip"),
-            ("plain",  "------------------------------------------------------------"),
+            ("ok",     "1. Software 1 Export  : Every 30m | Days: M-F | Hol: Ignore"),
+            ("info",   "2. Software 2 Settle  : Daily 18:30 | Days: M-F | Next Bus Day"),
+            ("amber",  "3. Partner Sync       : Every 2h | Tue,Thu | Hol: Skip"),
+            ("plain",  "----------------------------------------------------------"),
             ("info",   "Holiday Calendar: US Federal & Business Holidays"),
-            ("plain",  "  • *-01-01 New Year's Day     • *-07-04 Independence Day"),
-            ("plain",  "  • *-11-26 Thanksgiving Day   • *-12-25 Christmas Day"),
+            ("plain",  "  * *-01-01 New Year's Day    * *-07-04 Independence Day"),
+            ("plain",  "  * *-11-26 Thanksgiving Day  * *-12-25 Christmas Day"),
         ],
     },
     {
-        "chapter": "CHAPTER 3 OF 8",
+        "chapter": "CHAPTER 3 OF 10",
         "step_badge": "VIDEO 3 • FILE ARRIVAL TRIGGERS",
         "title": "Automated File Arrival Triggers & Safe Archiving",
         "narration": (
             "Chapter Three: Event-Driven File Arrival Triggers. "
-            "Nexus Orchestrator continuously monitors local directories and network shares for incoming files matching wildcard patterns. "
-            "Before launching a script, the engine verifies file size stability and write-lock release so large files are never read mid-copy. "
-            "Once processed with Exit Code zero, source files are automatically archived with collision-safe timestamps or cleaned up."
+            "Nexus Orchestrator monitors local folders and SMB network shares for incoming files matching wildcard patterns. "
+            "Before launching a script, the engine verifies file size stability and write-lock release so large files are never read mid-copy, "
+            "then archives processed files cleanly on Exit Code zero."
         ),
         "bullets": [
-            "Watches local folders or corporate SMB/UNC paths (e.g., *.csv, *.edi, invoice_*.pdf)",
-            "Write-lock stability check prevents scripts from reading partially uploaded files",
-            "Automatically injects incoming file path via {file} parameter and $env:TRIGGER_FILE_PATH",
-            "Post-run archival moves processed files cleanly into Customer Archive directories",
+            "Watches local folders or corporate UNC shares (*.csv, *.edi, invoice_*.pdf)",
+            "Write-lock stability check prevents reading partially uploaded files",
+            "Injects incoming file path via {file} token and $env:TRIGGER_FILE_PATH",
+            "Post-run archival moves processed files into Customer Archive folders",
         ],
         "window_title": "File Watcher Engine — Safe Copy Lock & Auto-Archival",
         "code_lines": [
             ("info",   "Watched Directory : D:\\Jobs\\Software1\\Incoming"),
             ("amber",  "Wildcard Pattern  : *.csv"),
-            ("ok",     "Lock Verification : File size stable & unlocked -> READY"),
-            ("plain",  "Injected Env Var  : $env:TRIGGER_FILE_PATH = '...\\batch_20261202.csv'"),
-            ("plain",  "------------------------------------------------------------"),
+            ("ok",     "Lock Verification : Size stable & unlocked -> READY"),
+            ("plain",  "Injected Env Var  : $env:TRIGGER_FILE_PATH = batch_01.csv"),
+            ("plain",  "----------------------------------------------------------"),
             ("ok",     "✓ Script Execution Succeeded (Duration: 1.8s, Exit Code: 0)"),
-            ("info",   "✓ Post-Action: Archived to D:\\Jobs\\Software1\\Archive\\batch_20261202.csv"),
+            ("info",   "✓ Archived to D:\\Jobs\\Software1\\Archive\\batch_01.csv"),
         ],
     },
     {
-        "chapter": "CHAPTER 4 OF 8",
+        "chapter": "CHAPTER 4 OF 10",
         "step_badge": "VIDEO 4 • FOLDERS, QUEUES & DEFAULTS",
         "title": "Customer Job Folders, Inherited Defaults & Batch Queues",
         "narration": (
             "Chapter Four: Customer Job Folders and Batch Queue Concurrency. "
-            "Each customer has its own dedicated Job Folder alongside a built-in Generic Support folder for internal operational tasks. "
-            "Default paths, default target server names, and default domain permissions are configured once at the customer level and inherited automatically. "
-            "Batch Queues support both Single-Threaded serial queues, which prevent resource overload and job collisions, "
-            "and Multi-Threaded parallel queues for high-throughput workloads."
+            "Each client has a dedicated Job Folder with a Short Code filter alongside Generic Support. "
+            "Default paths, target servers, domain accounts, alert contacts, and log retention policies inherit automatically. "
+            "Single-Thread FIFO queues prevent job collisions while Multi-Thread queues run independent workloads in parallel."
         ),
         "bullets": [
-            "Dedicated Customer Job Folders + built-in 'Generic / Internal Support' folder",
-            "Customer-Level Defaults: Default Paths, Default Domain Permissions & Default Server Names",
-            "Single-Thread-Serial Queue (concurrency = 1): Strict FIFO prevents jobs crashing into each other",
-            "Default-MultiThread Queue (concurrency = N): Parallel execution for independent jobs",
+            "Dedicated Client Folders + Short Code multi-filter & sortable table columns",
+            "Automatic inheritance for Server, Paths, Domain Account, Alerts & Retention",
+            "Single-Thread-Serial Queue (max 1): Strict FIFO prevents server overload",
+            "Default-MultiThread Queue (max N): Parallel execution + sticky Actions bar",
         ],
         "window_title": "Customer Inheritance & Batch Queue Dispatcher",
         "code_lines": [
-            ("header", "CUSTOMER FOLDER DEFAULTS (INHERITED AUTOMATICALLY)"),
-            ("info",   "Folder: Software 1 [SOFTWARE1]  |  Generic Support [GENERIC]"),
-            ("plain",  "  • Default Script Path : D:\\Jobs\\Software1\\Scripts"),
-            ("plain",  "  • Default Permission  : CORP\\svc_software1_batch"),
-            ("plain",  "  • Default Server Name : app-batch01.corp.internal"),
+            ("header", "CLIENT FOLDER DEFAULTS (INHERITED AUTOMATICALLY)"),
+            ("info",   "Folder: Software 1 [SOFTWARE1] | Generic [GENERIC]"),
+            ("plain",  "  * Default Script Path : D:\\Jobs\\Software1\\Scripts"),
+            ("plain",  "  * Default Permission  : CORP\\svc_software1_batch"),
+            ("plain",  "  * Default Server Name : app-batch01.corp.internal"),
             ("header", "ACTIVE BATCH QUEUES"),
-            ("amber",  "  • Single-Thread-Serial (Max 1) : 1 Running | 4 Waiting in FIFO"),
-            ("ok",     "  • Default-MultiThread  (Max 10): 6 Running in Parallel | 0 Waiting"),
+            ("amber",  "  * Single-Thread-Serial (Max 1) : 1 Running | 4 Waiting"),
+            ("ok",     "  * Default-MultiThread  (Max 10): 6 Running | 0 Waiting"),
         ],
     },
     {
-        "chapter": "CHAPTER 5 OF 8",
-        "step_badge": "VIDEO 5 • VAULT, RBAC & PROMPTS",
-        "title": "Encrypted Vault, Password Rotation, RBAC & Runtime Prompts",
+        "chapter": "CHAPTER 5 OF 10",
+        "step_badge": "VIDEO 5 • VAULT, ROTATION & PROMPTS",
+        "title": "AES-256-GCM + DPAPI Vault, Rotation & Runtime Prompts",
         "narration": (
-            "Chapter Five: Enterprise Credential Security, Access Control, and Interactive Parameters. "
-            "All domain accounts, FTP logins, and file encryption passphrases are encrypted at rest inside the database using AES Fernet cryptography. "
-            "When corporate domain passwords change, external rotation tools can update stored passwords automatically via a dedicated REST endpoint. "
-            "Role-Based Access Control governs who can view, run, or administer jobs, while Interactive Runtime Prompts ask operators for input values when launching jobs on demand."
+            "Chapter Five: Federal-Grade Credential Security and Interactive Runtime Prompts. "
+            "Every secret in the Vault is protected with per-secret AES 256 GCM Envelope Encryption and machine-bound Windows D P A P I master key protection. "
+            "External CyberArk or Active Directory tools rotate domain passwords via REST API, "
+            "while Interactive Runtime Prompts ask operators for input values when running jobs on demand."
         ),
         "bullets": [
-            "AES-Fernet encryption at rest for Domain Accounts, FTP logins & File Encryption keys",
-            "External Password Rotation API lets AD/CyberArk scripts update domain passwords automatically",
-            "RBAC Roles (Admin, Operator, Credential Rotator, Viewer) + Immutable Security Audit Log",
-            "Pre-setup Variables ({{SERVER}}) + Interactive Runtime Prompts when clicking 'Run'",
+            "Per-secret AES-256-GCM Envelope Encryption + Windows Crypt32 DPAPI binding",
+            "External Password Rotation API updates stored AD service passwords seamlessly",
+            "600,000-iteration PBKDF2-SHA256 hashes, HMAC-SHA512 tokens & Audit Trail",
+            "Pre-setup {{VARIABLES}} + Interactive Runtime Prompts when clicking Run",
         ],
-        "window_title": "Encrypted Credential Vault, RBAC & Runtime Prompt Dialog",
+        "window_title": "AES-256-GCM + DPAPI Vault & Runtime Prompt Dialog",
         "code_lines": [
-            ("ok",     "Vault Storage   : AES-128-CBC + HMAC-SHA256 (Zero Plaintext in DB)"),
-            ("info",   "Auto-Rotation   : PUT /api/credentials/by-name/CORP_SVC/rotate-password"),
-            ("amber",  "RBAC Roles      : admin | operator | credential_rotator | viewer"),
-            ("plain",  "------------------------------------------------------------"),
+            ("ok",     "Vault Cipher    : AES-256-GCM Envelope (Unique 256-bit DEK)"),
+            ("ok",     "Master Key Bind : Windows Crypt32 DPAPI Machine-Bound Key"),
+            ("info",   "Auto-Rotation   : PUT /api/credentials/by-name/SVC/rotate-password"),
+            ("plain",  "----------------------------------------------------------"),
             ("header", "INTERACTIVE RUNTIME PARAMETER PROMPT"),
-            ("info",   "Prompt Question : 'Enter Settlement Date (YYYY-MM-DD)' -> [2026-12-02]"),
-            ("ok",     "Injected Token  : --date {{SettlementDate}} & $env:PARAM_SettlementDate"),
+            ("info",   "Prompt Question : 'Settlement Date (YYYY-MM-DD)' -> 2026-12-04"),
+            ("ok",     "Injected Token  : --date {{SettlementDate}} & $env:PARAM_*"),
         ],
     },
     {
-        "chapter": "CHAPTER 6 OF 8",
+        "chapter": "CHAPTER 6 OF 10",
         "step_badge": "VIDEO 6 • RECOVERY & REMOTE SERVERS",
-        "title": "Downtime Missed-Job Recovery, Remote Execution & Logs",
+        "title": "Downtime Missed-Job Recovery & Remote Server Execution",
         "narration": (
-            "Chapter Six: Server Downtime Recovery, Remote Execution, and Live Diagnostics. "
-            "Nexus Orchestrator tracks continuous engine heartbeats. If a server is down during a scheduled window—especially for critical once-per-day jobs—the "
-            "recovery engine detects the missed schedule upon startup and either runs a catch-up execution immediately or logs a missed-run alert. "
-            "Jobs can execute locally or on remote servers via PowerShell WinRM, OpenSSH, or the Nexus Remote Agent, with full standard output and exit code capture."
+            "Chapter Six: Server Downtime Recovery and Remote Server Execution. "
+            "Continuous engine heartbeats detect if a server was offline during a scheduled window and trigger configurable catch-up runs on startup. "
+            "Jobs execute locally on Server 1 or remotely on Server 2 via agentless Windows WinRM, OpenSSH, or the Nexus Remote Agent."
         ),
         "bullets": [
-            "Downtime Protection: Detects missed once-per-day jobs when recovering from maintenance/outages",
-            "Configurable Misfire Policies: Run Once Immediately, Grace Window, or Skip & Log Missed",
-            "Local or Remote Execution: Dispatch to remote Windows/Linux servers via WinRM, SSH, or Agent",
-            "Full stdout/stderr terminal viewer, exit-code trapping, auto-retries & timeout kill protection",
+            "Downtime Protection catches up missed daily jobs automatically upon recovery",
+            "Misfire Policies: Catch Up Once, 4-Hour Grace Window, or Skip & Log Missed",
+            "Remote Execution on Server 2 via WinRM, OpenSSH, or Nexus HTTP/S Agent",
+            "Automatic retry intervals and process-tree timeout termination",
         ],
         "window_title": "Downtime Recovery & Remote Execution Telemetry",
         "code_lines": [
-            ("amber",  "[RECOVERY] Server offline 01:45–02:15 -> Daily 02:00 job caught up once!"),
+            ("amber",  "[RECOVERY] Offline 01:45-02:15 -> 02:00 job caught up once!"),
             ("info",   "Trigger Badge   : DOWNTIME CATCH-UP (misfire_recovery)"),
-            ("plain",  "Target Server   : remote-batch-02.corp.internal (WinRM / Agent)"),
+            ("plain",  "Target Server   : remote-batch-02.corp.internal (WinRM)"),
             ("plain",  "Executed As     : CORP\\svc_software1_batch"),
-            ("plain",  "------------------------------------------------------------"),
-            ("ok",     "[STDOUT] Connected to SQL Server & processed 14,820 records."),
+            ("plain",  "----------------------------------------------------------"),
+            ("ok",     "[STDOUT] Connected to SQL Server & processed 14,820 rows."),
             ("ok",     "[STATUS] SUCCESS | Duration: 4.2s | Exit Code: 0"),
         ],
     },
     {
-        "chapter": "CHAPTER 7 OF 8",
-        "step_badge": "VIDEO 7 • CLOUD DEPLOYMENT (GCP & AWS)",
+        "chapter": "CHAPTER 7 OF 10",
+        "step_badge": "VIDEO 7 • DAG WORKFLOWS, SLAS & LIVE STOP",
+        "title": "Multi-Step DAG Workflows, SLA Watchdogs, Live Tail & Blackouts",
+        "narration": (
+            "Chapter Seven: Enterprise DAG Workflows, SLA Watchdogs, Live Streaming, and Blackout Windows. "
+            "Chain multi-step pipelines with On-Success and On-Failure downstream triggers and automatic cycle detection. "
+            "Configure non-destructive long-running SLA warnings and daily completion deadlines, "
+            "watch real-time console output with one-click process stop, and hold jobs cleanly during maintenance blackout windows."
+        ),
+        "bullets": [
+            "Multi-Step DAG Chains: Trigger downstream jobs On-Success or On-Failure",
+            "SLA Watchdogs: Long-running duration warnings & Daily HH:MM deadline alerts",
+            "Live Console Tail (WebSocket/SSE/HTTP) + 1-Click Stop / Process Tree Kill",
+            "Maintenance Blackout Windows hold or skip due jobs during server patching",
+        ],
+        "window_title": "DAG Pipelines, SLA Watchdogs & Live Console Control",
+        "code_lines": [
+            ("info",   "DAG Chain       : sftp-poll -> validate-csv -> sql-import"),
+            ("amber",  "SLA Watchdogs   : Max 900s Warning | Daily Deadline 06:30"),
+            ("ok",     "Live Console    : ● STREAMING Run #412 (IIS & WS Ready)"),
+            ("amber",  "1-Click Control : POST /api/runs/412/cancel -> Tree Killed"),
+            ("plain",  "----------------------------------------------------------"),
+            ("info",   "Blackout Window : Sun 01:00-04:00 Patching (Mode: HOLD)"),
+            ("ok",     "✓ Held jobs auto-release cleanly when maintenance ends"),
+        ],
+    },
+    {
+        "chapter": "CHAPTER 8 OF 10",
+        "step_badge": "VIDEO 8 • EMAIL/SMS, LOG RETENTION & AD SSO",
+        "title": "Email & SMS Alerting, Log Retention & Active Directory SSO",
+        "narration": (
+            "Chapter Eight: Email and Text Message Alerting, Log Retention, and Active Directory Single Sign-On. "
+            "Failure, timeout, and SLA alerts route automatically via Email and SMS text message using Job Override with Client Folder fallback. "
+            "Configurable Log Retention caps both max days and max run iterations so frequent file-mover jobs never bloat the database, "
+            "while Active Directory and OIDC Single Sign-On enforce Client Folder-scoped permissions."
+        ),
+        "bullets": [
+            "Email & SMS Text Alerts (Twilio, Webhook, Carrier Gateway) with Client fallback",
+            "Auto Log Retention by Max Days & Max Run Count for frequent file movers",
+            "Active Directory (Windows LogonUserW / LDAP) & OIDC Single Sign-On",
+            "Client Folder-Scoped RBAC restricts teams to authorized client folders",
+        ],
+        "window_title": "Email/SMS Routing, Log Retention & Directory SSO",
+        "code_lines": [
+            ("ok",     "Email & SMS     : Job Override -> Client Folder Fallback"),
+            ("info",   "SMS Providers   : Twilio API | REST Webhook | Carrier Gateway"),
+            ("amber",  "Log Retention   : Keep 7 Days & Max 50 Runs (Auto-Pruned)"),
+            ("plain",  "----------------------------------------------------------"),
+            ("header", "ACTIVE DIRECTORY & OIDC SINGLE SIGN-ON"),
+            ("info",   "AD Group Map    : SG-Batch-Ops -> operator [SOFTWARE1]"),
+            ("ok",     "✓ Domain Login Verified via Win32 LogonUserW / OIDC"),
+        ],
+    },
+    {
+        "chapter": "CHAPTER 9 OF 10",
+        "step_badge": "VIDEO 9 • CLOUD DEPLOYMENT (GCP & AWS)",
         "title": "Multi-Cloud Portability: Google Cloud & AWS",
         "narration": (
-            "Chapter Seven: Multi-Cloud Portability on Google Cloud and Amazon Web Services. "
-            "Because Nexus Orchestrator is built on open enterprise standards with PostgreSQL and SQLAlchemy, "
-            "it deploys seamlessly to Google Cloud Run and Cloud SQL, or to Amazon Web Services using ECS Fargate, "
+            "Chapter Nine: Multi-Cloud Portability on Google Cloud and Amazon Web Services. "
+            "Built on open standards with FastAPI, SQLAlchemy, and PostgreSQL 16, "
+            "Nexus Orchestrator deploys cleanly to Google Cloud Run and Cloud SQL, or to AWS ECS Fargate, "
             "EC2 Windows Server, and Amazon RDS PostgreSQL with zero vendor lock-in."
         ),
         "bullets": [
-            "Google Cloud (GCP): Turnkey Cloud Run container or GCE Windows VM + Cloud SQL PostgreSQL",
-            "Amazon Web Services (AWS): ECS Fargate or EC2 Windows Server 2022 + Amazon RDS PostgreSQL",
-            "12-Factor Configuration: Environment-driven DATABASE_URL and ENCRYPTION_MASTER_KEY",
-            "Universal Docker Support: Single-command docker compose up for isolated container stacks",
+            "Google Cloud (GCP): Cloud Run or GCE Windows VM + Cloud SQL PostgreSQL 16",
+            "Amazon Web Services (AWS): ECS Fargate or EC2 Windows + RDS PostgreSQL 16",
+            "12-Factor Config: Environment-driven DATABASE_URL, SMTP, SMS & SSO",
+            "Universal Docker Support: Single-command docker compose up deployment",
         ],
         "window_title": "Cloud Deployment Targets — GCP & AWS",
         "code_lines": [
             ("header", "CLOUD DEPLOYMENT OPTIONS"),
-            ("info",   "• Google Cloud : Cloud Run / GCE Windows VM + Cloud SQL Postgres 16"),
-            ("amber",  "• AWS Cloud    : ECS Fargate / EC2 Windows + Amazon RDS Postgres 16"),
-            ("ok",     "• Containers   : Docker & Docker Compose with PowerShell Core pwsh"),
-            ("plain",  "------------------------------------------------------------"),
+            ("info",   "* Google Cloud : Cloud Run / GCE VM + Cloud SQL Postgres 16"),
+            ("amber",  "* AWS Cloud    : ECS Fargate / EC2 + Amazon RDS Postgres 16"),
+            ("ok",     "* Containers   : Docker Compose with PowerShell Core pwsh"),
+            ("plain",  "----------------------------------------------------------"),
             ("ok",     "✓ Zero Proprietary Cloud Lock-In"),
-            ("ok",     "✓ Portable Across Cloud Providers in Minutes"),
+            ("ok",     "✓ Portable Across On-Premises & Cloud in Minutes"),
         ],
     },
     {
-        "chapter": "CHAPTER 8 OF 8",
-        "step_badge": "VIDEO 8 • WINDOWS SERVER INSTALLATION",
-        "title": "On-Premises & Dedicated Windows Server Setup",
+        "chapter": "CHAPTER 10 OF 10",
+        "step_badge": "VIDEO 10 • WINDOWS SERVER & IIS HTTPS SETUP",
+        "title": "Windows Server Installation, IIS HTTPS & Safe Upgrades",
         "narration": (
-            "Chapter Eight: Dedicated Windows Server Installation. "
-            "For on-premises datacenters, VMware, or dedicated Windows Server hosts, installation takes just minutes. "
-            "After verifying Python, WinSCP, and an Active Directory service account with Log On As A Service rights, "
-            "run install windows server dot P S 1. "
-            "The installer builds the virtual environment, generates a 256-bit encryption master key, configures Windows Firewall, "
-            "and registers Nexus Orchestrator as an automatic boot-time Windows Service. "
+            "Chapter Ten: Dedicated Windows Server Installation and Safe Upgrades. "
+            "On Windows Server 2016 through 2025, run install windows server dot P S 1 to build the virtual environment, "
+            "bind the D P A P I encryption key, preserve custom ports, and register the boot-time service. "
+            "Front local HTTP Uvicorn with IIS 10 HTTPS Reverse Proxy, and use prepare server copy dot P S 1 for clean upgrades. "
             "Thank you for watching this complete overview of Nexus Orchestrator."
         ),
         "bullets": [
-            "Prerequisites: Windows Server 2019/2022/2025, 64-bit Python 3.11+, PowerShell & WinSCP",
-            "Active Directory Service Account with Log on as a service & UNC network share access",
-            "Turnkey Installer (install_windows_server.ps1) generates 256-bit Fernet key & firewall rule",
-            "Runs headless at server boot via NSSM Windows Service or Boot Scheduled Task + optional IIS SSL",
+            "Supports Windows Server 2016, 2019, 2022 & 2025 (NSSM or Boot Scheduled Task)",
+            "IIS 10.0 + ARR HTTPS Reverse Proxy fronts local Uvicorn cleanly with TLS",
+            "install_windows_server.ps1 preserves existing PORT, .env & DPAPI Vault keys",
+            "prepare_server_copy.ps1 builds clean update bundles excluding local secrets",
         ],
-        "window_title": "Windows Server 2019 / 2022 / 2025 Production Setup",
+        "window_title": "Windows Server 2016–2025 Production Setup & Upgrade",
         "code_lines": [
-            ("header", "TURNKEY WINDOWS SERVER INSTALLATION"),
-            ("info",   "PS> git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\\NexusOrchestrator"),
-            ("amber",  "PS> cd C:\\NexusOrchestrator"),
-            ("ok",     "PS> .\\install_windows_server.ps1 -Port 8080"),
-            ("plain",  "------------------------------------------------------------"),
-            ("ok",     "✓ Registered Windows Service 'NexusOrchestrator' (SERVICE_AUTO_START)"),
-            ("ok",     "✓ 37 Automated Verification Suites Passing • Production Ready"),
+            ("header", "TURNKEY WINDOWS SERVER INSTALL & SAFE UPGRADE"),
+            ("info",   "PS> .\\prepare_server_copy.ps1   # Clean server update package"),
+            ("ok",     "PS> .\\install_windows_server.ps1 # Preserves PORT & .master.key"),
+            ("amber",  "IIS HTTPS Proxy : https://server.corp.internal:8090 -> :8091"),
+            ("plain",  "----------------------------------------------------------"),
+            ("ok",     "✓ Boot Service Active (SERVICE_AUTO_START / SYSTEM)"),
+            ("ok",     "✓ NexusOrchestrator v2.3.1 • Enterprise Production Ready"),
         ],
     },
 ]
@@ -411,10 +459,10 @@ def _render_scene_frame(
     draw.text((1365, 34), "● Zero Vendor Lock-In", font=FONT_BOLD_SM, fill=(110, 231, 183))
 
     _draw_rounded_box(draw, (1615, 26, 1872, 66), radius=18, fill=(49, 46, 129), outline=(99, 102, 241), width=2)
-    draw.text((1642, 34), scene["chapter"], font=FONT_BOLD_SM, fill=(199, 210, 254))
+    draw.text((1634, 34), scene["chapter"], font=FONT_BOLD_SM, fill=(199, 210, 254))
 
     # Left Column: Kicker, Title, Executive Summary Bullets
-    _draw_rounded_box(draw, (56, 132, 470, 174), radius=10, fill=(30, 41, 59), outline=(79, 70, 229), width=2)
+    _draw_rounded_box(draw, (56, 132, 545, 174), radius=10, fill=(30, 41, 59), outline=(79, 70, 229), width=2)
     draw.text((74, 141), scene["step_badge"], font=FONT_BOLD_SM, fill=(129, 140, 248))
 
     # Wrap Title cleanly
@@ -496,21 +544,22 @@ def _render_scene_frame(
     draw.rectangle((0, 955, WIDTH, HEIGHT), fill=(15, 23, 42))
     draw.line((0, 955, WIDTH, 955), fill=(51, 65, 85), width=2)
 
-    # Chapter Pills Row (9 pills: Intro + 8 Chapters)
+    # Chapter Pills Row (11 pills: Intro + 10 Chapters)
     pill_labels = [
-        "Intro", "1. PS/FTP", "2. M-F/Hol", "3. FileDrop",
-        "4. Queues", "5. Vault", "6. Recovery", "7. Cloud", "8. WinSrv"
+        "Intro", "1. Scripts", "2. M-F/Hol", "3. FileDrop",
+        "4. Queues", "5. Vault", "6. Recovery", "7. DAG/SLA",
+        "8. SMS/SSO", "9. Cloud", "10. WinSrv"
     ]
     px = 56
-    pill_w = 190
+    pill_w = 155
     for idx, plabel in enumerate(pill_labels):
         is_curr = idx == scene_idx
         is_done = idx < scene_idx
         p_fill = (79, 70, 229) if is_curr else ((6, 78, 59) if is_done else (30, 41, 59))
         p_border = (129, 140, 248) if is_curr else ((16, 185, 129) if is_done else (51, 65, 85))
         _draw_rounded_box(draw, (px, 972, px + pill_w, 1012), radius=10, fill=p_fill, outline=p_border, width=2)
-        draw.text((px + 14, 980), plabel, font=FONT_BOLD_SM, fill=(255, 255, 255) if (is_curr or is_done) else (148, 163, 184))
-        px += pill_w + 12
+        draw.text((px + 12, 980), plabel, font=FONT_BOLD_SM, fill=(255, 255, 255) if (is_curr or is_done) else (148, 163, 184))
+        px += pill_w + 10
 
     # Progress Scrubber Bar
     bar_x1, bar_y1, bar_x2, bar_y2 = 56, 1032, 1680, 1048
@@ -531,7 +580,7 @@ def _render_scene_frame(
 
 
 def generate_combined_overview_mp4(output_path: str = VIDEO_OUTPUT_PATH) -> str:
-    """Renders the complete 8-part narrated 1080p HD MP4 executive video combining all tutorials."""
+    """Renders the complete 11-scene (Intro + 10 chapters) narrated 1080p HD MP4 executive video."""
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     work_dir = Path(tempfile.mkdtemp(prefix="nexus_video_build_"))

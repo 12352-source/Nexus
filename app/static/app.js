@@ -2743,29 +2743,29 @@ function toggleVideoSound() {
 const videoTutorials = {
     ps1_quickstart: {
         id: 'ps1_quickstart',
-        title: 'Video 1: PowerShell Disk Scripts & Internal WinSCP FTP Polling',
+        title: 'Video 1: 6 Native Script Engines (PowerShell, Batch, Python, Bash, Perl) & FTP Polling',
         duration: 90,
         badgeColor: 'bg-indigo-900 text-indigo-300',
         steps: [
             {
                 step: 1,
                 timeRange: [0, 22],
-                heading: 'Step 1: Assign Customer Folder & Keep Script on Hard Drive',
-                description: 'Click New Job, choose a Customer Folder or Generic Support, and select Hard Drive File Path so the script stays on disk rather than inside the database.',
+                heading: 'Step 1: Choose Script Language & Keep Script on Hard Drive',
+                description: 'Click New Job, choose a Customer Folder, pick PowerShell, Batch, Python, Bash, Perl, or Shell, and select Hard Drive File Path so scripts stay on disk rather than inside the database.',
                 screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-indigo-500/80 rounded-xl p-4 text-left shadow-2xl space-y-2 text-xs">
-                    <div class="text-indigo-400 font-semibold border-b border-slate-800 pb-1">Disk-Based PowerShell Configuration</div>
-                    <div>Customer Folder: <code class="text-cyan-300">Software 1 Production</code></div>
+                    <div class="text-indigo-400 font-semibold border-b border-slate-800 pb-1">Multi-Runtime Disk Script Configuration</div>
+                    <div>Engines: <code class="text-cyan-300">.ps1 • .bat/.cmd • .py • .sh/.bash • .pl</code></div>
                     <div>Script Path on Disk: <code class="text-emerald-400">sample_winscp_ftp_poll.ps1</code></div>
                 </div>`
             },
             {
                 step: 2,
                 timeRange: [22, 45],
-                heading: 'Step 2: Attach Encrypted FTP/SFTP Vault Credentials',
-                description: 'Attach your FTP or SFTP credential from the Encrypted Vault. WinSCP and PowerShell receive credentials securely in memory without involving the external MFT team.',
+                heading: 'Step 2: Attach AES-256-GCM Encrypted FTP/SFTP Credentials',
+                description: 'Attach your FTP or SFTP credential from the Encrypted Vault. WinSCP and scripts receive credentials securely in memory without involving an external MFT team.',
                 screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-emerald-500/70 rounded-xl p-4 text-left shadow-2xl space-y-2 text-xs">
                     <div class="text-emerald-400 font-semibold border-b border-slate-800 pb-1">Vault Secret Injection</div>
-                    <div>Attached Credential: <code class="text-emerald-300">FTP_PARTNER (AES-Fernet Encrypted)</code></div>
+                    <div>Attached Credential: <code class="text-emerald-300">FTP_PARTNER (AES-256-GCM + DPAPI)</code></div>
                     <div>Arguments: <code class="text-amber-300">-CredPrefix FTP_PARTNER -RemoteDirectory /incoming -FileMask *.csv</code></div>
                 </div>`
             },
@@ -2908,11 +2908,11 @@ const videoTutorials = {
             {
                 step: 2,
                 timeRange: [30, 60],
-                heading: 'Step 2: Encrypted Credential Vault & External Password Rotation',
-                description: 'Domain accounts, FTP logins, and encryption passphrases are encrypted in the database with AES-Fernet. External systems rotate domain passwords via REST API.',
+                heading: 'Step 2: AES-256-GCM + Windows DPAPI Vault & Password Rotation',
+                description: 'Domain accounts, FTP logins, and encryption passphrases use per-secret AES-256-GCM Envelope Encryption with Windows DPAPI master key binding. External systems rotate domain passwords via REST API.',
                 screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-emerald-500 rounded-xl p-4 text-left text-xs space-y-2">
                     <div class="text-emerald-400 font-semibold">PUT /api/credentials/by-name/CORP_SVC/rotate-password</div>
-                    <div class="font-mono text-[11px] text-slate-300">Header: X-API-Key: nxk_... (credential_rotator role)</div>
+                    <div class="font-mono text-[11px] text-slate-300">Cipher: AES-256-GCM + DPAPI • Role: credential_rotator</div>
                 </div>`
             },
             {
@@ -2983,9 +2983,108 @@ const videoTutorials = {
             }
         ]
     },
+    workflows_slas_live: {
+        id: 'workflows_slas_live',
+        title: 'Video 6: Multi-Step DAG Workflows, SLA Watchdogs, Live Tail/Stop & Blackout Windows',
+        duration: 120,
+        badgeColor: 'bg-rose-900 text-rose-300',
+        steps: [
+            {
+                step: 1,
+                timeRange: [0, 30],
+                heading: 'Step 1: Multi-Step DAG Job Workflows (On-Success & On-Failure Chains)',
+                description: 'Chain downstream jobs automatically on success (SFTP Poll -> Validate -> SQL Import -> Archive) or on failure/timeout for rollback, with built-in circular dependency protection.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-indigo-300 font-semibold">DAG Downstream Orchestration</div>
+                    <div>On Success &rarr; <code class="text-emerald-300">software1-sql-import</code> &rarr; <code class="text-cyan-300">software1-archive</code></div>
+                    <div>Injected Context: <code class="text-amber-300">$env:PARAM_UPSTREAM_JOB_NAME</code>, <code class="text-amber-300">$env:PARAM_UPSTREAM_RUN_ID</code></div>
+                </div>`
+            },
+            {
+                step: 2,
+                timeRange: [30, 60],
+                heading: 'Step 2: Non-Destructive SLA Duration & Daily Deadline Watchdogs',
+                description: 'Alert via Email and SMS when a job runs longer than expected without killing the process, or if a critical job has not completed a SUCCESS run by its daily HH:MM deadline.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-amber-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-amber-300 font-semibold">SLA Breach Watchdogs</div>
+                    <div>• Long-Running Warning: <code>900s</code> (Alerts Ops without terminating job)</div>
+                    <div>• Daily Completion Deadline: <code>06:30</code> (M–F Business Days)</div>
+                </div>`
+            },
+            {
+                step: 3,
+                timeRange: [60, 90],
+                heading: 'Step 3: Live Streaming Console Output & 1-Click Stop / Kill',
+                description: 'Open Live Tail on any running job to watch real-time stdout and stderr over WebSocket/SSE/HTTP, or click Stop to terminate a stuck OS process tree immediately.',
+                screenContent: `<div class="w-full max-w-lg bg-black/90 border border-rose-500 rounded-xl p-3 text-left font-mono text-[11px] space-y-1">
+                    <div class="text-emerald-400">● LIVE STREAMING | Run #412 | [STDOUT] Importing batch 4 of 10...</div>
+                    <div class="text-rose-400">[STOP] Operator cancelled run -> Process tree terminated cleanly</div>
+                </div>`
+            },
+            {
+                step: 4,
+                timeRange: [90, 120],
+                heading: 'Step 4: Maintenance & Server Patching Blackout Windows',
+                description: 'Schedule weekly or one-time blackout windows globally, per Client Folder, or per Server wildcard to hold due jobs during maintenance and auto-release them afterward.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-amber-500/80 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-amber-300 font-semibold">Active Blackout Window: Sunday 01:00–04:00 Patching</div>
+                    <div class="text-slate-300">Mode: <b class="text-emerald-300">Hold &amp; Auto-Release</b> • Zero false failure alerts</div>
+                </div>`
+            }
+        ]
+    },
+    alerts_retention_sso: {
+        id: 'alerts_retention_sso',
+        title: 'Video 7: Email & SMS Error Notifications, Log Retention & Active Directory SSO',
+        duration: 120,
+        badgeColor: 'bg-teal-900 text-teal-300',
+        steps: [
+            {
+                step: 1,
+                timeRange: [0, 30],
+                heading: 'Step 1: Email & SMS Text Alerts with Job -> Client Fallback',
+                description: 'Send failure, timeout, and SLA breach alerts via Email and SMS text message (Twilio, REST Webhook, or Carrier Email-to-SMS) using Job Override first and Client Folder fallback second.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-teal-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-teal-300 font-semibold">Automatic Dual-Channel Routing</div>
+                    <div>Email: <code>Job Alert Email</code> &rarr; fallback <code>Client Error Email</code></div>
+                    <div>SMS: <code>+14025550199</code> (Twilio / Webhook / Carrier SMS Gateway)</div>
+                </div>`
+            },
+            {
+                step: 2,
+                timeRange: [30, 60],
+                heading: 'Step 2: Execution Log Retention for High-Frequency File Movers',
+                description: 'Prevent frequent 1-minute or 5-minute file-mover jobs from piling up thousands of logs by capping Max Days Kept and Max Run Iterations Kept per Job or Client Folder.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-cyan-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-cyan-300 font-semibold">Auto-Pruned After Every Execution</div>
+                    <div>Policy: <code>Keep Last 50 Runs</code> &amp; <code>Keep 7 Days</code> (Active runs never touched)</div>
+                </div>`
+            },
+            {
+                step: 3,
+                timeRange: [60, 90],
+                heading: 'Step 3: Active Directory (LogonUserW / LDAP) & OIDC Single Sign-On',
+                description: 'Sign in directly with corporate Windows Active Directory credentials or Enterprise OIDC / Microsoft Entra ID, mapping AD security groups to NexusOrchestrator roles.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-indigo-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-indigo-300 font-semibold">Enterprise SSO &amp; AD Group Mapping</div>
+                    <div>Group <code>SG-Batch-Operators</code> &rarr; Role: <code class="text-emerald-300">operator</code></div>
+                </div>`
+            },
+            {
+                step: 4,
+                timeRange: [90, 120],
+                heading: 'Step 4: Client Folder-Scoped RBAC & Sticky Actions Toolbar',
+                description: 'Restrict specific users or AD groups to designated Client Folders so teams only view or run their own jobs, with a pinned right-hand Actions column that never scrolls off-screen.',
+                screenContent: `<div class="w-full max-w-lg bg-slate-900 border border-emerald-500 rounded-xl p-4 text-left text-xs space-y-2">
+                    <div class="text-emerald-300 font-semibold">Scoped Folder Visibility + Pinned Controls</div>
+                    <div class="text-slate-300">Allowed Folders: <code>[SOFTWARE1, GENERIC]</code> • Sticky Run / Pause / Edit / Stop</div>
+                </div>`
+            }
+        ]
+    },
     gcp_deploy: {
         id: 'gcp_deploy',
-        title: 'Video 6: Deploying to Google Cloud (Cloud Run, GCE & Cloud SQL)',
+        title: 'Video 8: Deploying to Google Cloud (Cloud Run, GCE & Cloud SQL)',
         duration: 120,
         badgeColor: 'bg-blue-900 text-blue-300',
         steps: [
@@ -3021,7 +3120,7 @@ const videoTutorials = {
     },
     aws_deploy: {
         id: 'aws_deploy',
-        title: 'Video 7: Deploying to Amazon Web Services (ECS Fargate, EC2 & RDS)',
+        title: 'Video 9: Deploying to Amazon Web Services (ECS Fargate, EC2 & RDS)',
         duration: 120,
         badgeColor: 'bg-amber-900 text-amber-300',
         steps: [
@@ -3057,7 +3156,7 @@ const videoTutorials = {
     },
     windows_server_deploy: {
         id: 'windows_server_deploy',
-        title: 'Video 8: Installing on On-Premises / Dedicated Windows Server (2019–2025)',
+        title: 'Video 10: Installing & Upgrading on Windows Server (2016–2025 + IIS HTTPS)',
         duration: 120,
         badgeColor: 'bg-sky-900 text-sky-300',
         steps: [
@@ -3065,53 +3164,53 @@ const videoTutorials = {
                 step: 1,
                 timeRange: [0, 30],
                 heading: 'Step 1: Verify Windows Server Prerequisites & AD Service Account',
-                description: 'Install 64-bit Python 3.11+, WinSCP, and optional NSSM on Windows Server 2019, 2022, or 2025. Grant your AD Service Account Log on as a service and UNC share permissions.',
+                description: 'Install 64-bit Python 3.11+, WinSCP, and optional Git Bash / Perl / NSSM on Windows Server 2016, 2019, 2022, or 2025. Grant your AD Service Account Log on as a service and UNC share permissions.',
                 screenContent: `<div class="w-full max-w-lg bg-black/90 border border-sky-500 rounded-xl p-3 text-left font-mono text-[11px] text-sky-300 space-y-1">
-                    <div>• Host OS: Windows Server 2019 / 2022 / 2025 (64-bit)</div>
-                    <div>• Runtimes: Python 3.13 + PowerShell + WinSCP + NSSM</div>
+                    <div>• Host OS: Windows Server 2016 / 2019 / 2022 / 2025 (64-bit)</div>
+                    <div>• Runtimes: Python 3.13 + PowerShell + WinSCP + Bash/Perl</div>
                     <div>• AD Rights: CORP\\svc_nexus_orch (SeServiceLogonRight)</div>
                 </div>`
             },
             {
                 step: 2,
                 timeRange: [30, 60],
-                heading: 'Step 2: Clone Repository & Build Isolated Virtual Environment',
-                description: 'Clone or extract NexusOrchestrator into C:\\NexusOrchestrator and install locked production dependencies inside .venv.',
+                heading: 'Step 2: Clone or Package Clean Server Update Bundle',
+                description: 'Clone from GitLab or run prepare_server_copy.ps1 to build a clean upgrade bundle excluding local .env, .master.key, and scheduler.db so server secrets are never overwritten.',
                 screenContent: `<div class="w-full max-w-lg bg-black/90 border border-slate-700 rounded-xl p-3 text-left font-mono text-[11px] text-slate-300 space-y-1">
-                    <div class="text-sky-300">git clone git@gitlab.com:nelnet-group3/nexus-orchestrator.git C:\\NexusOrchestrator</div>
-                    <div>python -m venv C:\\NexusOrchestrator\\.venv</div>
-                    <div>C:\\NexusOrchestrator\\.venv\\Scripts\\pip.exe install -r requirements.txt</div>
+                    <div class="text-sky-300">.\\prepare_server_copy.ps1  # Builds dist\\NexusOrchestrator_Update</div>
+                    <div>python -m venv D:\\NexusOrchestrator\\.venv</div>
+                    <div>D:\\NexusOrchestrator\\.venv\\Scripts\\pip.exe install -r requirements.txt</div>
                 </div>`
             },
             {
                 step: 3,
                 timeRange: [60, 90],
-                heading: 'Step 3: Configure .env, PostgreSQL & 256-Bit Encryption Key',
-                description: 'Set DATABASE_URL to your PostgreSQL 16 server, enable AUTH_REQUIRED=true, and generate a dedicated 256-bit Fernet ENCRYPTION_MASTER_KEY.',
+                heading: 'Step 3: Configure .env, PostgreSQL & DPAPI Master Key Protection',
+                description: 'Set DATABASE_URL to PostgreSQL 16 (or SQLite), enable AUTH_REQUIRED=true, and protect Vault secrets with AES-256-GCM Envelope Encryption and Windows DPAPI master key binding.',
                 screenContent: `<div class="w-full max-w-lg bg-black/90 border border-indigo-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400 space-y-1">
                     <div>DATABASE_URL=postgresql+psycopg2://scheduler_app:***@pg-prod:5432/scheduler_db</div>
-                    <div>ENCRYPTION_MASTER_KEY=&lt;256-Bit-Fernet-Key-Backed-Up-In-Vault&gt;</div>
-                    <div>AUTH_REQUIRED=true</div>
+                    <div>Cipher: AES-256-GCM Envelope + Windows Crypt32 DPAPI (.master.key)</div>
+                    <div>AUTH_REQUIRED=true  •  AD_AUTH_ENABLED=true</div>
                 </div>`
             },
             {
                 step: 4,
                 timeRange: [90, 120],
-                heading: 'Step 4: Run Turnkey Windows Service Installer & Optional IIS SSL',
-                description: 'Execute install_windows_server.ps1 to open firewall port 8080 and register NexusOrchestrator as an automatic boot-time Windows Service via NSSM or Task Scheduler.',
+                heading: 'Step 4: Run Turnkey Installer & IIS HTTPS Reverse Proxy',
+                description: 'Execute install_windows_server.ps1 to register the boot service while preserving existing custom PORT settings, and optionally front Uvicorn with IIS 10.0 HTTPS + ARR.',
                 screenContent: `<div class="w-full max-w-lg bg-black/90 border border-emerald-500 rounded-xl p-3 text-left font-mono text-[11px] text-emerald-400 space-y-1">
-                    <div class="text-sky-300">.\\install_windows_server.ps1 -Port 8080</div>
-                    <div>✓ Windows Service 'NexusOrchestrator' Registered (SERVICE_AUTO_START)</div>
-                    <div>✓ Health Check OK -> http://localhost:8080/health</div>
+                    <div class="text-sky-300">.\\install_windows_server.ps1</div>
+                    <div>✓ Boot Service Active (Local Uvicorn HTTP -> IIS HTTPS Proxy)</div>
+                    <div>✓ Health Check OK -> https://server.corp.internal:8090/health</div>
                 </div>`
             }
         ]
     }
 };
 
-const ALL_VIDEO_IDS = ['ps1_quickstart', 'interval_scheduling', 'file_triggers', 'enterprise_ops', 'log_diagnostics', 'gcp_deploy', 'aws_deploy', 'windows_server_deploy'];
+const ALL_VIDEO_IDS = ['ps1_quickstart', 'interval_scheduling', 'file_triggers', 'enterprise_ops', 'log_diagnostics', 'workflows_slas_live', 'alerts_retention_sso', 'gcp_deploy', 'aws_deploy', 'windows_server_deploy'];
 
-// Build Master Combined Video concatenating all 7 chapters sequentially
+// Build Master Combined Video concatenating all 10 chapters sequentially
 (function buildMasterCombinedTutorial() {
     let cursor = 0;
     let stepCounter = 1;
@@ -3133,7 +3232,7 @@ const ALL_VIDEO_IDS = ['ps1_quickstart', 'interval_scheduling', 'file_triggers',
     });
     videoTutorials.master_all = {
         id: 'master_all',
-        title: 'Complete Executive Overview: All 7 Chapters Combined',
+        title: 'Complete Executive Overview: All 10 Chapters Combined',
         duration: cursor,
         badgeColor: 'bg-rose-900 text-rose-200',
         steps: combinedSteps
@@ -3437,7 +3536,7 @@ const FAQ_ITEMS = [
         category: 'deployment',
         question: 'How do I run over HTTPS on Windows Server (including Windows Server 2016 or servers with HSTS)?',
         answer: `Two supported options:<br/>
-        1. <b>IIS Reverse Proxy (Recommended when sharing a Windows Server with existing IIS/HSTS sites):</b> Keep NexusOrchestrator listening locally on HTTP (e.g. <code>127.0.0.1:8090</code>) and add an IIS HTTPS site binding (e.g. port <code>443</code> or <code>8443</code>) using your server's domain certificate with IIS URL Rewrite + Application Request Routing (ARR) forwarding to <code>http://127.0.0.1:8090</code>.<br/>
+        1. <b>IIS Reverse Proxy (Recommended when sharing a Windows Server with existing IIS/HSTS sites):</b> Keep NexusOrchestrator listening locally on HTTP (e.g. <code>127.0.0.1:8091</code>) and add an IIS HTTPS site binding (e.g. port <code>443</code> or custom port <code>8090</code>) using your server's domain certificate with IIS URL Rewrite + Application Request Routing (ARR) forwarding to <code>http://127.0.0.1:8091</code>. <i>Tip:</i> When using a non-443 HTTPS port like <code>8090</code>, always include <code>https://</code> explicitly in the browser URL.<br/>
         2. <b>Direct Native TLS:</b> Set <code>SSL_CERTFILE</code> and <code>SSL_KEYFILE</code> in <code>.env</code> (helper script: <code>enable_https_windows.ps1</code>).`
     },
     {
@@ -3534,6 +3633,14 @@ function renderFaqList() {
 // =============================================================================
 const FALLBACK_VERSION_HISTORY = [
     {
+        version: '2.3.1',
+        date: '2026-12-04',
+        highlights: [
+            'Updated downloadable PDF User Manual, 10-Chapter Interactive Video Walkthrough Simulator, and 1080p HD Voice-Narrated MP4 Video to cover all v2.1–v2.3 enterprise features',
+            'Updated Windows Server Installation Guide & README with IIS custom-port HTTPS guidance, AD/OIDC SSO setup, SMS/Email alerting, Log Retention, DAGs, SLAs, Live Tail/Stop, and Blackout Windows'
+        ]
+    },
+    {
         version: '2.3.0',
         date: '2026-12-04',
         highlights: [
@@ -3576,7 +3683,7 @@ const FALLBACK_VERSION_HISTORY = [
 ];
 
 function syncVersionBadges(statusData) {
-    const ver = (statusData && statusData.app_version) || '2.3.0';
+    const ver = (statusData && statusData.app_version) || '2.3.1';
     const relDate = (statusData && statusData.release_date) || '2026-12-04';
     ['nav-version-badge', 'help-manual-version', 'help-about-version-pill', 'about-modal-version-pill'].forEach(id => {
         const el = document.getElementById(id);
@@ -3609,7 +3716,7 @@ const FALLBACK_FUTURE_ROADMAP = [
 
 function buildAboutHtml() {
     const s = latestSystemStatus || {};
-    const ver = s.app_version || '2.3.0';
+    const ver = s.app_version || '2.3.1';
     const relDate = s.release_date || '2026-12-04';
     const history = (Array.isArray(s.version_history) && s.version_history.length) ? s.version_history : FALLBACK_VERSION_HISTORY;
     const roadmap = (Array.isArray(s.future_roadmap) && s.future_roadmap.length) ? s.future_roadmap : FALLBACK_FUTURE_ROADMAP;

@@ -108,7 +108,10 @@ def download_pdf_documentation():
         pdf_path,
         media_type="application/pdf",
         filename="NexusOrchestrator_User_Guide.pdf",
-        headers={"Content-Disposition": "attachment; filename=NexusOrchestrator_User_Guide.pdf"}
+        headers={
+            "Content-Disposition": "attachment; filename=NexusOrchestrator_User_Guide.pdf",
+            "Cache-Control": "no-cache",
+        }
     )
 
 
@@ -124,7 +127,10 @@ def download_combined_overview_video():
         mp4_path,
         media_type="video/mp4",
         filename="NexusOrchestrator_Complete_Overview.mp4",
-        headers={"Content-Disposition": "attachment; filename=NexusOrchestrator_Complete_Overview.mp4"}
+        headers={
+            "Content-Disposition": "attachment; filename=NexusOrchestrator_Complete_Overview.mp4",
+            "Cache-Control": "no-cache",
+        }
     )
 
 
