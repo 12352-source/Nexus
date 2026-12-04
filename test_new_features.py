@@ -4,6 +4,8 @@ import shutil
 import tempfile
 import httpx
 
+import test_cleanup
+
 BASE_URL = "http://localhost:8080"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Throwaway watch/archive folders (never touch the repo's temp_incoming / temp_archive)
@@ -122,6 +124,7 @@ def main():
     print("\n=== ALL INTERVAL & FILE TRIGGER TESTS PASSED! ===")
 
 if __name__ == "__main__":
+    test_cleanup.sweep(BASE_URL, ["new_features"])  # leftovers from an earlier crashed run
     try:
         main()
     finally:
@@ -130,4 +133,5 @@ if __name__ == "__main__":
                 httpx.delete(f"{BASE_URL}/api/jobs/{_jid}")
             except Exception:
                 pass
+        test_cleanup.sweep(BASE_URL, ["new_features"])
         shutil.rmtree(_TMP_ROOT, ignore_errors=True)

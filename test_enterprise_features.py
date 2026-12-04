@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import time
@@ -8,6 +9,7 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_cleanup
 from app.scheduler import calculate_next_run
 
 BASE_URL = "http://localhost:8080"
@@ -26,15 +28,34 @@ def wait_for_run(client: httpx.Client, run_id: int, timeout_s: float = 20.0) -> 
     raise TimeoutError(f"Run #{run_id} did not finish within {timeout_s}s")
 
 
+_STATE = {"jobs": [], "creds": [], "custs": [], "apikeys": [], "users": [], "tmpdirs": []}
+
+
+def cleanup_created():
+    """Remove everything this suite created (idempotent; runs even after a failed step), then sweep strays."""
+    with httpx.Client(timeout=20.0) as c:
+        for path, key in (("/api/jobs", "jobs"), ("/api/customers", "custs"), ("/api/credentials", "creds"),
+                          ("/api/auth/users", "users"), ("/api/auth/api-keys", "apikeys")):
+            for rid in _STATE[key]:
+                try:
+                    c.delete(f"{BASE_URL}{path}/{rid}")
+                except Exception:
+                    pass
+    for d in _STATE["tmpdirs"]:
+        shutil.rmtree(d, ignore_errors=True)
+    test_cleanup.sweep(BASE_URL, ["enterprise"])
+
+
 def run_all_enterprise_tests():
     print("=" * 72)
     print(" NEXUSORCHESTRATOR V2.0 — ENTERPRISE REQUIREMENTS VERIFICATION SUITE")
     print("=" * 72)
-    created_job_ids = []
-    created_cred_ids = []
-    created_cust_ids = []
-    created_apikey_ids = []
-    created_user_ids = []
+    # Shared with the __main__ finally-block so cleanup also runs when a step fails midway.
+    created_job_ids = _STATE["jobs"]
+    created_cred_ids = _STATE["creds"]
+    created_cust_ids = _STATE["custs"]
+    created_apikey_ids = _STATE["apikeys"]
+    created_user_ids = _STATE["users"]
     temp_disk_script: Path | None = None
 
     with httpx.Client(timeout=20.0) as client:
@@ -163,6 +184,7 @@ def run_all_enterprise_tests():
         cust_dir = Path(__file__).resolve().parent / "temp" / f"cust_software1_{ts}"
         cust_dir.mkdir(parents=True, exist_ok=True)
         temp_disk_script = cust_dir / "software1_disk_job.py"
+        _STATE["tmpdirs"].append(cust_dir)
         temp_disk_script.write_text(
             "import os, sys\n"
             "print('ARGS:', ' '.join(sys.argv[1:]))\n"
@@ -362,21 +384,7 @@ def run_all_enterprise_tests():
         r_pdf = client.get(f"{BASE_URL}/api/docs/pdf")
         assert r_pdf.status_code == 200 and r_pdf.content.startswith(b"%PDF-")
 
-        for jid in created_job_ids:
-            client.delete(f"{BASE_URL}/api/jobs/{jid}")
-        for cid in created_cust_ids:
-            client.delete(f"{BASE_URL}/api/customers/{cid}")
-        for crid in created_cred_ids:
-            client.delete(f"{BASE_URL}/api/credentials/{crid}")
-        for uid in created_user_ids:
-            try:
-                client.delete(f"{BASE_URL}/api/auth/users/{uid}")
-            except Exception:
-                pass
-        for akid in created_apikey_ids:
-            client.delete(f"{BASE_URL}/api/auth/api-keys/{akid}")
-        if temp_disk_script and temp_disk_script.exists():
-            shutil.rmtree(temp_disk_script.parent, ignore_errors=True)
+        # Created records are removed by cleanup_created() in the __main__ finally-block.
 
     print("\n" + "=" * 72)
     print(" ALL 9 ENTERPRISE REQUIREMENT TEST SUITES PASSED 100%!")
@@ -384,5 +392,8 @@ def run_all_enterprise_tests():
 
 
 if __name__ == "__main__":
-    import shutil
-    run_all_enterprise_tests()
+    test_cleanup.sweep(BASE_URL, ["enterprise"])  # leftovers from an earlier crashed run
+    try:
+        run_all_enterprise_tests()
+    finally:
+        cleanup_created()

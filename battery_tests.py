@@ -3,6 +3,8 @@ import os
 import httpx
 import tempfile
 
+import test_cleanup
+
 BASE_URL = "http://localhost:8080"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -263,16 +265,12 @@ def run_battery():
     print("======================================================================")
 
 def cleanup_battery_jobs():
-    """Delete every job this battery created (all are named 'Battery ...'), even if a check failed midway."""
-    try:
-        for j in httpx.get(f"{BASE_URL}/api/jobs").json():
-            if str(j.get("name", "")).startswith("Battery "):
-                httpx.delete(f"{BASE_URL}/api/jobs/{j['id']}")
-    except Exception as exc:
-        print(f"[WARN] Battery job cleanup skipped: {exc}")
+    """Delete every job this battery created ('Battery ... <timestamp>'), even if a check failed midway."""
+    test_cleanup.sweep(BASE_URL, ["battery"])
 
 
 if __name__ == "__main__":
+    test_cleanup.sweep(BASE_URL, ["battery"])  # leftovers from an earlier crashed run
     try:
         run_battery()
     finally:
