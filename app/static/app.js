@@ -2950,8 +2950,8 @@ const FALLBACK_VERSION_HISTORY = [
 ];
 
 function syncVersionBadges(statusData) {
-    const ver = (statusData && statusData.app_version) || '2.1.0';
-    const relDate = (statusData && statusData.release_date) || '2026-12-03';
+    const ver = (statusData && statusData.app_version) || '2.1.1';
+    const relDate = (statusData && statusData.release_date) || '2026-12-04';
     ['nav-version-badge', 'help-manual-version', 'help-about-version-pill', 'about-modal-version-pill'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.textContent = `v${ver}`;

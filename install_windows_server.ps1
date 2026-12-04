@@ -98,9 +98,14 @@ if (-not (Test-Path $EnvPath)) {
     Set-Content -Path $EnvPath -Value $EnvContent -Encoding UTF8
     Write-Host "      IMPORTANT: Back up ENCRYPTION_MASTER_KEY from $EnvPath in your password vault!" -ForegroundColor Yellow
 } else {
-    Write-Host "[3/5] Existing .env found at $EnvPath — updating PORT=$Port..." -ForegroundColor Green
     $EnvContent = Get-Content $EnvPath -Raw
-    $EnvContent = $EnvContent -replace "(?m)^PORT=\d+", "PORT=$Port"
+    if ($PSBoundParameters.ContainsKey("Port")) {
+        Write-Host "[3/5] Existing .env found at $EnvPath — setting PORT=$Port..." -ForegroundColor Green
+        $EnvContent = $EnvContent -replace "(?m)^PORT=\d+", "PORT=$Port"
+    } elseif ($EnvContent -match "(?m)^PORT=(\d+)") {
+        $Port = [int]$Matches[1]
+        Write-Host "[3/5] Existing .env found at $EnvPath — preserving configured PORT=$Port..." -ForegroundColor Green
+    }
     if ($DatabaseUrl) {
         $EnvContent = $EnvContent -replace "(?m)^DATABASE_URL=.*", "DATABASE_URL=$DatabaseUrl"
     }
@@ -134,10 +139,15 @@ if (-not $SkipServiceRegistration) {
         & nssm set NexusOrchestrator Start SERVICE_AUTO_START
         & nssm set NexusOrchestrator AppStdout "$ProjectDir\logs\service-stdout.log"
         & nssm set NexusOrchestrator AppStderr "$ProjectDir\logs\service-stderr.log"
-        Start-Service NexusOrchestrator
+        Restart-Service NexusOrchestrator -Force -ErrorAction SilentlyContinue
+        Start-Service NexusOrchestrator -ErrorAction SilentlyContinue
         Write-Host "      Windows Service 'NexusOrchestrator' is RUNNING!" -ForegroundColor Green
     } else {
         Write-Host "[5/5] NSSM not detected; registering Boot-Time Windows Scheduled Task..." -ForegroundColor Cyan
+        if (Get-ScheduledTask -TaskName "NexusOrchestrator" -ErrorAction SilentlyContinue) {
+            Stop-ScheduledTask -TaskName "NexusOrchestrator" -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+        }
         & "$ProjectDir\setup_windows_startup.ps1" -InstallMode AtStartup
         Start-ScheduledTask -TaskName "NexusOrchestrator"
         Write-Host "      Scheduled Task 'NexusOrchestrator' triggered! Verifying port $Port..." -ForegroundColor Cyan

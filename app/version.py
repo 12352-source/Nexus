@@ -3,10 +3,18 @@ Single canonical version source of truth for NexusOrchestrator.
 Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VERSION_HISTORY on each release.
 """
 
-APP_VERSION = "2.1.0"
-RELEASE_DATE = "2026-12-03"
+APP_VERSION = "2.1.1"
+RELEASE_DATE = "2026-12-04"
 
 VERSION_HISTORY = [
+    {
+        "version": "2.1.1",
+        "date": "2026-12-04",
+        "highlights": [
+            "Preserved custom PORT in existing .env when running install_windows_server.ps1 without -Port",
+            "Added clean Scheduled Task / Windows Service stop-before-start handling during upgrades",
+        ],
+    },
     {
         "version": "2.1.0",
         "date": "2026-12-03",
