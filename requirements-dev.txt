@@ -1,0 +1,3 @@
+# Extra packages for the test scripts (not needed to run the server)
+-r requirements.txt
+websockets>=12.0

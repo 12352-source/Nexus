@@ -52,7 +52,7 @@ Automated tools find roughly a third of accessibility problems. A clean automate
 1. Hands-on keyboard walk-through and screen reader testing (NVDA with Edge and Firefox first), with fixes.
 2. Status and error announcements, and the unchecked WCAG 2.2 criteria above.
 3. Captions and transcript for the overview video; tagged PDF manual.
-4. Add the axe-core check to the automated test scripts so regressions are caught.
+4. Done: `test_accessibility.py` runs axe-core and keyboard checks on every tab and dialog, so regressions are caught. Run it before each release.
 5. Update this statement after each round, and increase the conformance claim only when manual testing supports it.
 
 ## Feedback

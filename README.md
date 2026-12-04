@@ -52,6 +52,12 @@ NexusOrchestrator (`v2.4.0`) is a zero-lock-in enterprise automation engine buil
 
 ---
 
+## Accessibility
+
+The web console is being brought to WCAG 2.2 AA. See [`ACCESSIBILITY.md`](ACCESSIBILITY.md) for the current status and known gaps. Run `pip install -r requirements-dev.txt` then `python test_accessibility.py` to check every tab and dialog with axe-core and keyboard tests.
+
+---
+
 ## Quick Start
 
 ```powershell
