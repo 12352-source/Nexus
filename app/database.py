@@ -227,6 +227,9 @@ def init_db() -> None:
 
         customer_columns = [
             ("alert_email", "VARCHAR(500)"),
+            ("alert_sms", "VARCHAR(500)"),
+            ("default_log_retention_days", "INTEGER"),
+            ("default_log_retention_max_runs", "INTEGER"),
         ]
 
         job_columns = [
@@ -247,6 +250,9 @@ def init_db() -> None:
             ("watch_action", "VARCHAR(50) DEFAULT 'none'"),
             ("archive_folder", "VARCHAR(500)"),
             ("alert_email", "VARCHAR(500)"),
+            ("alert_sms", "VARCHAR(500)"),
+            ("log_retention_days", "INTEGER"),
+            ("log_retention_max_runs", "INTEGER"),
         ]
 
         run_columns = [

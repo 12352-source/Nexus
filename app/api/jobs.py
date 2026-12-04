@@ -4,9 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Job, Customer, BatchQueue
-from app.notifications import resolve_alert_recipients, send_test_alert_email_for_job
+from app.notifications import (
+    resolve_alert_recipients, resolve_sms_recipients,
+    send_test_alert_email_for_job, send_test_alert_sms_for_job
+)
 from app.schemas import JobCreate, JobUpdate, JobResponse, JobRunResponse, TriggerJobRequest
-from app.scheduler import scheduler_engine, calculate_job_next_run
+from app.scheduler import scheduler_engine, calculate_job_next_run, resolve_job_log_retention
 from app.security import Principal, require_permission, log_audit_event
 
 router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
@@ -22,11 +25,22 @@ def _enrich_job_response(db: Session, job: Job) -> JobResponse:
         resp.customer_name = cust.name
         resp.customer_code = cust.code
         resp.customer_alert_email = cust.alert_email
+        resp.customer_alert_sms = cust.alert_sms
 
     recipients, source = resolve_alert_recipients(job.alert_email, cust.alert_email if cust else None)
     if recipients:
         resp.effective_alert_email = ", ".join(recipients)
         resp.alert_email_source = source
+
+    sms_recipients, sms_source = resolve_sms_recipients(job.alert_sms, cust.alert_sms if cust else None)
+    if sms_recipients:
+        resp.effective_alert_sms = ", ".join(sms_recipients)
+        resp.alert_sms_source = sms_source
+
+    eff_days, eff_max_runs, ret_source = resolve_job_log_retention(job, cust)
+    resp.effective_log_retention_days = eff_days
+    resp.effective_log_retention_max_runs = eff_max_runs
+    resp.log_retention_source = ret_source
 
     eff_q_id = job.queue_id or (cust.default_queue_id if cust else None)
     if eff_q_id:
@@ -257,6 +271,18 @@ async def trigger_test_alert_email(
 ):
     """Verifies Job -> Client fallback email resolution and sends a test alert email if SMTP is configured."""
     outcome = await send_test_alert_email_for_job(job_id)
+    if outcome.get("error") == "Job not found":
+        raise HTTPException(status_code=404, detail="Job not found")
+    return outcome
+
+
+@router.post("/{job_id}/test-alert-sms")
+async def trigger_test_alert_sms(
+    job_id: int,
+    principal: Principal = Depends(require_permission("operate")),
+):
+    """Verifies Job -> Client fallback SMS resolution and sends a test text message if SMS gateway is configured."""
+    outcome = await send_test_alert_sms_for_job(job_id)
     if outcome.get("error") == "Job not found":
         raise HTTPException(status_code=404, detail="Job not found")
     return outcome

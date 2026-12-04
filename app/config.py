@@ -60,11 +60,14 @@ class Settings:
     DEFAULT_ADMIN_PASSWORD: str = os.getenv("DEFAULT_ADMIN_PASSWORD", "Admin123!")
     AGENT_SHARED_SECRET: str = os.getenv("AGENT_SHARED_SECRET", "nexus-remote-agent-secret")
 
-    # Scheduler settings
+    # Scheduler & Execution Log Retention settings
     SCHEDULER_CHECK_INTERVAL_SECONDS: int = int(os.getenv("SCHEDULER_CHECK_INTERVAL_SECONDS", "5"))
     MAX_CONCURRENT_JOBS: int = int(os.getenv("MAX_CONCURRENT_JOBS", "10"))
     DEFAULT_JOB_TIMEOUT_SECONDS: int = int(os.getenv("DEFAULT_JOB_TIMEOUT_SECONDS", "3600"))
     MISFIRE_THRESHOLD_SECONDS: int = int(os.getenv("MISFIRE_THRESHOLD_SECONDS", "30"))
+    # Default log retention (overridable per Client Folder and per Job; 0 = keep unlimited)
+    LOG_RETENTION_DAYS: int = max(0, int(os.getenv("LOG_RETENTION_DAYS", "30")))
+    LOG_RETENTION_MAX_RUNS_PER_JOB: int = max(0, int(os.getenv("LOG_RETENTION_MAX_RUNS_PER_JOB", "200")))
 
     # SMTP / Job Error Email Alerting Settings
     SMTP_ENABLED: bool = os.getenv("SMTP_ENABLED", "true").lower() in ("true", "1", "yes")
@@ -82,6 +85,21 @@ class Settings:
     SMTP_FALLBACK_TO: str = os.getenv("SMTP_FALLBACK_TO", "").strip()
     SMTP_ALERT_ON_EACH_RETRY: bool = os.getenv("SMTP_ALERT_ON_EACH_RETRY", "false").lower() in ("true", "1", "yes")
     DASHBOARD_BASE_URL: str = os.getenv("DASHBOARD_BASE_URL", "").strip()
+
+    # SMS / Text Message Error Alerting Settings (Twilio, REST Webhook, or Carrier Email-to-SMS Gateway)
+    SMS_ENABLED: bool = os.getenv("SMS_ENABLED", "true").lower() in ("true", "1", "yes")
+    # SMS_PROVIDER: 'twilio', 'webhook', or 'smtp_gateway'
+    SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "twilio").strip().lower()
+    SMS_TWILIO_ACCOUNT_SID: str = os.getenv("SMS_TWILIO_ACCOUNT_SID", "").strip()
+    SMS_TWILIO_AUTH_TOKEN: str = os.getenv("SMS_TWILIO_AUTH_TOKEN", "")
+    SMS_TWILIO_FROM: str = os.getenv("SMS_TWILIO_FROM", "").strip()
+    SMS_WEBHOOK_URL: str = os.getenv("SMS_WEBHOOK_URL", "").strip()
+    SMS_WEBHOOK_TOKEN: str = os.getenv("SMS_WEBHOOK_TOKEN", "")
+    SMS_GATEWAY_DOMAIN: str = os.getenv("SMS_GATEWAY_DOMAIN", "").strip()
+    # Optional: name of a Credential in the Encrypted Vault storing SMS API credentials (default 'SMS_GATEWAY')
+    SMS_CREDENTIAL_NAME: str = os.getenv("SMS_CREDENTIAL_NAME", "").strip()
+    SMS_FALLBACK_TO: str = os.getenv("SMS_FALLBACK_TO", "").strip()
+    SMS_TIMEOUT_SECONDS: int = int(os.getenv("SMS_TIMEOUT_SECONDS", "15"))
 
     @property
     def is_smtp_configured(self) -> bool:

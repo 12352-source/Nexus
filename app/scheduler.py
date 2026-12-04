@@ -254,6 +254,109 @@ def substitute_variables(text: Optional[str], variables: Dict[str, str]) -> Opti
     return re.sub(r"\{\{\s*([A-Za-z0-9_.:-]+)\s*\}\}", _replacer, text)
 
 
+def resolve_job_log_retention(job: Job, cust: Optional[Customer] = None) -> Tuple[int, int, str]:
+    """
+    Resolves (effective_days, effective_max_runs, source) using Job -> Client -> System inheritance.
+    A value of 0 means unlimited for that dimension; None inherits from the next tier.
+    """
+    if job.log_retention_days is not None:
+        eff_days = max(0, int(job.log_retention_days))
+    elif cust is not None and cust.default_log_retention_days is not None:
+        eff_days = max(0, int(cust.default_log_retention_days))
+    else:
+        eff_days = max(0, int(settings.LOG_RETENTION_DAYS))
+
+    if job.log_retention_max_runs is not None:
+        eff_max_runs = max(0, int(job.log_retention_max_runs))
+    elif cust is not None and cust.default_log_retention_max_runs is not None:
+        eff_max_runs = max(0, int(cust.default_log_retention_max_runs))
+    else:
+        eff_max_runs = max(0, int(settings.LOG_RETENTION_MAX_RUNS_PER_JOB))
+
+    if job.log_retention_days is not None or job.log_retention_max_runs is not None:
+        source = "job"
+    elif cust is not None and (cust.default_log_retention_days is not None or cust.default_log_retention_max_runs is not None):
+        source = "client"
+    else:
+        source = "system"
+
+    return eff_days, eff_max_runs, source
+
+
+def prune_job_runs(db, job_id: Optional[int] = None) -> Dict[str, int]:
+    """
+    Prunes finished JobRun logs (never active 'running' or 'queued' runs) according to each job's
+    resolved log_retention_max_runs (iteration cap) and log_retention_days (age cap).
+    """
+    now = utcnow()
+    deleted_by_count = 0
+    deleted_by_age = 0
+
+    if job_id is not None:
+        target_job = db.query(Job).filter(Job.id == job_id).first()
+        jobs = [target_job] if target_job else []
+    else:
+        jobs = db.query(Job).all()
+
+    if not jobs:
+        return {"deleted_total": 0, "deleted_by_count": 0, "deleted_by_age": 0, "jobs_evaluated": 0}
+
+    cust_ids = {j.customer_id for j in jobs if j.customer_id}
+    cust_map = (
+        {c.id: c for c in db.query(Customer).filter(Customer.id.in_(cust_ids)).all()}
+        if cust_ids
+        else {}
+    )
+
+    for job in jobs:
+        cust = cust_map.get(job.customer_id) if job.customer_id else None
+        eff_days, eff_max_runs, _ = resolve_job_log_retention(job, cust)
+        if eff_days <= 0 and eff_max_runs <= 0:
+            continue
+
+        rows = (
+            db.query(JobRun.id, JobRun.finished_at, JobRun.started_at, JobRun.queued_at)
+            .filter(JobRun.job_id == job.id, JobRun.status.notin_(["running", "queued"]))
+            .order_by(JobRun.id.desc())
+            .all()
+        )
+        if not rows:
+            continue
+
+        count_ids: List[int] = []
+        age_ids: List[int] = []
+        cutoff = (now - timedelta(days=eff_days)) if eff_days > 0 else None
+
+        for idx, (r_id, fin_dt, st_dt, q_dt) in enumerate(rows):
+            if eff_max_runs > 0 and idx >= eff_max_runs:
+                count_ids.append(r_id)
+                continue
+            if cutoff is not None:
+                ref_dt = ensure_utc(fin_dt or st_dt or q_dt)
+                if ref_dt is not None and ref_dt < cutoff:
+                    age_ids.append(r_id)
+
+        for id_list, kind in ((count_ids, "count"), (age_ids, "age")):
+            for i in range(0, len(id_list), 500):
+                chunk = id_list[i : i + 500]
+                removed = (
+                    db.query(JobRun)
+                    .filter(JobRun.id.in_(chunk))
+                    .delete(synchronize_session=False)
+                )
+                if kind == "count":
+                    deleted_by_count += removed
+                else:
+                    deleted_by_age += removed
+
+    return {
+        "deleted_total": deleted_by_count + deleted_by_age,
+        "deleted_by_count": deleted_by_count,
+        "deleted_by_age": deleted_by_age,
+        "jobs_evaluated": len(jobs),
+    }
+
+
 def is_file_ready(file_path: Path) -> bool:
     """Verifies that a file is finished writing and not locked by another process."""
     if not file_path.exists():
@@ -433,13 +536,23 @@ class JobSchedulerEngine:
                     cr.status = "failed"
                     cr.finished_at = utcnow()
                     cr.error_message = "Server stopped or restarted unexpectedly while job was executing."
+                prune_job_runs(db)
             await self.check_and_recover_missed_jobs()
         except Exception as startup_err:
             logger.error(f"Error during startup misfire recovery check: {startup_err}", exc_info=True)
 
+        last_prune_mono = time.monotonic()
         while self._running:
             try:
                 await self._check_and_run_due_jobs()
+                if time.monotonic() - last_prune_mono >= 900:
+                    with get_db_context() as db:
+                        prune_summary = prune_job_runs(db)
+                        if prune_summary["deleted_total"] > 0:
+                            logger.info(
+                                f"Periodic log retention sweep pruned {prune_summary['deleted_total']} old/excess run log(s)."
+                            )
+                    last_prune_mono = time.monotonic()
             except Exception as e:
                 logger.error(f"Error in scheduler tick: {e}", exc_info=True)
 
@@ -955,6 +1068,13 @@ class JobSchedulerEngine:
                 await notify_job_error_async(job_id, run_record_id)
             except Exception as notify_err:
                 logger.error(f"Error notification hook failed after exception for job {job_id}: {notify_err}")
+
+        # 10. Enforce per-job / client / system log retention immediately so frequent file-mover logs never pile up
+        try:
+            with get_db_context() as db:
+                prune_job_runs(db, job_id=job_id)
+        except Exception as prune_err:
+            logger.debug(f"Post-run log retention check warning for job {job_id}: {prune_err}")
         finally:
             self._running_jobs.discard(job_id)
             if queue_id in self._active_runs_by_queue:

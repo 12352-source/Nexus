@@ -3,10 +3,19 @@ Single canonical version source of truth for NexusOrchestrator.
 Increment APP_VERSION (Semantic Versioning: MAJOR.MINOR.PATCH) and prepend to VERSION_HISTORY on each release.
 """
 
-APP_VERSION = "2.1.3"
+APP_VERSION = "2.2.0"
 RELEASE_DATE = "2026-12-04"
 
 VERSION_HISTORY = [
+    {
+        "version": "2.2.0",
+        "date": "2026-12-04",
+        "highlights": [
+            "Added SMS / Text Message Error Notifications with Job-level override -> Client-level fallback across Twilio, REST Webhook, and Carrier Email-to-SMS Gateways (plus SMS_GATEWAY Vault secret support and 1-click Test SMS badge)",
+            "Added configurable Execution Log Retention by Max Days and Max Run Iterations (Job Override -> Client Folder Default -> System Default) with automatic post-run & periodic pruning to prevent frequent file-mover log buildup",
+            "Pinned right-hand Actions column (sticky right-0) and widened dashboard layout so Run, Pause, Edit, and Delete buttons stay reachable at all times",
+        ],
+    },
     {
         "version": "2.1.3",
         "date": "2026-12-04",

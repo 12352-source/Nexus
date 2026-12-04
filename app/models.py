@@ -169,6 +169,9 @@ class Customer(Base):
     default_holiday_calendar_id = Column(Integer, ForeignKey("holiday_calendars.id", ondelete="SET NULL"), nullable=True)
     default_variables = Column(Text, nullable=True)  # JSON key-value object
     alert_email = Column(String(500), nullable=True)  # Client-level fallback email(s) on job error
+    alert_sms = Column(String(500), nullable=True)    # Client-level fallback SMS number(s) on job error
+    default_log_retention_days = Column(Integer, nullable=True)      # Client default max log age in days (None = System default, 0 = Unlimited)
+    default_log_retention_max_runs = Column(Integer, nullable=True)  # Client default max finished runs kept per job (None = System default, 0 = Unlimited)
 
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
@@ -247,6 +250,9 @@ class Job(Base):
     max_retries = Column(Integer, default=0, nullable=False)
     retry_delay_seconds = Column(Integer, default=10, nullable=False)
     alert_email = Column(String(500), nullable=True)  # Job-level error email(s); falls back to Customer.alert_email if blank
+    alert_sms = Column(String(500), nullable=True)    # Job-level error SMS number(s); falls back to Customer.alert_sms if blank
+    log_retention_days = Column(Integer, nullable=True)      # Job override max log age in days (None = Inherit Client/System, 0 = Unlimited)
+    log_retention_max_runs = Column(Integer, nullable=True)  # Job override max finished runs kept (None = Inherit Client/System, 0 = Unlimited)
 
     # Runtime tracking
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

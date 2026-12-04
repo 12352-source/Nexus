@@ -1,11 +1,12 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import JobRun
+from app.scheduler import prune_job_runs
 from app.schemas import JobRunResponse
-from app.security import Principal, require_permission
+from app.security import Principal, require_permission, log_audit_event
 
 router = APIRouter(prefix="/api/runs", tags=["Execution Runs"])
 
@@ -28,6 +29,38 @@ def list_runs(
     return [JobRunResponse.model_validate(r) for r in runs]
 
 
+@router.post("/prune")
+def prune_runs_by_retention(
+    request: Request,
+    job_id: Optional[int] = Query(None, description="Optional job_id to prune; omit to enforce retention across all jobs"),
+    principal: Principal = Depends(require_permission("operate")),
+    db: Session = Depends(get_db),
+):
+    """Enforces Job -> Client -> System log retention policies (max days & max iterations) immediately."""
+    summary = prune_job_runs(db, job_id=job_id)
+    db.commit()
+    log_audit_event(
+        db,
+        principal,
+        "LOGS_PRUNED_RETENTION",
+        "job_runs",
+        f"job:{job_id}" if job_id else "all_jobs",
+        f"Pruned {summary['deleted_total']} finished log(s) ({summary['deleted_by_count']} excess iterations, {summary['deleted_by_age']} expired age)",
+        request.client.host if request.client else None,
+    )
+    return {"status": "ok", **summary}
+
+
+@router.delete("/clear", status_code=204)
+def clear_completed_runs(
+    principal: Principal = Depends(require_permission("operate")),
+    db: Session = Depends(get_db),
+):
+    db.query(JobRun).filter(JobRun.status.notin_(["running", "queued"])).delete(synchronize_session=False)
+    db.commit()
+    return None
+
+
 @router.get("/{run_id}", response_model=JobRunResponse)
 def get_run(
     run_id: int,
@@ -38,13 +71,3 @@ def get_run(
     if not run:
         raise HTTPException(status_code=404, detail="Execution run record not found")
     return JobRunResponse.model_validate(run)
-
-
-@router.delete("/clear", status_code=204)
-def clear_completed_runs(
-    principal: Principal = Depends(require_permission("operate")),
-    db: Session = Depends(get_db),
-):
-    db.query(JobRun).filter(JobRun.status != "running").delete()
-    db.commit()
-    return None

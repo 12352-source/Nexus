@@ -158,6 +158,12 @@ async function checkStatus() {
         document.getElementById('jobs-count-tab').textContent = data.total_jobs_count;
         latestSystemStatus = data;
         syncVersionBadges(data);
+        const retSummary = document.getElementById('runs-retention-summary');
+        if (retSummary) {
+            const sysDays = data.default_log_retention_days ?? 30;
+            const sysRuns = data.default_log_retention_max_runs ?? 200;
+            retSummary.innerHTML = `<i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>System Default Retention: <b>${formatRetentionLabel(sysDays, sysRuns)}</b>`;
+        }
     } catch (e) {
         const badge = document.getElementById('system-status-badge');
         if (badge) {
@@ -561,6 +567,22 @@ function parsePromptSchema(raw) {
     }
 }
 
+function parseOptionalNonNegativeInt(rawVal) {
+    if (rawVal === null || rawVal === undefined) return null;
+    const trimmed = String(rawVal).trim();
+    if (trimmed === '') return null;
+    const parsed = parseInt(trimmed, 10);
+    if (Number.isNaN(parsed) || parsed < 0) return null;
+    return parsed;
+}
+
+function formatRetentionLabel(days, maxRuns) {
+    const dStr = (days === 0) ? 'Unlimited days' : `${days}d`;
+    const rStr = (maxRuns === 0) ? 'Unlimited runs' : `${maxRuns} runs`;
+    if (days === 0 && maxRuns === 0) return 'Unlimited';
+    return `${dStr} / ${rStr}`;
+}
+
 function renderJobsTable(jobs) {
     const tbody = document.getElementById('jobs-table-body');
     if (!jobs || jobs.length === 0) {
@@ -620,6 +642,18 @@ function renderJobsTable(jobs) {
               } hover:border-rose-400 border px-1.5 py-0.5 rounded transition inline-flex items-center" title="Error Alert Email (${escapeHtml(alertSource)}): ${escapeHtml(effectiveAlertEmail)} — click to test"><i class="fa-regular fa-envelope mr-1"></i>${job.alert_email ? 'Job Email' : 'Client Email'}</button>`
             : '';
 
+        const effectiveAlertSms = job.effective_alert_sms || job.alert_sms || (custObj && custObj.alert_sms) || '';
+        const smsSource = job.alert_sms ? 'Job Override' : (effectiveAlertSms ? 'Client Fallback' : '');
+        const smsBadge = effectiveAlertSms
+            ? `<button type="button" onclick="testJobAlertSms(${job.id})" class="text-[10px] ${
+                job.alert_sms ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800' : 'bg-slate-800 text-teal-300 border-slate-700'
+              } hover:border-emerald-400 border px-1.5 py-0.5 rounded transition inline-flex items-center" title="Error Alert SMS (${escapeHtml(smsSource)}): ${escapeHtml(effectiveAlertSms)} — click to test"><i class="fa-solid fa-comment-sms mr-1"></i>${job.alert_sms ? 'Job SMS' : 'Client SMS'}</button>`
+            : '';
+
+        const retentionBadge = job.log_retention_source === 'job'
+            ? `<span class="text-[10px] bg-slate-900 text-cyan-300 border border-cyan-900/80 px-1.5 py-0.5 rounded font-mono inline-flex items-center" title="Job-Level Log Retention Override: ${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}"><i class="fa-solid fa-recycle mr-1 text-[9px]"></i>${escapeHtml(formatRetentionLabel(job.effective_log_retention_days ?? 30, job.effective_log_retention_max_runs ?? 200))}</span>`
+            : '';
+
         const qObj = allQueues.find(q => q.name === job.effective_queue_name);
         const isSerial = qObj && qObj.max_concurrency === 1;
         const queueBadge = `
@@ -670,53 +704,56 @@ function renderJobsTable(jobs) {
 
         const serverStr = job.effective_server || 'localhost';
         const isRemote = serverStr.toLowerCase() !== 'localhost' && serverStr !== '127.0.0.1';
+        const dimCls = job.is_enabled ? '' : 'opacity-65';
 
         return `
-            <tr class="hover:bg-slate-800/70 transition ${job.is_enabled ? '' : 'opacity-60'}">
-                <td class="px-4 py-3 whitespace-nowrap">
+            <tr class="hover:bg-slate-800/70 transition">
+                <td class="px-3 py-2.5 whitespace-nowrap ${dimCls}">
                     <button type="button" onclick="toggleShortCodeSelection('job', '${escapeHtml(shortCode)}')" title="${escapeHtml(custName)} — click to filter by ${escapeHtml(shortCode)}" class="px-2.5 py-1 rounded-md border font-mono text-xs font-bold tracking-wide transition inline-flex items-center ${
                         codeSelected ? 'bg-cyan-700 text-white border-cyan-400' : 'bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-300 border-cyan-800/80'
                     }">
                         ${escapeHtml(shortCode)}
                     </button>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2.5 ${dimCls}">
                     <div class="font-semibold text-slate-100 flex items-center flex-wrap gap-1.5">
-                        <button type="button" onclick="editJob(${job.id})" class="hover:text-indigo-300 hover:underline text-left font-semibold transition" title="Click to view or edit job settings">${escapeHtml(job.name)}</button>
+                        <button type="button" onclick="editJob(${job.id})" class="hover:text-indigo-300 hover:underline text-left font-semibold transition max-w-[230px] truncate" title="${escapeHtml(job.name)} — click to view or edit job">${escapeHtml(job.name)}</button>
                         ${!job.is_enabled ? '<span class="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-1.5 py-0.5 rounded">PAUSED</span>' : ''}
                         ${promptBadge}
                         ${alertBadge}
+                        ${smsBadge}
+                        ${retentionBadge}
                     </div>
                     <div class="text-[11px] text-slate-400 flex items-center space-x-2 mt-0.5">
-                        <span class="text-slate-300/90 truncate max-w-[160px]" title="${escapeHtml(custName)}">${escapeHtml(custName)}</span>
+                        <span class="text-slate-300/90 truncate max-w-[155px]" title="${escapeHtml(custName)}">${escapeHtml(custName)}</span>
                         <span class="text-slate-600">&bull;</span>
-                        <span class="truncate max-w-[190px]">${escapeHtml(job.script_path ? 'Disk: ' + job.script_path : 'Inline DB Script')}</span>
+                        <span class="truncate max-w-[180px]" title="${escapeHtml(job.script_path ? 'Disk: ' + job.script_path : 'Inline DB Script')}">${escapeHtml(job.script_path ? 'Disk: ' + job.script_path : 'Inline DB Script')}</span>
                     </div>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2.5 ${dimCls}">
                     <span class="px-2 py-0.5 rounded border text-[10px] font-medium uppercase ${badgeClass}">${job.script_type}</span>
-                    <div class="text-[11px] mt-1 font-mono ${isRemote ? 'text-amber-300' : 'text-slate-400'}">
+                    <div class="text-[11px] mt-1 font-mono truncate max-w-[170px] ${isRemote ? 'text-amber-300' : 'text-slate-400'}" title="${escapeHtml(serverStr)}">
                         <i class="fa-solid ${isRemote ? 'fa-network-wired' : 'fa-desktop'} mr-1 text-[10px]"></i>${escapeHtml(serverStr)}
                     </div>
                 </td>
-                <td class="px-4 py-3 text-xs">${queueBadge}</td>
-                <td class="px-4 py-3 text-xs text-slate-300 space-y-1">
+                <td class="px-3 py-2.5 text-xs whitespace-nowrap ${dimCls}">${queueBadge}</td>
+                <td class="px-3 py-2.5 text-xs text-slate-300 space-y-1 ${dimCls}">
                     <div>${schedText}</div>
                     ${dayTags ? `<div>${dayTags}</div>` : ''}
                 </td>
-                <td class="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">${nextRun}</td>
-                <td class="px-4 py-3">${statusBadge}</td>
-                <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                <td class="px-3 py-2.5 text-xs text-slate-400 whitespace-nowrap ${dimCls}">${nextRun}</td>
+                <td class="px-3 py-2.5 whitespace-nowrap ${dimCls}">${statusBadge}</td>
+                <td class="sticky-actions-td px-3 py-2.5 text-right whitespace-nowrap space-x-1">
                     <button onclick="onRunButtonClick(${job.id})" title="Run Job" class="px-2 py-1 rounded-lg bg-emerald-700/70 hover:bg-emerald-600 text-emerald-100 text-xs transition">
                         <i class="fa-solid fa-play"></i> Run
                     </button>
                     <button onclick="toggleJob(${job.id})" title="${job.is_enabled ? 'Pause Job' : 'Resume Job'}" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 text-xs transition">
                         <i class="fa-solid ${job.is_enabled ? 'fa-pause' : 'fa-play'}"></i>
                     </button>
-                    <button onclick="editJob(${job.id})" title="Edit" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs transition">
-                        <i class="fa-solid fa-pen-to-square"></i>
+                    <button onclick="editJob(${job.id})" title="Edit Job" class="px-2 py-1 rounded-lg bg-indigo-900/70 hover:bg-indigo-700 text-indigo-200 text-xs transition">
+                        <i class="fa-solid fa-pen-to-square mr-1"></i>Edit
                     </button>
-                    <button onclick="deleteJob(${job.id}, '${escapeHtml(job.name)}')" title="Delete" class="p-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-700 text-rose-200 text-xs transition">
+                    <button onclick="deleteJob(${job.id}, '${escapeHtml(job.name)}')" title="Delete Job" class="p-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-700 text-rose-200 text-xs transition">
                         <i class="fa-solid fa-trash"></i>
                     </button>
                 </td>
@@ -987,8 +1024,8 @@ function renderRunsTable() {
                 </td>
                 <td class="px-4 py-2.5 text-slate-400">${started}</td>
                 <td class="px-4 py-2.5 text-slate-300 font-mono">${duration}</td>
-                <td class="px-4 py-2.5 font-mono ${run.exit_code === 0 ? 'text-emerald-400' : 'text-rose-400'}">${exitCode}</td>
-                <td class="px-4 py-2.5 text-right">
+                <td class="px-3 py-2.5 font-mono ${run.exit_code === 0 ? 'text-emerald-400' : 'text-rose-400'}">${exitCode}</td>
+                <td class="sticky-actions-td px-3 py-2.5 text-right whitespace-nowrap">
                     <button onclick="viewRunLog(${run.id})" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-indigo-300 text-xs transition">
                         <i class="fa-solid fa-terminal mr-1"></i> Log
                     </button>
@@ -996,6 +1033,27 @@ function renderRunsTable() {
             </tr>
         `;
     }).join('');
+}
+
+async function pruneRunsNow() {
+    try {
+        const res = await apiFetch('/api/runs/prune', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+            alert('Retention cleanup error: ' + (data.detail || res.statusText));
+            return;
+        }
+        alert(
+            `Log Retention Policy Enforced Across ${data.jobs_evaluated || 0} Job(s):\n\n` +
+            `• Total Pruned Logs: ${data.deleted_total || 0}\n` +
+            `• Removed by Max Iterations Cap: ${data.deleted_by_count || 0}\n` +
+            `• Removed by Max Days Age Cap: ${data.deleted_by_age || 0}`
+        );
+        loadRuns();
+        checkStatus();
+    } catch (e) {
+        alert('Error enforcing log retention: ' + e);
+    }
 }
 
 async function clearHistory() {
@@ -1115,6 +1173,21 @@ async function loadCustomersTab() {
                         <span class="text-slate-500"><i class="fa-regular fa-envelope mr-1 text-rose-400"></i>Error Alert Email:</span>
                         <span class="font-mono ${c.alert_email ? 'text-rose-300' : 'text-slate-500'}">${escapeHtml(c.alert_email || 'Not configured')}</span>
                     </div>
+                    <div class="col-span-2 truncate">
+                        <span class="text-slate-500"><i class="fa-solid fa-comment-sms mr-1 text-emerald-400"></i>Error Alert SMS:</span>
+                        <span class="font-mono ${c.alert_sms ? 'text-emerald-300' : 'text-slate-500'}">${escapeHtml(c.alert_sms || 'Not configured')}</span>
+                    </div>
+                    <div class="col-span-2 truncate">
+                        <span class="text-slate-500"><i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Log Retention:</span>
+                        <span class="font-mono ${(c.default_log_retention_days !== null && c.default_log_retention_days !== undefined) || (c.default_log_retention_max_runs !== null && c.default_log_retention_max_runs !== undefined) ? 'text-cyan-300' : 'text-slate-400'}">${
+                            escapeHtml(
+                                formatRetentionLabel(
+                                    (c.default_log_retention_days !== null && c.default_log_retention_days !== undefined) ? c.default_log_retention_days : (latestSystemStatus?.default_log_retention_days ?? 30),
+                                    (c.default_log_retention_max_runs !== null && c.default_log_retention_max_runs !== undefined) ? c.default_log_retention_max_runs : (latestSystemStatus?.default_log_retention_max_runs ?? 200)
+                                ) + ((c.default_log_retention_days !== null && c.default_log_retention_days !== undefined) || (c.default_log_retention_max_runs !== null && c.default_log_retention_max_runs !== undefined) ? ' (Client Default)' : ' (System Default)')
+                            )
+                        }</span>
+                    </div>
                 </div>
 
                 <div class="flex justify-end space-x-2 pt-1">
@@ -1147,6 +1220,7 @@ async function openCustomerModal(custId = null) {
             document.getElementById('cust-form-code').value = c.code;
             document.getElementById('cust-form-desc').value = c.description || '';
             document.getElementById('cust-form-alert-email').value = c.alert_email || '';
+            document.getElementById('cust-form-alert-sms').value = c.alert_sms || '';
             document.getElementById('cust-form-script-dir').value = c.default_script_folder || '';
             document.getElementById('cust-form-work-dir').value = c.default_working_dir || '';
             document.getElementById('cust-form-watch-dir').value = c.default_watch_folder || '';
@@ -1156,6 +1230,8 @@ async function openCustomerModal(custId = null) {
             document.getElementById('cust-form-cred').value = c.default_run_as_credential_id || '';
             document.getElementById('cust-form-queue').value = c.default_queue_id || '';
             document.getElementById('cust-form-holiday').value = c.default_holiday_calendar_id || '';
+            document.getElementById('cust-form-log-days').value = (c.default_log_retention_days !== null && c.default_log_retention_days !== undefined) ? c.default_log_retention_days : '';
+            document.getElementById('cust-form-log-max-runs').value = (c.default_log_retention_max_runs !== null && c.default_log_retention_max_runs !== undefined) ? c.default_log_retention_max_runs : '';
             document.getElementById('cust-form-vars').value = c.default_variables || '';
         }
     }
@@ -1174,6 +1250,7 @@ async function handleSaveCustomer(e) {
         code: document.getElementById('cust-form-code').value.trim().toUpperCase(),
         description: document.getElementById('cust-form-desc').value.trim() || null,
         alert_email: document.getElementById('cust-form-alert-email').value.trim() || null,
+        alert_sms: document.getElementById('cust-form-alert-sms').value.trim() || null,
         default_script_folder: document.getElementById('cust-form-script-dir').value.trim() || null,
         default_working_dir: document.getElementById('cust-form-work-dir').value.trim() || null,
         default_watch_folder: document.getElementById('cust-form-watch-dir').value.trim() || null,
@@ -1183,6 +1260,8 @@ async function handleSaveCustomer(e) {
         default_run_as_credential_id: parseInt(document.getElementById('cust-form-cred').value) || null,
         default_queue_id: parseInt(document.getElementById('cust-form-queue').value) || null,
         default_holiday_calendar_id: parseInt(document.getElementById('cust-form-holiday').value) || null,
+        default_log_retention_days: parseOptionalNonNegativeInt(document.getElementById('cust-form-log-days').value),
+        default_log_retention_max_runs: parseOptionalNonNegativeInt(document.getElementById('cust-form-log-max-runs').value),
         default_variables: document.getElementById('cust-form-vars').value.trim() || null
     };
 
@@ -1715,14 +1794,42 @@ function onJobCustomerChange() {
     const cust = allCustomers.find(c => c.id === custId);
     const emailInput = document.getElementById('form-alert-email');
     const emailHint = document.getElementById('form-alert-email-hint');
-    if (!emailInput || !emailHint) return;
+    if (emailInput && emailHint) {
+        if (cust && cust.alert_email) {
+            emailInput.placeholder = `Blank = Email Client Fallback (${cust.alert_email})`;
+            emailHint.innerHTML = `Client fallback: <code class="text-cyan-300">${escapeHtml(cust.alert_email)}</code>`;
+        } else {
+            emailInput.placeholder = 'Blank = Inherit Client Error Alert Email (e.g. job-owner@company.com)';
+            emailHint.textContent = 'Blank = Inherit Client Email (unset on client)';
+        }
+    }
 
-    if (cust && cust.alert_email) {
-        emailInput.placeholder = `Blank = Email Client Fallback (${cust.alert_email})`;
-        emailHint.innerHTML = `Client fallback: <code class="text-cyan-300">${escapeHtml(cust.alert_email)}</code>`;
-    } else {
-        emailInput.placeholder = 'Blank = Inherit Client Error Alert Email (e.g. job-owner@company.com)';
-        emailHint.textContent = 'Blank = Inherit Client Error Email (currently unset on client)';
+    const smsInput = document.getElementById('form-alert-sms');
+    const smsHint = document.getElementById('form-alert-sms-hint');
+    if (smsInput && smsHint) {
+        if (cust && cust.alert_sms) {
+            smsInput.placeholder = `Blank = Text Client Fallback (${cust.alert_sms})`;
+            smsHint.innerHTML = `Client fallback: <code class="text-emerald-300">${escapeHtml(cust.alert_sms)}</code>`;
+        } else {
+            smsInput.placeholder = 'Blank = Inherit Client SMS (e.g. +14025550199)';
+            smsHint.textContent = 'Blank = Inherit Client SMS (unset on client)';
+        }
+    }
+
+    const sysDays = latestSystemStatus?.default_log_retention_days ?? 30;
+    const sysRuns = latestSystemStatus?.default_log_retention_max_runs ?? 200;
+    const inhDays = (cust && cust.default_log_retention_days !== null && cust.default_log_retention_days !== undefined) ? cust.default_log_retention_days : sysDays;
+    const inhRuns = (cust && cust.default_log_retention_max_runs !== null && cust.default_log_retention_max_runs !== undefined) ? cust.default_log_retention_max_runs : sysRuns;
+    const inhSrc = (cust && ((cust.default_log_retention_days !== null && cust.default_log_retention_days !== undefined) || (cust.default_log_retention_max_runs !== null && cust.default_log_retention_max_runs !== undefined)))
+        ? 'Client Folder'
+        : 'System Default';
+    const logDaysInput = document.getElementById('form-log-days');
+    const logRunsInput = document.getElementById('form-log-max-runs');
+    const logHint = document.getElementById('form-log-retention-hint');
+    if (logDaysInput) logDaysInput.placeholder = `Inherit (${inhDays === 0 ? 'Unlimited' : inhDays + 'd'})`;
+    if (logRunsInput) logRunsInput.placeholder = `Inherit (${inhRuns === 0 ? 'Unlimited' : inhRuns + ' runs'})`;
+    if (logHint) {
+        logHint.innerHTML = `<i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Blank log retention fields inherit from <b>${inhSrc}</b> (<code class="text-cyan-300">${escapeHtml(formatRetentionLabel(inhDays, inhRuns))}</code>). Set a lower run limit (e.g. <code>50</code>) on frequent file-mover jobs, or <code>0</code> for unlimited.`;
     }
 }
 
@@ -1746,6 +1853,30 @@ async function testJobAlertEmail(jobId) {
         );
     } catch (e) {
         alert('Error testing alert email: ' + e);
+    }
+}
+
+async function testJobAlertSms(jobId) {
+    const job = allJobs.find(j => j.id === jobId);
+    if (!job) return;
+    if (!confirm(`Verify error SMS text routing (and send a test SMS if SMS provider is configured) for job "${job.name}"?`)) return;
+    try {
+        const res = await apiFetch(`/api/jobs/${jobId}/test-alert-sms`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+            alert('Test SMS error: ' + (data.detail || res.statusText));
+            return;
+        }
+        alert(
+            `Error Alert SMS Check — ${job.name}\n\n` +
+            `• Resolved Phone Number(s): ${(data.recipients || []).join(', ') || 'None'}\n` +
+            `• Routing Source: ${data.source === 'job' ? 'Job-Level SMS (Override)' : (data.source === 'client' ? 'Client-Level Fallback SMS' : (data.source || 'None'))}\n` +
+            `• Provider: ${data.provider || 'Not configured'}\n` +
+            `• SMS Delivered: ${data.sent ? 'YES' : 'Skipped (SMS gateway not set yet)'}\n\n` +
+            `${data.detail || ''}`
+        );
+    } catch (e) {
+        alert('Error testing alert SMS: ' + e);
     }
 }
 
@@ -1833,7 +1964,10 @@ async function openCreateModal() {
     document.getElementById('form-timeout').value = '3600';
     document.getElementById('form-retries').value = '0';
     document.getElementById('form-retry-delay').value = '10';
+    document.getElementById('form-log-days').value = '';
+    document.getElementById('form-log-max-runs').value = '';
     document.getElementById('form-alert-email').value = '';
+    document.getElementById('form-alert-sms').value = '';
     document.getElementById('form-watch-pattern').value = '*.*';
     document.getElementById('form-misfire-policy').value = 'run_once_immediately';
 
@@ -1917,7 +2051,10 @@ async function editJob(jobId) {
     document.getElementById('form-timeout').value = job.timeout_seconds;
     document.getElementById('form-retries').value = job.max_retries;
     document.getElementById('form-retry-delay').value = job.retry_delay_seconds;
+    document.getElementById('form-log-days').value = (job.log_retention_days !== null && job.log_retention_days !== undefined) ? job.log_retention_days : '';
+    document.getElementById('form-log-max-runs').value = (job.log_retention_max_runs !== null && job.log_retention_max_runs !== undefined) ? job.log_retention_max_runs : '';
     document.getElementById('form-alert-email').value = job.alert_email || '';
+    document.getElementById('form-alert-sms').value = job.alert_sms || '';
     document.getElementById('form-is-enabled').checked = job.is_enabled;
 
     onJobCustomerChange();
@@ -2051,7 +2188,10 @@ async function handleFormSubmit(e) {
         timeout_seconds: parseInt(document.getElementById('form-timeout').value) || 3600,
         max_retries: parseInt(document.getElementById('form-retries').value) || 0,
         retry_delay_seconds: parseInt(document.getElementById('form-retry-delay').value) || 10,
+        log_retention_days: parseOptionalNonNegativeInt(document.getElementById('form-log-days').value),
+        log_retention_max_runs: parseOptionalNonNegativeInt(document.getElementById('form-log-max-runs').value),
         alert_email: document.getElementById('form-alert-email').value.trim() || null,
+        alert_sms: document.getElementById('form-alert-sms').value.trim() || null,
         is_enabled: document.getElementById('form-is-enabled').checked
     };
 
@@ -2747,11 +2887,19 @@ const FAQ_ITEMS = [
     {
         id: 'faq-error-alert-emails',
         category: 'operations',
-        question: 'How do Error Alert Emails work when both a Client Folder and a Job have email addresses?',
-        answer: `NexusOrchestrator uses automatic <b>Job &rarr; Client Fallback</b> routing whenever a job fails or times out (after any configured retries):<br/>
-        1. <b>Job-Level Override First:</b> If the job itself has an <i>Error Alert Email</i> configured (comma- or semicolon-separated for multiple recipients), the alert is sent to the job's address(es).<br/>
-        2. <b>Client-Level Fallback Second:</b> If the job's email field is left blank, it automatically emails the <b>Client Folder's Error Alert Email</b>.<br/>
-        Configure your relay via <code>SMTP_HOST</code> in <code>.env</code> or by storing a credential named <code>SMTP_RELAY</code> in the Encrypted Vault. Click the envelope badge on any job row to test routing and delivery.`
+        question: 'How do Error Alert Emails and SMS Text Messages work when both a Client Folder and a Job have recipients?',
+        answer: `NexusOrchestrator uses automatic <b>Job &rarr; Client Fallback</b> routing independently for both <b>Email</b> and <b>SMS Text Messages</b> whenever a job fails or times out (after any configured retries):<br/>
+        1. <b>Job-Level Override First:</b> If the job itself has an <i>Error Alert Email</i> or <i>Error Alert SMS Number</i> configured (comma-separated for multiple), that channel notifies the job's recipient(s).<br/>
+        2. <b>Client-Level Fallback Second:</b> If either field is left blank on the job, that channel automatically falls back to the <b>Client Folder's Error Alert Email / SMS Number(s)</b>.<br/>
+        Configure Email via <code>SMTP_HOST</code> in <code>.env</code> or Vault credential <code>SMTP_RELAY</code>. Configure SMS via <code>SMS_PROVIDER</code> (<code>twilio</code>, <code>webhook</code>, or <code>smtp_gateway</code> carrier Email-to-SMS) in <code>.env</code> or Vault credential <code>SMS_GATEWAY</code>. Click the Email or SMS badge on any job row to test routing and delivery.`
+    },
+    {
+        id: 'faq-log-retention',
+        category: 'operations',
+        question: 'How do I prevent frequent file-mover or FTP-polling jobs from piling up thousands of execution logs?',
+        answer: `Every job enforces automatic <b>Execution Log Retention</b> across two dimensions—<b>Keep Logs (Days)</b> and <b>Max Log Runs Kept (Iterations)</b>—using <b>Job Override &rarr; Client Folder Default &rarr; System Default</b> (<code>30 days / 200 runs</code> in <code>.env</code>):<br/>
+        &bull; <b>High-Frequency File Movers:</b> Edit the job and set <i>Max Log Runs Kept</i> to e.g. <code>50</code> (and/or <i>Keep Logs (Days)</i> to <code>3</code>). Immediately after each run finishes, any finished logs beyond the newest 50 iterations are pruned automatically—never touching active <code>RUNNING</code> or <code>WAITING (QUEUED)</code> runs.<br/>
+        &bull; <b>Client-Wide or Unlimited:</b> Set defaults for an entire Client Folder in <i>Customers &amp; Defaults</i>, click <b>Enforce Retention</b> in <i>Execution History</i> at any time, or enter <code>0</code> for unlimited retention.`
     },
     {
         id: 'faq-remote-server2',
@@ -2928,6 +3076,15 @@ function renderFaqList() {
 // =============================================================================
 const FALLBACK_VERSION_HISTORY = [
     {
+        version: '2.2.0',
+        date: '2026-12-04',
+        highlights: [
+            'Added SMS / Text Message Error Notifications with Job-level override -> Client-level fallback across Twilio, REST Webhook, and Carrier Email-to-SMS Gateways',
+            'Added automatic Execution Log Retention by Days and Max Run Iterations (Job Override -> Client Default -> System Default) to prevent frequent file-mover log buildup',
+            'Pinned right-hand Actions column (sticky right-0) and widened dashboard layout so Run / Pause / Edit / Delete buttons never scroll off-screen'
+        ]
+    },
+    {
         version: '2.1.0',
         date: '2026-12-03',
         highlights: [
@@ -2950,7 +3107,7 @@ const FALLBACK_VERSION_HISTORY = [
 ];
 
 function syncVersionBadges(statusData) {
-    const ver = (statusData && statusData.app_version) || '2.1.1';
+    const ver = (statusData && statusData.app_version) || '2.2.0';
     const relDate = (statusData && statusData.release_date) || '2026-12-04';
     ['nav-version-badge', 'help-manual-version', 'help-about-version-pill', 'about-modal-version-pill'].forEach(id => {
         const el = document.getElementById(id);
@@ -2965,8 +3122,8 @@ function syncVersionBadges(statusData) {
 
 function buildAboutHtml() {
     const s = latestSystemStatus || {};
-    const ver = s.app_version || '2.1.0';
-    const relDate = s.release_date || '2026-12-03';
+    const ver = s.app_version || '2.2.0';
+    const relDate = s.release_date || '2026-12-04';
     const history = (Array.isArray(s.version_history) && s.version_history.length) ? s.version_history : FALLBACK_VERSION_HISTORY;
 
     const engines = [
@@ -2975,7 +3132,8 @@ function buildAboutHtml() {
         { label: 'Python ' + (s.python_version || '3.x'), ok: true },
         { label: 'Bash', ok: !!s.bash_detected },
         { label: 'Perl', ok: !!s.perl_detected },
-        { label: 'SMTP Alerts', ok: !!s.smtp_configured }
+        { label: 'SMTP Alerts', ok: !!s.smtp_configured },
+        { label: 'SMS Alerts', ok: !!s.sms_configured }
     ];
 
     const enginePills = engines.map(e => `

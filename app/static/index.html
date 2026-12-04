@@ -6,12 +6,12 @@
     <title>NexusOrchestrator — Enterprise Automation &amp; Batch Scheduling</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/style.css?v=2.1.0">
+    <link rel="stylesheet" href="/static/style.css?v=2.2.0">
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased">
     <!-- Navbar -->
     <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30 shadow-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
             <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('jobs')">
                 <div class="bg-indigo-600 text-white p-2.5 rounded-lg shadow-md flex items-center justify-center">
                     <i class="fa-solid fa-network-wired text-xl"></i>
@@ -19,7 +19,7 @@
                 <div>
                     <div class="flex items-center space-x-2">
                         <h1 class="font-bold text-lg text-white tracking-wide">NexusOrchestrator</h1>
-                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.1.1</button>
+                        <button type="button" id="nav-version-badge" onclick="event.stopPropagation(); openAboutModal();" class="px-2 py-0.5 rounded-full bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-700/80 text-indigo-300 font-mono text-[11px] font-semibold transition" title="About NexusOrchestrator &amp; Version History">v2.2.0</button>
                     </div>
                     <p class="text-[11px] text-slate-400 hidden sm:block">Enterprise Queues • Customer Folders • Encrypted Vault • Multi-Cloud</p>
                 </div>
@@ -54,7 +54,7 @@
     </header>
 
     <!-- Main Container -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <!-- Metric Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 shadow-sm cursor-pointer hover:border-slate-600 transition" onclick="switchTab('jobs')">
@@ -215,28 +215,28 @@
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-800/80 text-xs uppercase text-slate-400 border-b border-slate-700">
                             <tr>
-                                <th onclick="sortJobsBy('code')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Client Short Code">
+                                <th onclick="sortJobsBy('code')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Client Short Code">
                                     Short Code <i id="job-sort-icon-code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th onclick="sortJobsBy('name')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Job Name">
+                                <th onclick="sortJobsBy('name')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Job Name">
                                     Job <i id="job-sort-icon-name" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th onclick="sortJobsBy('type_target')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Script Type & Target Server">
+                                <th onclick="sortJobsBy('type_target')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Script Type & Target Server">
                                     Type &amp; Target <i id="job-sort-icon-type_target" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th onclick="sortJobsBy('queue')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Batch Queue">
+                                <th onclick="sortJobsBy('queue')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Batch Queue">
                                     Batch Queue <i id="job-sort-icon-queue" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th onclick="sortJobsBy('schedule')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Schedule">
+                                <th onclick="sortJobsBy('schedule')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Schedule">
                                     Schedule &amp; Days <i id="job-sort-icon-schedule" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th onclick="sortJobsBy('next_run')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Next Scheduled Run">
+                                <th onclick="sortJobsBy('next_run')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Next Scheduled Run">
                                     Next Run <i id="job-sort-icon-next_run" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th onclick="sortJobsBy('status')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap" title="Sort by Job Status (Running / Waiting / Last Result)">
+                                <th onclick="sortJobsBy('status')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap" title="Sort by Job Status (Running / Waiting / Last Result)">
                                     Status <i id="job-sort-icon-status" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th class="px-4 py-3 font-semibold text-right">Actions</th>
+                                <th class="sticky-actions-th px-3 py-3 font-semibold text-right whitespace-nowrap">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="jobs-table-body" class="divide-y divide-slate-700/60 text-slate-300">
@@ -288,7 +288,13 @@
                         <option value="missed">Missed (Server Downtime)</option>
                     </select>
                 </div>
-                <div class="flex items-center space-x-3">
+                <div class="flex items-center flex-wrap gap-3">
+                    <span id="runs-retention-summary" class="text-[11px] text-slate-400 hidden lg:inline">
+                        <i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Retention: 30d / 200 runs per job
+                    </span>
+                    <button onclick="pruneRunsNow()" title="Immediately prune finished logs older than retention days or beyond max run iterations" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:border-cyan-500/70 text-xs text-cyan-300 flex items-center">
+                        <i class="fa-solid fa-recycle mr-1.5"></i> Enforce Retention
+                    </button>
                     <button onclick="clearHistory()" class="text-xs text-rose-400 hover:text-rose-300 flex items-center">
                         <i class="fa-solid fa-broom mr-1.5"></i> Clear Finished Logs
                     </button>
@@ -329,10 +335,10 @@
                                 <th onclick="sortRunsBy('duration')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
                                     Duration <i id="run-sort-icon-duration" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th onclick="sortRunsBy('exit_code')" class="sortable-th px-4 py-3 font-semibold whitespace-nowrap">
+                                <th onclick="sortRunsBy('exit_code')" class="sortable-th px-3 py-3 font-semibold whitespace-nowrap">
                                     Exit <i id="run-sort-icon-exit_code" class="fa-solid fa-sort sort-icon ml-1 text-slate-500"></i>
                                 </th>
-                                <th class="px-4 py-3 font-semibold text-right">Console</th>
+                                <th class="sticky-actions-th px-3 py-3 font-semibold text-right whitespace-nowrap">Console</th>
                             </tr>
                         </thead>
                         <tbody id="runs-table-body" class="divide-y divide-slate-700/60 text-slate-300"></tbody>
@@ -545,7 +551,7 @@
             <div class="bg-gradient-to-r from-slate-800 via-indigo-950/40 to-slate-800 border border-slate-700 rounded-2xl p-6 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="space-y-1">
                     <div class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-900/80 text-indigo-300 border border-indigo-700 mb-1">
-                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.1.0</span> Enterprise Manual
+                        <i class="fa-solid fa-book-bookmark mr-1.5"></i> NexusOrchestrator <span id="help-manual-version" class="mx-1 font-mono">v2.2.0</span> Enterprise Manual
                     </div>
                     <h2 class="text-xl font-bold text-white">Documentation, Voice-Narrated Videos &amp; Enterprise Reference</h2>
                     <p class="text-xs text-slate-300 max-w-2xl">
@@ -765,9 +771,14 @@
                                 <td class="px-4 py-2.5">Native execution for <b>PowerShell</b> (<code>.ps1</code>), <b>Windows Batch</b> (<code>.bat/.cmd</code>), <b>Python</b> (<code>.py</code>), <b>Bash</b> (<code>.sh/.bash</code>), <b>Perl</b> (<code>.pl</code>), and <b>POSIX Shell</b>.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-2.5 font-mono text-rose-300 font-semibold">Error Alert Email Routing</td>
+                                <td class="px-4 py-2.5 font-mono text-rose-300 font-semibold">Error Alert Email &amp; SMS Routing</td>
                                 <td class="px-4 py-2.5 text-slate-400">Client Fallback</td>
-                                <td class="px-4 py-2.5">Automatically emails the <b>Job-Level Alert Email</b> on failure/timeout if specified; if blank on the job, falls back to the <b>Client Folder's Error Alert Email</b>.</td>
+                                <td class="px-4 py-2.5">Automatically sends Email and/or SMS text alerts on failure/timeout to the <b>Job-Level Alert Email / SMS</b> if specified; if blank on the job, falls back to the <b>Client Folder's Error Alert Email / SMS</b> (supports Twilio, REST Webhook, and Carrier Email-to-SMS Gateways).</td>
+                            </tr>
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-cyan-300 font-semibold">Log Retention (Days &amp; Max Runs)</td>
+                                <td class="px-4 py-2.5 text-slate-400">30d / 200 Runs</td>
+                                <td class="px-4 py-2.5">Prevents frequent file-mover or FTP-polling jobs from piling up thousands of logs. Enforces both <b>Max Days Kept</b> and <b>Max Run Iterations Kept</b> automatically after every execution using <b>Job Override &rarr; Client Folder Default &rarr; System Default</b> inheritance (<code>0</code> = Unlimited).</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-2.5 font-mono text-indigo-300 font-semibold">Disk Script vs Inline Code</td>
@@ -855,12 +866,12 @@ cd C:\NexusOrchestrator
                         <div>
                             <h3 class="text-base font-bold text-white flex items-center gap-2">
                                 <span>About NexusOrchestrator</span>
-                                <span id="help-about-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono text-xs font-semibold">v2.1.0</span>
+                                <span id="help-about-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 font-mono text-xs font-semibold">v2.2.0</span>
                             </h3>
                             <p class="text-xs text-slate-400">Platform build information, active cryptographic &amp; runtime capabilities, and version release log</p>
                         </div>
                     </div>
-                    <span id="help-about-release-date" class="text-xs font-mono text-slate-400">Released: 2026-12-03</span>
+                    <span id="help-about-release-date" class="text-xs font-mono text-slate-400">Released: 2026-12-04</span>
                 </div>
                 <div id="help-about-body" class="space-y-4 text-xs"></div>
             </div>
@@ -1212,8 +1223,8 @@ cd C:\NexusOrchestrator
                     <div id="prompt-params-rows" class="space-y-2"></div>
                 </div>
 
-                <!-- Safeguards, Error Alert Email & Pause Toggle -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <!-- Safeguards, Log Retention, Error Notifications & Pause Toggle -->
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
                     <div>
                         <label class="block text-slate-300 font-medium mb-1">
                             Timeout (Sec)
@@ -1235,19 +1246,59 @@ cd C:\NexusOrchestrator
                         </label>
                         <input type="number" id="form-retry-delay" value="10" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
-                </div>
-
-                <div class="border border-rose-800/40 rounded-xl p-3 bg-slate-900/50 space-y-1.5">
-                    <div class="flex items-center justify-between flex-wrap gap-2">
-                        <label class="text-rose-300 font-semibold flex items-center">
-                            <i class="fa-solid fa-envelope-circle-check mr-2"></i> Error Alert Email (Job Override &rarr; Client Fallback)
+                    <div>
+                        <label class="block text-cyan-300 font-medium mb-1">
+                            Keep Logs (Days)
                             <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
-                                <span class="tooltip-box"><strong>Job &amp; Client Error Email Routing</strong><br/>• <b>If set here:</b> Emails this job-specific address (comma-separated for multiple) when the job fails or times out.<br/>• <b>If left blank:</b> Automatically emails the <b>Client Folder's Error Alert Email</b>!</span>
+                                <span class="tooltip-box"><strong>Log Retention — Max Age in Days</strong><br/>Automatically prunes finished run logs older than N days.<br/>&bull; <b>Blank:</b> Inherit Client Folder / System default (30d).<br/>&bull; <b>0:</b> Keep unlimited days.</span>
                             </span>
                         </label>
-                        <span id="form-alert-email-hint" class="text-[11px] text-slate-400">Blank = Inherit Client Error Email</span>
+                        <input type="number" id="form-log-days" min="0" max="3650" placeholder="Inherit (30d)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
-                    <input type="text" id="form-alert-email" placeholder="Blank = Email Client Folder's Error Alert Address (e.g. job-owner@company.com)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    <div>
+                        <label class="block text-cyan-300 font-medium mb-1">
+                            Max Log Runs Kept
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Log Retention — Max Iterations Kept</strong><br/>Ideal for frequent file-mover or FTP-polling jobs! Keeps only the newest N finished run logs for this job and prunes older iterations automatically.<br/>&bull; <b>Blank:</b> Inherit Client / System default (200).<br/>&bull; <b>0:</b> Unlimited runs.</span>
+                            </span>
+                        </label>
+                        <input type="number" id="form-log-max-runs" min="0" max="100000" placeholder="Inherit (200)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                </div>
+                <div id="form-log-retention-hint" class="text-[11px] text-slate-400 -mt-2">
+                    <i class="fa-solid fa-recycle mr-1 text-cyan-400"></i>Blank log retention fields inherit from Client Folder / System default (<code>30 days / 200 runs</code>). Enter <code>0</code> for unlimited.
+                </div>
+
+                <div class="border border-rose-800/40 rounded-xl p-3 bg-slate-900/50 space-y-2.5">
+                    <div class="text-rose-300 font-semibold flex items-center">
+                        <i class="fa-solid fa-bell mr-2"></i> Error Notifications — Email &amp; SMS Text Messaging (Job Override &rarr; Client Fallback)
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between flex-wrap gap-1">
+                                <label class="text-slate-200 font-medium flex items-center">
+                                    <i class="fa-regular fa-envelope text-rose-400 mr-1.5"></i> Error Alert Email(s)
+                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                        <span class="tooltip-box"><strong>Job &amp; Client Error Email Routing</strong><br/>&bull; <b>If set here:</b> Emails this job-specific address (comma-separated for multiple) when the job fails or times out.<br/>&bull; <b>If left blank:</b> Automatically emails the <b>Client Folder's Error Alert Email</b>!</span>
+                                    </span>
+                                </label>
+                                <span id="form-alert-email-hint" class="text-[10px] text-slate-400">Blank = Inherit Client Email</span>
+                            </div>
+                            <input type="text" id="form-alert-email" placeholder="Blank = Email Client Folder's Alert Address (e.g. job-owner@company.com)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex items-center justify-between flex-wrap gap-1">
+                                <label class="text-slate-200 font-medium flex items-center">
+                                    <i class="fa-solid fa-comment-sms text-emerald-400 mr-1.5"></i> Error Alert SMS / Text Number(s)
+                                    <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                        <span class="tooltip-box"><strong>Job &amp; Client Error SMS Text Routing</strong><br/>&bull; <b>If set here:</b> Texts this job-specific phone number(s) on failure/timeout.<br/>&bull; <b>If left blank:</b> Automatically texts the <b>Client Folder's Error Alert SMS Number(s)</b>!<br/>Accepts <code>+14025550199</code>, <code>402-555-0199</code>, or <code>4025550199@vtext.com</code> (comma-separated).</span>
+                                    </span>
+                                </label>
+                                <span id="form-alert-sms-hint" class="text-[10px] text-slate-400">Blank = Inherit Client SMS</span>
+                            </div>
+                            <input type="text" id="form-alert-sms" placeholder="Blank = Text Client Folder's SMS Number (e.g. +14025550199)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                        </div>
+                    </div>
                 </div>
 
                 <div class="flex items-center justify-between border-t border-slate-700 pt-4">
@@ -1310,19 +1361,28 @@ cd C:\NexusOrchestrator
                         <input type="text" id="cust-form-code" required placeholder="e.g. SOFTWARE1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono uppercase">
                     </div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-slate-300 mb-1">Description</label>
-                        <input type="text" id="cust-form-desc" placeholder="Customer workflows and notes" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
-                    </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">Description</label>
+                    <input type="text" id="cust-form-desc" placeholder="Customer workflows and notes" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-900/50 border border-rose-800/40 rounded-xl p-3">
                     <div>
                         <label class="block text-rose-300 font-medium mb-1">
-                            Client Error Alert Email(s)
+                            <i class="fa-regular fa-envelope mr-1"></i> Client Error Alert Email(s)
                             <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
                                 <span class="tooltip-box"><strong>Client-Level Fallback Alert Email</strong><br/>Notified automatically whenever a job in this Client Folder errors—unless the job specifies its own Job-Level Error Alert Email. Separate multiple addresses with commas.</span>
                             </span>
                         </label>
                         <input type="text" id="cust-form-alert-email" placeholder="e.g. client-ops@company.com, support@company.com" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-emerald-300 font-medium mb-1">
+                            <i class="fa-solid fa-comment-sms mr-1"></i> Client Error Alert SMS Number(s)
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Client-Level Fallback SMS / Text</strong><br/>Texted automatically whenever a job in this Client Folder errors—unless the job specifies its own Job-Level SMS Number. Accepts <code>+14025550199</code>, <code>402-555-0123</code>, or <code>number@carrier-gateway</code>.</span>
+                            </span>
+                        </label>
+                        <input type="text" id="cust-form-alert-sms" placeholder="e.g. +14025550199, 402-555-0123" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1370,6 +1430,26 @@ cd C:\NexusOrchestrator
                     <div>
                         <label class="block text-slate-300 mb-1">Default Holiday Calendar</label>
                         <select id="cust-form-holiday" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200"></select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-cyan-300 font-medium mb-1">
+                            <i class="fa-solid fa-recycle mr-1"></i> Default Log Retention (Days)
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Client Default Log Age</strong><br/>Prunes finished logs older than N days for jobs in this Client Folder (unless overridden on the job). Leave blank for System default; <code>0</code> = Unlimited.</span>
+                            </span>
+                        </label>
+                        <input type="number" id="cust-form-log-days" min="0" max="3650" placeholder="Blank = System Default (30 days)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-cyan-300 font-medium mb-1">
+                            <i class="fa-solid fa-list-ol mr-1"></i> Default Max Log Runs Kept / Job
+                            <span class="help-bubble"><i class="fa-solid fa-circle-question"></i>
+                                <span class="tooltip-box"><strong>Client Default Max Iterations</strong><br/>Keeps at most the newest N finished run logs per job in this Client Folder (prevents frequent file-mover log buildup). Leave blank for System default; <code>0</code> = Unlimited.</span>
+                            </span>
+                        </label>
+                        <input type="number" id="cust-form-log-max-runs" min="0" max="100000" placeholder="Blank = System Default (200 runs)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
                     </div>
                 </div>
                 <div>
@@ -1535,7 +1615,7 @@ cd C:\NexusOrchestrator
                     <div>
                         <h3 class="text-base font-bold text-white flex items-center gap-2">
                             <span>About NexusOrchestrator</span>
-                            <span id="about-modal-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-600 text-indigo-300 font-mono text-xs font-bold">v2.1.0</span>
+                            <span id="about-modal-version-pill" class="px-2.5 py-0.5 rounded-full bg-indigo-950 border border-indigo-600 text-indigo-300 font-mono text-xs font-bold">v2.2.0</span>
                         </h3>
                         <p id="about-modal-subtitle" class="text-[11px] text-slate-400">Enterprise Automation &amp; Multi-Cloud Batch Orchestration Platform</p>
                     </div>
@@ -1552,6 +1632,6 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
-    <script src="/static/app.js?v=2.1.1"></script>
+    <script src="/static/app.js?v=2.2.0"></script>
 </body>
 </html>

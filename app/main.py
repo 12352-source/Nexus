@@ -14,7 +14,7 @@ from app.database import init_db, get_db
 from app.scheduler import scheduler_engine
 from app.executor import find_powershell_executable, find_bash_executable, find_perl_executable
 from app.models import Job, JobRun, Customer, BatchQueue, Credential
-from app.notifications import is_smtp_ready
+from app.notifications import is_smtp_ready, is_sms_ready
 from app.schemas import SystemStatusResponse
 from app.security import is_auth_enforced, vault_crypto
 from app.version import APP_VERSION, RELEASE_DATE, VERSION_HISTORY
@@ -162,6 +162,9 @@ def get_system_status(db: Session = Depends(get_db)):
         credentials_count=creds_cnt,
         strict_auth_mode=is_auth_enforced(db),
         smtp_configured=is_smtp_ready(db),
+        sms_configured=is_sms_ready(db),
+        default_log_retention_days=settings.LOG_RETENTION_DAYS,
+        default_log_retention_max_runs=settings.LOG_RETENTION_MAX_RUNS_PER_JOB,
         encryption_cipher="AES-256-GCM (Envelope DEK + HKDF-SHA512)",
         key_protection=vault_crypto.key_protection_mode,
         platform=f"{platform.system()} {platform.release()} ({platform.machine()})",

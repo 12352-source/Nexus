@@ -24,6 +24,35 @@ def normalize_email_list(raw: Optional[str]) -> Optional[str]:
     return ", ".join(parts)
 
 
+def normalize_sms_list(raw: Optional[str]) -> Optional[str]:
+    """Validates and normalizes one or multiple comma/semicolon-separated phone numbers (E.164 / 10-digit) or SMS gateways."""
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    parts = [p.strip() for p in re.split(r"[,;]+", cleaned) if p.strip()]
+    if not parts:
+        return None
+    normalized: List[str] = []
+    for item in parts:
+        if "@" in item:
+            if not _EMAIL_TOKEN_RE.match(item):
+                raise ValueError(f"Invalid SMS gateway address: '{item}'")
+            normalized.append(item)
+            continue
+        digits_plus = re.sub(r"[\s().-]+", "", item)
+        if re.match(r"^\d{10}$", digits_plus):
+            normalized.append(f"+1{digits_plus}")
+        elif re.match(r"^1\d{10}$", digits_plus):
+            normalized.append(f"+{digits_plus}")
+        elif re.match(r"^\+\d{7,15}$", digits_plus):
+            normalized.append(digits_plus)
+        else:
+            raise ValueError(f"Invalid SMS phone number format: '{item}' (use e.g. +14025550199 or 402-555-0199)")
+    return ", ".join(normalized)
+
+
 # ==============================================================================
 # AUTHENTICATION, USERS, API KEYS & AUDIT SCHEMAS
 # ==============================================================================
@@ -281,6 +310,9 @@ class CustomerCreate(BaseModel):
     default_holiday_calendar_id: Optional[int] = None
     default_variables: Optional[Union[str, Dict[str, Any]]] = None
     alert_email: Optional[str] = Field(None, description="Client-level fallback email address(es) notified when a job errors")
+    alert_sms: Optional[str] = Field(None, description="Client-level fallback SMS number(s) notified when a job errors")
+    default_log_retention_days: Optional[int] = Field(None, ge=0, le=3650, description="Client default max log age in days (None=System default, 0=Unlimited)")
+    default_log_retention_max_runs: Optional[int] = Field(None, ge=0, le=100000, description="Client default max finished runs kept per job (None=System default, 0=Unlimited)")
 
     @field_validator("default_variables")
     @classmethod
@@ -293,6 +325,11 @@ class CustomerCreate(BaseModel):
     @classmethod
     def validate_cust_email(cls, v: Optional[str]) -> Optional[str]:
         return normalize_email_list(v)
+
+    @field_validator("alert_sms")
+    @classmethod
+    def validate_cust_sms(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_sms_list(v)
 
 
 class CustomerUpdate(BaseModel):
@@ -311,6 +348,9 @@ class CustomerUpdate(BaseModel):
     default_holiday_calendar_id: Optional[int] = None
     default_variables: Optional[Union[str, Dict[str, Any]]] = None
     alert_email: Optional[str] = None
+    alert_sms: Optional[str] = None
+    default_log_retention_days: Optional[int] = Field(None, ge=0, le=3650)
+    default_log_retention_max_runs: Optional[int] = Field(None, ge=0, le=100000)
 
     @field_validator("default_variables")
     @classmethod
@@ -323,6 +363,11 @@ class CustomerUpdate(BaseModel):
     @classmethod
     def validate_cust_update_email(cls, v: Optional[str]) -> Optional[str]:
         return normalize_email_list(v)
+
+    @field_validator("alert_sms")
+    @classmethod
+    def validate_cust_update_sms(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_sms_list(v)
 
 
 class CustomerResponse(BaseModel):
@@ -343,6 +388,9 @@ class CustomerResponse(BaseModel):
     default_holiday_calendar_id: Optional[int] = None
     default_variables: Optional[str] = None
     alert_email: Optional[str] = None
+    alert_sms: Optional[str] = None
+    default_log_retention_days: Optional[int] = None
+    default_log_retention_max_runs: Optional[int] = None
     job_count: int = 0
     created_at: datetime
     updated_at: datetime
@@ -396,11 +444,32 @@ class JobBase(BaseModel):
         None,
         description="Job-level error alert email(s); if blank, falls back to the Client Folder's alert_email",
     )
+    alert_sms: Optional[str] = Field(
+        None,
+        description="Job-level error SMS phone number(s); if blank, falls back to the Client Folder's alert_sms",
+    )
+    log_retention_days: Optional[int] = Field(
+        None,
+        ge=0,
+        le=3650,
+        description="Job override max log age in days (None=Inherit Client/System default, 0=Unlimited)",
+    )
+    log_retention_max_runs: Optional[int] = Field(
+        None,
+        ge=0,
+        le=100000,
+        description="Job override max finished runs kept (None=Inherit Client/System default, 0=Unlimited)",
+    )
 
     @field_validator("alert_email")
     @classmethod
     def validate_job_email(cls, v: Optional[str]) -> Optional[str]:
         return normalize_email_list(v)
+
+    @field_validator("alert_sms")
+    @classmethod
+    def validate_job_sms(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_sms_list(v)
 
     @field_validator("script_type")
     @classmethod
@@ -471,11 +540,19 @@ class JobUpdate(BaseModel):
     max_retries: Optional[int] = None
     retry_delay_seconds: Optional[int] = None
     alert_email: Optional[str] = None
+    alert_sms: Optional[str] = None
+    log_retention_days: Optional[int] = Field(None, ge=0, le=3650)
+    log_retention_max_runs: Optional[int] = Field(None, ge=0, le=100000)
 
     @field_validator("alert_email")
     @classmethod
     def validate_job_update_email(cls, v: Optional[str]) -> Optional[str]:
         return normalize_email_list(v)
+
+    @field_validator("alert_sms")
+    @classmethod
+    def validate_job_update_sms(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_sms_list(v)
 
     @field_validator("credential_ids")
     @classmethod
@@ -532,6 +609,12 @@ class JobResponse(JobBase):
     customer_alert_email: Optional[str] = None
     effective_alert_email: Optional[str] = None
     alert_email_source: Optional[str] = None
+    customer_alert_sms: Optional[str] = None
+    effective_alert_sms: Optional[str] = None
+    alert_sms_source: Optional[str] = None
+    effective_log_retention_days: int = 30
+    effective_log_retention_max_runs: int = 200
+    log_retention_source: str = "system"
     effective_queue_name: Optional[str] = None
     effective_server: Optional[str] = None
 
@@ -568,6 +651,9 @@ class SystemStatusResponse(BaseModel):
     credentials_count: int = 0
     strict_auth_mode: bool = False
     smtp_configured: bool = False
+    sms_configured: bool = False
+    default_log_retention_days: int = 30
+    default_log_retention_max_runs: int = 200
     encryption_cipher: str = "AES-256-GCM (Envelope DEK + HKDF-SHA512)"
     key_protection: str = "256-bit Master Key"
     platform: str

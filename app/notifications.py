@@ -7,6 +7,7 @@ import re
 import smtplib
 import ssl
 from typing import Any, Dict, List, Optional, Tuple
+import httpx
 
 from app.config import settings
 from app.database import get_db_context
@@ -16,6 +17,9 @@ from app.security import vault_crypto
 logger = logging.getLogger("scheduler.notifications")
 
 
+# ==============================================================================
+# 1. RECIPIENT PARSING & JOB -> CLIENT FALLBACK RESOLUTION (EMAIL & SMS)
+# ==============================================================================
 def parse_email_addresses(raw: Optional[str]) -> List[str]:
     """Splits comma- or semicolon-delimited email strings into a deduplicated list."""
     if not raw:
@@ -30,17 +34,43 @@ def parse_email_addresses(raw: Optional[str]) -> List[str]:
     return result
 
 
+def parse_sms_numbers(raw: Optional[str]) -> List[str]:
+    """Splits comma- or semicolon-delimited phone numbers or SMS gateways into a deduplicated list."""
+    if not raw:
+        return []
+    seen = set()
+    result: List[str] = []
+    for part in re.split(r"[,;]+", raw):
+        item = part.strip()
+        if not item:
+            continue
+        if "@" in item:
+            key = item.lower()
+            if key not in seen:
+                seen.add(key)
+                result.append(item)
+            continue
+        digits_plus = re.sub(r"[\s().-]+", "", item)
+        if re.match(r"^\d{10}$", digits_plus):
+            digits_plus = f"+1{digits_plus}"
+        elif re.match(r"^1\d{10}$", digits_plus):
+            digits_plus = f"+{digits_plus}"
+        if digits_plus and digits_plus not in seen:
+            seen.add(digits_plus)
+            result.append(digits_plus)
+    return result
+
+
 def resolve_alert_recipients(
     job_alert_email: Optional[str],
     customer_alert_email: Optional[str],
     fallback_email: Optional[str] = None,
 ) -> Tuple[List[str], Optional[str]]:
     """
-    Resolves error notification recipients with strict Job -> Client -> System Fallback precedence:
+    Resolves error email recipients with strict Job -> Client -> System Fallback precedence:
       1. Job's alert_email (if configured)
       2. Client / Customer Folder's alert_email (if job's alert_email is blank)
       3. Optional system-wide SMTP_FALLBACK_TO (if neither job nor client has an address)
-    Returns (recipient_list, source_label).
     """
     job_addrs = parse_email_addresses(job_alert_email)
     if job_addrs:
@@ -57,8 +87,36 @@ def resolve_alert_recipients(
     return [], None
 
 
+def resolve_sms_recipients(
+    job_alert_sms: Optional[str],
+    customer_alert_sms: Optional[str],
+    fallback_sms: Optional[str] = None,
+) -> Tuple[List[str], Optional[str]]:
+    """
+    Resolves error SMS/text recipients with strict Job -> Client -> System Fallback precedence:
+      1. Job's alert_sms (if configured)
+      2. Client / Customer Folder's alert_sms (if job's alert_sms is blank)
+      3. Optional system-wide SMS_FALLBACK_TO (if neither job nor client has a number)
+    """
+    job_nums = parse_sms_numbers(job_alert_sms)
+    if job_nums:
+        return job_nums, "job"
+
+    cust_nums = parse_sms_numbers(customer_alert_sms)
+    if cust_nums:
+        return cust_nums, "client"
+
+    fb_nums = parse_sms_numbers(fallback_sms if fallback_sms is not None else settings.SMS_FALLBACK_TO)
+    if fb_nums:
+        return fb_nums, "system_fallback"
+
+    return [], None
+
+
+# ==============================================================================
+# 2. RUNTIME CONFIG LOADERS (ENV + ENCRYPTED VAULT CREDENTIALS)
+# ==============================================================================
 def is_smtp_ready(db=None) -> bool:
-    """Checks whether SMTP delivery is configured either via .env or an 'SMTP_RELAY' Vault credential."""
     if not settings.SMTP_ENABLED:
         return False
     if settings.SMTP_HOST:
@@ -88,8 +146,11 @@ def _load_smtp_runtime_config(db) -> Dict[str, Any]:
     cred_name = settings.SMTP_CREDENTIAL_NAME or "SMTP_RELAY"
     cred = db.query(Credential).filter(Credential.name == cred_name).first()
     if cred:
-        dec_pw = vault_crypto.decrypt_secret(cred.encrypted_secret) or ""
-        extra = vault_crypto.decrypt_json(cred.encrypted_extra)
+        try:
+            dec_pw = vault_crypto.decrypt_secret(cred.encrypted_secret) or ""
+            extra = vault_crypto.decrypt_json(cred.encrypted_extra)
+        except ValueError:
+            dec_pw, extra = "", {}
         if cred.host and not cfg["host"]:
             cfg["host"] = cred.host
         if cred.port and cfg["port"] == 25:
@@ -108,6 +169,82 @@ def _load_smtp_runtime_config(db) -> Dict[str, Any]:
     return cfg
 
 
+def _load_sms_runtime_config(db) -> Dict[str, Any]:
+    cfg: Dict[str, Any] = {
+        "enabled": settings.SMS_ENABLED,
+        "provider": (settings.SMS_PROVIDER or "twilio").lower().strip(),
+        "twilio_sid": settings.SMS_TWILIO_ACCOUNT_SID,
+        "twilio_token": settings.SMS_TWILIO_AUTH_TOKEN,
+        "twilio_from": settings.SMS_TWILIO_FROM,
+        "webhook_url": settings.SMS_WEBHOOK_URL,
+        "webhook_token": settings.SMS_WEBHOOK_TOKEN,
+        "gateway_domain": settings.SMS_GATEWAY_DOMAIN,
+        "timeout": settings.SMS_TIMEOUT_SECONDS,
+    }
+
+    cred_name = settings.SMS_CREDENTIAL_NAME or "SMS_GATEWAY"
+    cred = db.query(Credential).filter(Credential.name == cred_name).first()
+    if cred:
+        try:
+            dec_secret = vault_crypto.decrypt_secret(cred.encrypted_secret) or ""
+            extra = vault_crypto.decrypt_json(cred.encrypted_extra)
+        except ValueError:
+            dec_secret, extra = "", {}
+
+        if extra.get("provider"):
+            cfg["provider"] = str(extra["provider"]).lower().strip()
+        if cfg["provider"] == "twilio":
+            if cred.username and not cfg["twilio_sid"]:
+                cfg["twilio_sid"] = cred.username
+            if dec_secret and not cfg["twilio_token"]:
+                cfg["twilio_token"] = dec_secret
+            if extra.get("from_number") and not cfg["twilio_from"]:
+                cfg["twilio_from"] = str(extra["from_number"])
+            elif cred.host and not cfg["twilio_from"]:
+                cfg["twilio_from"] = cred.host
+        elif cfg["provider"] == "webhook":
+            if cred.host and not cfg["webhook_url"]:
+                cfg["webhook_url"] = cred.host
+            if dec_secret and not cfg["webhook_token"]:
+                cfg["webhook_token"] = dec_secret
+        elif cfg["provider"] == "smtp_gateway":
+            if cred.host and not cfg["gateway_domain"]:
+                cfg["gateway_domain"] = cred.host
+
+    return cfg
+
+
+def _is_sms_cfg_ready(sms_cfg: Dict[str, Any], smtp_cfg: Dict[str, Any]) -> bool:
+    if not sms_cfg.get("enabled"):
+        return False
+    prov = sms_cfg.get("provider")
+    if prov == "twilio":
+        return bool(sms_cfg.get("twilio_sid") and sms_cfg.get("twilio_token") and sms_cfg.get("twilio_from"))
+    if prov == "webhook":
+        return bool(sms_cfg.get("webhook_url"))
+    if prov == "smtp_gateway":
+        return bool(smtp_cfg.get("enabled") and smtp_cfg.get("host"))
+    return False
+
+
+def is_sms_ready(db=None) -> bool:
+    if not settings.SMS_ENABLED:
+        return False
+    if db is not None:
+        return _is_sms_cfg_ready(_load_sms_runtime_config(db), _load_smtp_runtime_config(db))
+    prov = (settings.SMS_PROVIDER or "twilio").lower()
+    if prov == "twilio":
+        return bool(settings.SMS_TWILIO_ACCOUNT_SID and settings.SMS_TWILIO_AUTH_TOKEN and settings.SMS_TWILIO_FROM)
+    if prov == "webhook":
+        return bool(settings.SMS_WEBHOOK_URL)
+    if prov == "smtp_gateway":
+        return bool(settings.SMTP_ENABLED and settings.SMTP_HOST)
+    return False
+
+
+# ==============================================================================
+# 3. MESSAGE BUILDERS & TRANSPORT ENGINES (EMAIL + TWILIO / WEBHOOK / GATEWAY SMS)
+# ==============================================================================
 def _build_error_email_message(
     *,
     from_addr: str,
@@ -213,6 +350,29 @@ def _build_error_email_message(
     return msg
 
 
+def _build_sms_text(
+    *,
+    customer_code: str,
+    job_name: str,
+    run_id: Optional[int],
+    status: str,
+    exit_code: Optional[int],
+    server: str,
+    error_message: Optional[str],
+    stderr: Optional[str],
+    is_test: bool = False,
+) -> str:
+    status_upper = "TEST" if is_test else (status or "FAILED").upper()
+    run_tag = f"#{run_id}" if run_id is not None else "Test"
+    exit_part = f" exit={exit_code}" if exit_code is not None else ""
+    snippet = ((error_message or "").strip() or (stderr or "").strip().splitlines()[-1:] or ["Job error"])
+    if isinstance(snippet, list):
+        snippet = snippet[0] if snippet else "Job error"
+    snippet_clean = re.sub(r"\s+", " ", str(snippet))[:110]
+    text = f"[{settings.APP_NAME} {status_upper}] [{customer_code}] {job_name} ({run_tag}{exit_part} on {server}): {snippet_clean}"
+    return text[:300]
+
+
 def _send_smtp_sync(msg: EmailMessage, smtp_cfg: Dict[str, Any]) -> None:
     host = smtp_cfg["host"]
     port = int(smtp_cfg["port"])
@@ -244,6 +404,72 @@ def _send_smtp_sync(msg: EmailMessage, smtp_cfg: Dict[str, Any]) -> None:
             server.send_message(msg)
 
 
+async def _send_sms_async(
+    recipients: List[str],
+    sms_text: str,
+    sms_cfg: Dict[str, Any],
+    smtp_cfg: Dict[str, Any],
+) -> None:
+    provider = sms_cfg["provider"]
+    timeout = float(sms_cfg.get("timeout") or 15)
+
+    if provider == "twilio":
+        sid = sms_cfg["twilio_sid"]
+        token = sms_cfg["twilio_token"]
+        from_val = sms_cfg["twilio_from"]
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            for num in recipients:
+                form_data = {"To": num, "Body": sms_text}
+                if from_val.startswith("MG"):
+                    form_data["MessagingServiceSid"] = from_val
+                else:
+                    form_data["From"] = from_val
+                resp = await client.post(url, data=form_data, auth=(sid, token))
+                if resp.status_code >= 300:
+                    raise RuntimeError(f"Twilio HTTP {resp.status_code}: {resp.text[:240]}")
+
+    elif provider == "webhook":
+        url = sms_cfg["webhook_url"]
+        headers = {"Content-Type": "application/json"}
+        if sms_cfg.get("webhook_token"):
+            headers["Authorization"] = f"Bearer {sms_cfg['webhook_token']}"
+        async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
+            for num in recipients:
+                payload = {
+                    "to": num,
+                    "message": sms_text,
+                    "app": settings.APP_NAME,
+                }
+                resp = await client.post(url, json=payload, headers=headers)
+                if resp.status_code >= 300:
+                    raise RuntimeError(f"SMS Webhook HTTP {resp.status_code}: {resp.text[:240]}")
+
+    elif provider == "smtp_gateway":
+        gw_domain = (sms_cfg.get("gateway_domain") or "").strip().lstrip("@")
+        gw_addrs: List[str] = []
+        for item in recipients:
+            if "@" in item:
+                gw_addrs.append(item)
+            elif gw_domain:
+                digits_only = re.sub(r"\D+", "", item)
+                if len(digits_only) == 11 and digits_only.startswith("1"):
+                    digits_only = digits_only[1:]
+                gw_addrs.append(f"{digits_only}@{gw_domain}")
+            else:
+                raise RuntimeError(f"Recipient '{item}' has no '@gateway' domain and SMS_GATEWAY_DOMAIN is not set.")
+
+        msg = EmailMessage()
+        msg["Subject"] = ""
+        msg["From"] = smtp_cfg["from_addr"]
+        msg["To"] = ", ".join(gw_addrs)
+        msg.set_content(sms_text)
+        await asyncio.to_thread(_send_smtp_sync, msg, smtp_cfg)
+
+    else:
+        raise ValueError(f"Unsupported SMS_PROVIDER '{provider}'. Expected 'twilio', 'webhook', or 'smtp_gateway'.")
+
+
 def _record_notification_audit(action: str, target_name: str, details: str) -> None:
     try:
         with get_db_context() as db:
@@ -261,79 +487,122 @@ def _record_notification_audit(action: str, target_name: str, details: str) -> N
         logger.debug(f"Could not write notification audit entry: {exc}")
 
 
+# ==============================================================================
+# 4. SCHEDULER FAILURE DISPATCH & TEST ENDPOINTS (EMAIL + SMS)
+# ==============================================================================
 async def notify_job_error_async(job_id: int, run_record_id: int) -> Dict[str, Any]:
     """
-    Loads the failed/timed-out JobRun + Job + Customer, resolves recipient(s) using
-    Job -> Client fallback precedence, and dispatches an SMTP alert email asynchronously.
+    Loads the failed/timed-out JobRun + Job + Customer, resolves Email & SMS recipients
+    independently using Job -> Client fallback precedence, and dispatches both concurrently.
     """
     with get_db_context() as db:
         job = db.query(Job).filter(Job.id == job_id).first()
         run_rec = db.query(JobRun).filter(JobRun.id == run_record_id).first()
         if not job or not run_rec:
-            return {"sent": False, "skipped": True, "reason": "job_or_run_missing", "recipients": [], "source": None}
+            return {"email": {"sent": False, "skipped": True}, "sms": {"sent": False, "skipped": True}}
 
         cust = db.query(Customer).filter(Customer.id == job.customer_id).first() if job.customer_id else None
         cust_name = cust.name if cust else "Generic / Internal Support"
         cust_code = cust.code if cust else "GENERIC"
         cust_email = cust.alert_email if cust else None
+        cust_sms = cust.alert_sms if cust else None
 
-        recipients, source = resolve_alert_recipients(job.alert_email, cust_email)
-        if not recipients:
-            return {"sent": False, "skipped": True, "reason": "no_recipient_configured", "recipients": [], "source": None}
+        email_recipients, email_source = resolve_alert_recipients(job.alert_email, cust_email)
+        sms_recipients, sms_source = resolve_sms_recipients(job.alert_sms, cust_sms)
 
         smtp_cfg = _load_smtp_runtime_config(db)
-        msg = _build_error_email_message(
-            from_addr=smtp_cfg["from_addr"],
-            recipients=recipients,
-            source=source or "job",
-            job_name=job.name,
-            script_type=job.script_type,
-            customer_name=cust_name,
-            customer_code=cust_code,
-            run_id=run_rec.id,
-            trigger_type=run_rec.trigger_type,
-            status=run_rec.status,
-            exit_code=run_rec.exit_code,
-            server=run_rec.executed_on_server or job.target_server or (cust.default_target_server if cust else None) or "localhost",
-            queue_name=run_rec.queue_name or "Default-MultiThread",
-            started_at=run_rec.started_at,
-            finished_at=run_rec.finished_at,
-            duration_seconds=run_rec.duration_seconds,
-            error_message=run_rec.error_message,
-            stderr=run_rec.stderr,
-            stdout=run_rec.stdout,
-            is_test=False,
-        )
+        sms_cfg = _load_sms_runtime_config(db)
+        eff_server = run_rec.executed_on_server or job.target_server or (cust.default_target_server if cust else None) or "localhost"
         job_name = job.name
 
-    if not smtp_cfg["enabled"] or not smtp_cfg["host"]:
-        detail = f"Resolved {source}-level alert recipient(s) {', '.join(recipients)} for run #{run_record_id}, but SMTP_HOST is not configured."
-        logger.warning(detail)
-        _record_notification_audit("JOB_ERROR_EMAIL_SKIPPED", job_name, detail)
-        return {
-            "sent": False,
-            "skipped": True,
-            "reason": "smtp_not_configured",
-            "recipients": recipients,
-            "source": source,
-            "detail": detail,
-        }
+        email_msg = (
+            _build_error_email_message(
+                from_addr=smtp_cfg["from_addr"],
+                recipients=email_recipients,
+                source=email_source or "job",
+                job_name=job.name,
+                script_type=job.script_type,
+                customer_name=cust_name,
+                customer_code=cust_code,
+                run_id=run_rec.id,
+                trigger_type=run_rec.trigger_type,
+                status=run_rec.status,
+                exit_code=run_rec.exit_code,
+                server=eff_server,
+                queue_name=run_rec.queue_name or "Default-MultiThread",
+                started_at=run_rec.started_at,
+                finished_at=run_rec.finished_at,
+                duration_seconds=run_rec.duration_seconds,
+                error_message=run_rec.error_message,
+                stderr=run_rec.stderr,
+                stdout=run_rec.stdout,
+                is_test=False,
+            )
+            if email_recipients
+            else None
+        )
 
-    try:
-        await asyncio.to_thread(_send_smtp_sync, msg, smtp_cfg)
-        detail = f"Sent error alert email for run #{run_record_id} to {', '.join(recipients)} (source={source})"
-        logger.info(detail)
-        _record_notification_audit("JOB_ERROR_EMAIL_SENT", job_name, detail)
-        return {"sent": True, "skipped": False, "recipients": recipients, "source": source, "detail": detail}
-    except Exception as exc:
-        detail = f"Failed sending error alert email for run #{run_record_id} to {', '.join(recipients)} (source={source}): {exc}"
-        logger.error(detail)
-        _record_notification_audit("JOB_ERROR_EMAIL_FAILED", job_name, detail)
-        return {"sent": False, "skipped": False, "error": str(exc), "recipients": recipients, "source": source, "detail": detail}
+        sms_text = (
+            _build_sms_text(
+                customer_code=cust_code,
+                job_name=job.name,
+                run_id=run_rec.id,
+                status=run_rec.status,
+                exit_code=run_rec.exit_code,
+                server=eff_server,
+                error_message=run_rec.error_message,
+                stderr=run_rec.stderr,
+                is_test=False,
+            )
+            if sms_recipients
+            else None
+        )
+
+    async def _dispatch_email() -> Dict[str, Any]:
+        if not email_recipients or email_msg is None:
+            return {"sent": False, "skipped": True, "reason": "no_recipient_configured", "recipients": [], "source": None}
+        if not smtp_cfg["enabled"] or not smtp_cfg["host"]:
+            detail = f"Resolved {email_source}-level alert email(s) {', '.join(email_recipients)} for run #{run_record_id}, but SMTP_HOST is not configured."
+            logger.warning(detail)
+            _record_notification_audit("JOB_ERROR_EMAIL_SKIPPED", job_name, detail)
+            return {"sent": False, "skipped": True, "reason": "smtp_not_configured", "recipients": email_recipients, "source": email_source, "detail": detail}
+        try:
+            await asyncio.to_thread(_send_smtp_sync, email_msg, smtp_cfg)
+            detail = f"Sent error alert email for run #{run_record_id} to {', '.join(email_recipients)} (source={email_source})"
+            logger.info(detail)
+            _record_notification_audit("JOB_ERROR_EMAIL_SENT", job_name, detail)
+            return {"sent": True, "skipped": False, "recipients": email_recipients, "source": email_source, "detail": detail}
+        except Exception as exc:
+            detail = f"Failed sending error alert email for run #{run_record_id} to {', '.join(email_recipients)} (source={email_source}): {exc}"
+            logger.error(detail)
+            _record_notification_audit("JOB_ERROR_EMAIL_FAILED", job_name, detail)
+            return {"sent": False, "skipped": False, "error": str(exc), "recipients": email_recipients, "source": email_source, "detail": detail}
+
+    async def _dispatch_sms() -> Dict[str, Any]:
+        if not sms_recipients or sms_text is None:
+            return {"sent": False, "skipped": True, "reason": "no_recipient_configured", "recipients": [], "source": None}
+        if not _is_sms_cfg_ready(sms_cfg, smtp_cfg):
+            detail = f"Resolved {sms_source}-level SMS number(s) {', '.join(sms_recipients)} for run #{run_record_id}, but SMS provider '{sms_cfg['provider']}' is not configured yet."
+            logger.warning(detail)
+            _record_notification_audit("JOB_ERROR_SMS_SKIPPED", job_name, detail)
+            return {"sent": False, "skipped": True, "reason": "sms_not_configured", "provider": sms_cfg["provider"], "recipients": sms_recipients, "source": sms_source, "detail": detail}
+        try:
+            await _send_sms_async(sms_recipients, sms_text, sms_cfg, smtp_cfg)
+            detail = f"Sent error SMS ({sms_cfg['provider']}) for run #{run_record_id} to {', '.join(sms_recipients)} (source={sms_source})"
+            logger.info(detail)
+            _record_notification_audit("JOB_ERROR_SMS_SENT", job_name, detail)
+            return {"sent": True, "skipped": False, "provider": sms_cfg["provider"], "recipients": sms_recipients, "source": sms_source, "detail": detail}
+        except Exception as exc:
+            detail = f"Failed sending error SMS for run #{run_record_id} to {', '.join(sms_recipients)} (source={sms_source}): {exc}"
+            logger.error(detail)
+            _record_notification_audit("JOB_ERROR_SMS_FAILED", job_name, detail)
+            return {"sent": False, "skipped": False, "error": str(exc), "recipients": sms_recipients, "source": sms_source, "detail": detail}
+
+    email_res, sms_res = await asyncio.gather(_dispatch_email(), _dispatch_sms())
+    return {"email": email_res, "sms": sms_res}
 
 
 async def send_test_alert_email_for_job(job_id: int) -> Dict[str, Any]:
-    """Sends (or dry-run resolves if SMTP_HOST is unset) a test alert email for a specific Job using Job -> Client fallback."""
     with get_db_context() as db:
         job = db.query(Job).filter(Job.id == job_id).first()
         if not job:
@@ -393,3 +662,55 @@ async def send_test_alert_email_for_job(job_id: int) -> Dict[str, Any]:
     detail = f"Sent test alert email to {', '.join(recipients)} (source={source})"
     _record_notification_audit("JOB_TEST_EMAIL_SENT", job_name, detail)
     return {"sent": True, "skipped": False, "recipients": recipients, "source": source, "detail": detail}
+
+
+async def send_test_alert_sms_for_job(job_id: int) -> Dict[str, Any]:
+    with get_db_context() as db:
+        job = db.query(Job).filter(Job.id == job_id).first()
+        if not job:
+            return {"sent": False, "error": "Job not found", "recipients": [], "source": None}
+        cust = db.query(Customer).filter(Customer.id == job.customer_id).first() if job.customer_id else None
+        cust_code = cust.code if cust else "GENERIC"
+        cust_sms = cust.alert_sms if cust else None
+
+        recipients, source = resolve_sms_recipients(job.alert_sms, cust_sms)
+        if not recipients:
+            return {
+                "sent": False,
+                "skipped": True,
+                "reason": "no_recipient_configured",
+                "recipients": [],
+                "source": None,
+                "detail": "Neither this Job nor its Client Folder currently has an Error Alert SMS number configured.",
+            }
+
+        sms_cfg = _load_sms_runtime_config(db)
+        smtp_cfg = _load_smtp_runtime_config(db)
+        sms_text = _build_sms_text(
+            customer_code=cust_code,
+            job_name=job.name,
+            run_id=None,
+            status="test",
+            exit_code=1,
+            server=job.target_server or (cust.default_target_server if cust else None) or "localhost",
+            error_message="Operator test SMS verifying Job -> Client text alert routing.",
+            stderr="",
+            is_test=True,
+        )
+        job_name = job.name
+
+    if not _is_sms_cfg_ready(sms_cfg, smtp_cfg):
+        return {
+            "sent": False,
+            "skipped": True,
+            "reason": "sms_not_configured",
+            "provider": sms_cfg["provider"],
+            "recipients": recipients,
+            "source": source,
+            "detail": f"Routing verified -> {', '.join(recipients)} (source: {source}). Configure SMS_PROVIDER ({sms_cfg['provider']}) in .env or Vault credential 'SMS_GATEWAY' to send live texts.",
+        }
+
+    await _send_sms_async(recipients, sms_text, sms_cfg, smtp_cfg)
+    detail = f"Sent test SMS ({sms_cfg['provider']}) to {', '.join(recipients)} (source={source})"
+    _record_notification_audit("JOB_TEST_SMS_SENT", job_name, detail)
+    return {"sent": True, "skipped": False, "provider": sms_cfg["provider"], "recipients": recipients, "source": source, "detail": detail}
