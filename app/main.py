@@ -151,6 +151,24 @@ def download_combined_overview_video(principal: Principal = Depends(require_perm
     )
 
 
+@app.get("/api/docs/sellsheet", tags=["Documentation"])
+def download_sell_sheet(principal: Principal = Depends(require_permission("view"))):
+    """Serves the one-page NexusOrchestrator sell sheet as a downloadable PDF (requires sign-in)."""
+    pdf_path = os.path.join(docs_dir, "NexusOrchestrator_Sell_Sheet.pdf")
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Sell sheet not found. Regenerate it with: python scripts/make_sell_sheet.py")
+
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename="NexusOrchestrator_Sell_Sheet.pdf",
+        headers={
+            "Content-Disposition": "attachment; filename=NexusOrchestrator_Sell_Sheet.pdf",
+            "Cache-Control": "no-cache",
+        }
+    )
+
+
 @app.get("/help", include_in_schema=False)
 def get_help_page():
     return FileResponse(os.path.join(static_dir, "index.html"))

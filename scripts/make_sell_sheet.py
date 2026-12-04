@@ -1,7 +1,7 @@
 """Generate the one-page NexusOrchestrator sell sheet (PDF).
 
 Usage:  python scripts/make_sell_sheet.py [output.pdf]
-Default output: NexusOrchestrator_Sell_Sheet.pdf in the project root.
+Default output: app/docs_assets/NexusOrchestrator_Sell_Sheet.pdf (served by the Help tab).
 """
 import sys
 from pathlib import Path
@@ -179,6 +179,6 @@ def build(out):
 
 
 if __name__ == "__main__":
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "NexusOrchestrator_Sell_Sheet.pdf"
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "app" / "docs_assets" / "NexusOrchestrator_Sell_Sheet.pdf"
     build(out)
     print("Wrote", out)
