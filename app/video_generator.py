@@ -47,29 +47,30 @@ FONT_MONO_SM = _load_font(["consola.ttf", "cour.ttf"], 19)
 SCENES: List[Dict[str, Any]] = [
     {
         "chapter": "EXECUTIVE OVERVIEW",
-        "step_badge": "INTRO • PLATFORM SUMMARY (v2.3.1)",
+        "step_badge": "INTRO • PLATFORM SUMMARY (v2.4.0)",
         "title": "NexusOrchestrator Enterprise Automation Platform",
         "narration": (
-            "Welcome to the executive overview of Nexus Orchestrator version 2 point 3. "
+            "Welcome to the executive overview of Nexus Orchestrator version 2 point 4. "
             "Nexus Orchestrator is a unified, cloud-agnostic enterprise batch scheduling and workflow orchestration platform. "
             "It consolidates PowerShell, Windows Batch, Python, Bash, Perl, and POSIX Shell automation into one control plane, "
             "with Customer Folders, Batch Queues, Multi-Step DAG Workflows, SLA Watchdogs, Live Console Streaming, "
-            "Email and SMS Alerting, Log Retention, an AES 256 GCM Encrypted Vault, and Active Directory Single Sign-On."
+            "Email and SMS Alerting, Log Retention, an AES 256 GCM Encrypted Vault, and Active Directory Single Sign-On. "
+            "Version 2 point 4 hardens security by default, with required sign-in, role-based users, login lockout, and validated schedules."
         ),
         "bullets": [
             "6 Native Script Runtimes: PowerShell, Batch, Python, Bash, Perl & Shell",
             "Enterprise Orchestration: DAG Chains, SLA Watchdogs, Live Tail/Stop & Blackouts",
             "Proactive Governance: Email & SMS Alerts, Auto Log Retention & AD / OIDC SSO",
-            "Federal-Grade Vault: Per-Secret AES-256-GCM Envelope + Windows DPAPI Key Binding",
+            "Secure by Default: Encrypted Vault, Role-Based Users, Login Lockout & Valid Schedules",
         ],
-        "window_title": "NexusOrchestrator v2.3.1 — Enterprise Control Plane",
+        "window_title": "NexusOrchestrator v2.4.0 — Enterprise Control Plane",
         "code_lines": [
-            ("header", "NEXUSORCHESTRATOR v2.3.1 ARCHITECTURE"),
+            ("header", "NEXUSORCHESTRATOR v2.4.0 ARCHITECTURE"),
             ("ok",     "✓ Script Engines     : PowerShell, Batch, Python, Bash, Perl, sh"),
             ("ok",     "✓ DAG & SLA Engine   : On-Success/Failure Chains + SLA Watchdogs"),
             ("ok",     "✓ Live Operations    : Live Console Stream + 1-Click Process Stop"),
             ("ok",     "✓ Alerting & Logs    : Email + SMS Routing & Auto Log Retention"),
-            ("info",   "✓ Security & SSO     : AES-256-GCM + DPAPI Vault & AD / OIDC SSO"),
+            ("info",   "✓ Security & SSO     : Vault, Roles, Lockout & AD / OIDC SSO"),
             ("amber",  "✓ Deployment Targets : Windows Server (IIS SSL), GCP & AWS Cloud"),
         ],
     },
@@ -272,13 +273,14 @@ SCENES: List[Dict[str, Any]] = [
             "Chapter Eight: Email and Text Message Alerting, Log Retention, and Active Directory Single Sign-On. "
             "Failure, timeout, and SLA alerts route automatically via Email and SMS text message using Job Override with Client Folder fallback. "
             "Configurable Log Retention caps both max days and max run iterations so frequent file-mover jobs never bloat the database, "
-            "while Active Directory and OIDC Single Sign-On enforce Client Folder-scoped permissions."
+            "while Active Directory and OIDC Single Sign-On enforce Client Folder-scoped permissions. "
+            "Administrators create users with a role of admin, operator, viewer, or credential rotator, and repeated failed sign-ins trigger a temporary lockout."
         ),
         "bullets": [
             "Email & SMS Text Alerts (Twilio, Webhook, Carrier Gateway) with Client fallback",
             "Auto Log Retention by Max Days & Max Run Count for frequent file movers",
             "Active Directory (Windows LogonUserW / LDAP) & OIDC Single Sign-On",
-            "Client Folder-Scoped RBAC restricts teams to authorized client folders",
+            "Role-based users, folder-scoped access & lockout after repeated failed sign-ins",
         ],
         "window_title": "Email/SMS Routing, Log Retention & Directory SSO",
         "code_lines": [
@@ -343,7 +345,7 @@ SCENES: List[Dict[str, Any]] = [
             ("amber",  "IIS HTTPS Proxy : https://server.corp.internal:8090 -> :8091"),
             ("plain",  "----------------------------------------------------------"),
             ("ok",     "✓ Boot Service Active (SERVICE_AUTO_START / SYSTEM)"),
-            ("ok",     "✓ NexusOrchestrator v2.3.1 • Enterprise Production Ready"),
+            ("ok",     "✓ NexusOrchestrator v2.4.0 • Enterprise Production Ready"),
         ],
     },
 ]

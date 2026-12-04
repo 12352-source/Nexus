@@ -37,6 +37,22 @@ INSECURE_PLACEHOLDERS = {
 INSECURE_ADMIN_PASSWORDS = {"", "admin123!", "admin", "password", "changeme"}
 
 
+def normalize_origin(value: str) -> str:
+    """
+    Canonical form of a browser origin for comparison: lower-case, no trailing slash or path, and no default
+    port (:80 for http, :443 for https), matching how browsers send the Origin header. Entries without a
+    scheme (e.g. 'server01:8090') are lower-cased and returned as-is (matched against the origin's host:port).
+    """
+    v = (value or "").strip().strip('"').strip("'").lower()
+    if "://" not in v:
+        return v.rstrip("/")
+    scheme, rest = v.split("://", 1)
+    netloc = rest.split("/", 1)[0]
+    if (scheme == "https" and netloc.endswith(":443")) or (scheme == "http" and netloc.endswith(":80")):
+        netloc = netloc.rsplit(":", 1)[0]
+    return f"{scheme}://{netloc}"
+
+
 def _resolve_auth_secret_key() -> str:
     """
     Returns AUTH_SECRET_KEY from the environment unless it is unset or a publicly-known placeholder,
@@ -113,7 +129,7 @@ class Settings:
     # Comma-separated exact origins (e.g. https://portal.corp.local:8443) allowed to call the API from
     # another site / reverse-proxy hostname. Empty (default) = no cross-origin access.
     CORS_ALLOWED_ORIGINS: list = [
-        o.strip().rstrip("/") for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()
+        normalize_origin(o) for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()
     ]
     # Login brute-force protection
     LOGIN_MAX_FAILURES: int = max(1, int(os.getenv("LOGIN_MAX_FAILURES", "5")))

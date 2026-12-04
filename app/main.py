@@ -66,6 +66,10 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+_misspelled = [k for k in os.environ if k.upper().startswith("CORS") and k != "CORS_ALLOWED_ORIGINS"]
+for _k in _misspelled:
+    logger.warning("Unknown setting '%s' in the environment/.env is IGNORED. Did you mean CORS_ALLOWED_ORIGINS?", _k)
+logger.info("CORS allowed origins: %s", settings.CORS_ALLOWED_ORIGINS or "(none: same-origin only)")
 if "*" in settings.CORS_ALLOWED_ORIGINS:
     logger.warning("CORS_ALLOWED_ORIGINS contains '*': any website may call this API from a browser. Not recommended.")
 if settings.CORS_ALLOWED_ORIGINS:

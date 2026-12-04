@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.config import settings, normalize_origin
 from app.database import get_db
 
 logger = logging.getLogger("scheduler.security")
@@ -711,6 +711,18 @@ def is_auth_enforced(db: Session) -> bool:
     return bool(row and row.value == "true")
 
 
+def _origin_is_allow_listed(origin: str) -> bool:
+    """Case-insensitive, default-port-insensitive match against CORS_ALLOWED_ORIGINS (entries may omit the scheme)."""
+    allowed = settings.CORS_ALLOWED_ORIGINS
+    if "*" in allowed:
+        return True
+    if not origin:
+        return False
+    norm = normalize_origin(origin)
+    host_port = norm.split("://", 1)[-1]
+    return any(norm == a or host_port == a for a in allowed)
+
+
 def _origin_is_trusted(headers) -> bool:
     """
     True for non-browser clients (no Origin / Sec-Fetch-Site), allow-listed origins, and genuine same-origin
@@ -722,7 +734,7 @@ def _origin_is_trusted(headers) -> bool:
     """
     from urllib.parse import urlparse
     origin = (headers.get("Origin") or "").strip()
-    if origin.rstrip("/") in settings.CORS_ALLOWED_ORIGINS or "*" in settings.CORS_ALLOWED_ORIGINS:
+    if _origin_is_allow_listed(origin):
         return True
     fetch_site = (headers.get("Sec-Fetch-Site") or "").strip().lower()
     if fetch_site:
@@ -737,6 +749,20 @@ def _origin_is_trusted(headers) -> bool:
     if fwd:
         hosts.add(fwd.split(",")[0].strip().lower())
     return bool(netloc) and netloc in hosts
+
+
+def _cross_origin_block_message(headers) -> str:
+    origin = (headers.get("Origin") or "").strip() or "(none)"
+    fetch_site = (headers.get("Sec-Fetch-Site") or "").strip() or "(not sent)"
+    logger.warning(
+        "Blocked cross-site request in unauthenticated mode: Origin=%s Host=%s Sec-Fetch-Site=%s allowed=%s",
+        origin, headers.get("Host"), fetch_site, settings.CORS_ALLOWED_ORIGINS,
+    )
+    return (
+        f"Cross-origin request blocked (browser Origin '{origin}', Sec-Fetch-Site '{fetch_site}'). "
+        f"Sign in first, or set AUTH_REQUIRED=true, or add exactly '{normalize_origin(origin) if origin != '(none)' else origin}' "
+        f"to CORS_ALLOWED_ORIGINS in .env and restart."
+    )
 
 
 def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
@@ -795,7 +821,7 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
     if getattr(request, "method", "WEBSOCKET") not in ("GET", "HEAD", "OPTIONS") and not _origin_is_trusted(request.headers):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cross-origin request blocked. Sign in, enable AUTH_REQUIRED, or add the origin to CORS_ALLOWED_ORIGINS.",
+            detail=_cross_origin_block_message(request.headers),
         )
     return Principal(id=1, username="admin (unauthenticated-dev)", role="admin", auth_method="dev_default")
 
