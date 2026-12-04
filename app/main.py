@@ -104,10 +104,15 @@ def health_check():
     return {"status": "ok", "app": settings.APP_NAME, "version": APP_VERSION}
 
 
+# Documentation assets live OUTSIDE the public /static mount so they can only be fetched via the
+# authenticated /api/docs/* endpoints below.
+docs_dir = os.path.join(os.path.dirname(__file__), "docs_assets")
+
+
 @app.get("/api/docs/pdf", tags=["Documentation"])
-def download_pdf_documentation():
-    """Serves the complete official NexusOrchestrator User Guide & Operations Manual as a downloadable PDF."""
-    pdf_path = os.path.join(static_dir, "Job_Scheduler_User_Guide.pdf")
+def download_pdf_documentation(principal: Principal = Depends(require_permission("view"))):
+    """Serves the complete official NexusOrchestrator User Guide & Operations Manual as a downloadable PDF (requires sign-in)."""
+    pdf_path = os.path.join(docs_dir, "Job_Scheduler_User_Guide.pdf")
     if not os.path.exists(pdf_path):
         from app.docs_generator import generate_pdf_manual
         generate_pdf_manual(pdf_path)
@@ -124,9 +129,9 @@ def download_pdf_documentation():
 
 
 @app.get("/api/docs/video", tags=["Documentation"])
-def download_combined_overview_video():
-    """Serves the combined 1080p HD voice-narrated MP4 executive showcase combining all tutorials into one file."""
-    mp4_path = os.path.join(static_dir, "NexusOrchestrator_Complete_Overview.mp4")
+def download_combined_overview_video(principal: Principal = Depends(require_permission("view"))):
+    """Serves the combined 1080p HD voice-narrated MP4 executive showcase (requires sign-in)."""
+    mp4_path = os.path.join(docs_dir, "NexusOrchestrator_Complete_Overview.mp4")
     if not os.path.exists(mp4_path):
         from app.video_generator import generate_combined_overview_mp4
         generate_combined_overview_mp4(mp4_path)

@@ -13,7 +13,7 @@ import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageFont
 
 VIDEO_OUTPUT_PATH = os.path.join(
-    os.path.dirname(__file__), "static", "NexusOrchestrator_Complete_Overview.mp4"
+    os.path.dirname(__file__), "docs_assets", "NexusOrchestrator_Complete_Overview.mp4"
 )
 
 WIDTH = 1920

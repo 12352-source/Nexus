@@ -38,6 +38,47 @@ async function apiFetch(url, options = {}) {
     return fetch(url, Object.assign({}, options, { headers }));
 }
 
+// Documentation downloads require sign-in, so plain <a href> links cannot be used (no Authorization header).
+async function fetchDocBlob(path) {
+    const res = await apiFetch(path);
+    if (!res.ok) {
+        throw new Error(res.status === 401 || res.status === 403 ? 'Sign in to download documentation.' : `Download failed (HTTP ${res.status}).`);
+    }
+    return res.blob();
+}
+
+async function downloadDoc(event, path, filename) {
+    if (event) event.preventDefault();
+    try {
+        const blob = await fetchDocBlob(path);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+        alert(e.message || 'Download failed.');
+    }
+    return false;
+}
+
+let overviewVideoLoaded = false;
+async function loadOverviewVideo() {
+    const video = document.getElementById('overview-video');
+    if (!video || overviewVideoLoaded) return;
+    try {
+        const blob = await fetchDocBlob('/api/docs/video');
+        video.src = URL.createObjectURL(blob);
+        overviewVideoLoaded = true;
+    } catch (e) {
+        video.insertAdjacentHTML('afterend', `<div class="p-4 text-sm text-slate-300">${e.message || 'Video unavailable.'}</div>`);
+        video.classList.add('hidden');
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('click', (e) => {
         const jobWrap = document.getElementById('job-shortcode-filter-wrap');
@@ -1306,6 +1347,7 @@ function switchTab(tab) {
     else if (tab === 'security') { loadSecurityTab(); }
     else if (tab === 'help') {
         if (!currentVideoTutorial) loadVideoTutorial('ps1_quickstart');
+        loadOverviewVideo();
         renderFaqList();
         renderAboutContent();
     }
@@ -3464,7 +3506,7 @@ const FAQ_ITEMS = [
         question: 'If NexusOrchestrator is installed on "Server 1", can it run jobs on "Server 2"? How does that work?',
         answer: `Yes—only <b>Server 1</b> needs the database, web dashboard, and scheduler service. Set <b>Target Server = Server2</b> (either as the Client Folder's default server or per job) and pick one of three built-in execution modes:<br/>
         &bull; <b>Remote WinRM (Agentless Windows-to-Windows):</b> Uses native PowerShell Remoting (<code>Invoke-Command -ComputerName Server2</code> over Kerberos/HTTPS). Nothing needs to be installed on Server 2—just standard Windows Remoting enabled.<br/>
-        &bull; <b>Remote Nexus Agent (HTTP/HTTPS Worker):</b> Runs PowerShell, Batch, Python, Bash, or Perl on Server 2 via an authenticated <code>X-Agent-Secret</code> worker call—ideal across non-domain subnets or firewalls.<br/>
+        &bull; <b>Remote Nexus Agent (HTTP/HTTPS Worker):</b> Runs PowerShell, Batch, Python, Bash, or Perl on Server 2 via an authenticated <code>X-Agent-Secret</code> worker call—ideal across non-domain subnets or firewalls. <b>Disabled by default:</b> on Server 2 set <code>AGENT_MODE_ENABLED=true</code> and a strong <code>AGENT_SHARED_SECRET</code> (16+ characters, not a placeholder) in <code>.env</code>, and put the <i>same</i> secret in Server 1's <code>.env</code>. Generate one with <code>python -c "import secrets; print(secrets.token_urlsafe(32))"</code>.<br/>
         &bull; <b>Remote OpenSSH:</b> Runs Bash, Perl, Python, or shell scripts over SSH (<code>TCP 22</code>) on remote Linux/Unix or OpenSSH-enabled Windows hosts.`
     },
     {
@@ -3500,6 +3542,37 @@ const FAQ_ITEMS = [
         question: 'How do we update Windows Domain Account passwords automatically when Active Directory or CyberArk rotates them?',
         answer: `Generate a least-privilege <code>credential_rotator</code> API Key in <b>Vault &amp; Access Control</b> (which can <i>only</i> rotate passwords and cannot view jobs or reveal secrets), then call:<br/>
         <code>PUT /api/credentials/by-name/{CredentialName}/rotate-password</code> or run <code>.\\scripts\\rotate_domain_password.ps1</code>. Every customer folder and job referencing that Vault credential immediately uses the new password on its very next run without editing a single job.`
+    },
+    {
+        id: 'faq-create-users-roles',
+        category: 'security',
+        question: 'How do I create authorized users, and what can each role do?',
+        answer: `An <b>admin</b> creates users in <b>Vault &amp; Access Control</b> (Scheduler Access Control &amp; API Keys): enter a username, password (6+ characters; use a long passphrase), a role, and optionally limit the user to one <b>Client Folder</b>. Via API: <code>POST /api/auth/users</code> with <code>{"username": "jsmith", "password": "...", "role": "operator", "allowed_customer_ids": [3]}</code>.<br/>
+        &bull; <b>admin:</b> everything, including users, credentials (reveal/manage) and the audit log.<br/>
+        &bull; <b>operator:</b> run, create and edit jobs, queues, customers, holidays and variables, and use credentials&mdash;but cannot reveal or manage them.<br/>
+        &bull; <b>viewer:</b> read-only (also required to open the PDF manual and overview video, which need sign-in).<br/>
+        &bull; <b>credential_rotator:</b> only the password-rotation API; meant for automation.<br/>
+        <b>Domain users:</b> choose provider <code>active_directory</code> with no password; they sign in as <code>DOMAIN\\user</code>. You can also map AD groups to roles under SSO mappings. <b>Automation:</b> create an API key on the same screen and send it as an <code>X-API-Key</code> header. Once users exist, set <code>AUTH_REQUIRED=true</code> in <code>.env</code> so sign-in is enforced.`
+    },
+    {
+        id: 'faq-signin-security',
+        category: 'security',
+        question: 'What is the first-run admin password, and what happens after repeated failed sign-ins?',
+        answer: `<b>First run:</b> a brand-new install creates only the <code>admin</code> account with a <b>random password</b>, printed once on the console and saved to <code>.initial_admin_password.txt</code> (delete that file after signing in). Set <code>DEFAULT_ADMIN_PASSWORD</code> in <code>.env</code> to choose your own; well-known values such as <code>Admin123!</code> are ignored. No operator or viewer accounts are created for you.<br/>
+        <b>Lockout:</b> 5 failed sign-ins for the same IP address and username lock that pair out for 15 minutes (HTTP 429), even with the correct password. Tune with <code>LOGIN_MAX_FAILURES</code> and <code>LOGIN_LOCKOUT_SECONDS</code>. Other users are not affected.<br/>
+        <b>Other protections:</b> <code>AUTH_SECRET_KEY</code> is generated automatically if unset; the live-log WebSocket requires sign-in; browsers on other websites are blocked unless listed in <code>CORS_ALLOWED_ORIGINS</code>.<br/>
+        <b>Upgrading an existing server?</b> Its old database keeps the old accounts. Run <code>.\\scripts\\upgrade_server_security.ps1 -DryRun</code> on the server first (it backs up, rotates default passwords and fixes <code>.env</code>), then run it without <code>-DryRun</code>.`
+    },
+    {
+        id: 'faq-schedule-validation',
+        category: 'operations',
+        question: 'Why was my schedule rejected, and how can I find jobs that never run?',
+        answer: `Schedules are checked when a job is created or edited, and invalid ones are rejected with a message instead of silently never firing:<br/>
+        &bull; <b>Cron:</b> a valid 5-field expression, e.g. <code>0 8 * * 1-5</code> (<code>61 * * * *</code> is rejected).<br/>
+        &bull; <b>Interval:</b> a positive duration such as <code>30s</code>, <code>15m</code>, <code>2h</code>, <code>1d</code>, or plain seconds (<code>0m</code> and <code>-5m</code> are rejected).<br/>
+        &bull; <b>Daily:</b> 24-hour <code>HH:MM</code> from <code>00:00</code> to <code>23:59</code> (<code>25:99</code> is rejected).<br/>
+        &bull; A value is required for cron, interval and daily jobs; manual and file-watch jobs need none.<br/>
+        To audit an existing database for jobs that were saved before this check, run <code>python scripts/check_job_schedules.py path/to/scheduler.db</code> (read-only).`
     },
     {
         id: 'faq-queues-serial-vs-parallel',

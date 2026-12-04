@@ -8,7 +8,7 @@ from reportlab.platypus import (
 )
 from reportlab.pdfgen import canvas
 
-PDF_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "static", "Job_Scheduler_User_Guide.pdf")
+PDF_OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "docs_assets", "Job_Scheduler_User_Guide.pdf")
 
 
 class NumberedCanvas(canvas.Canvas):
