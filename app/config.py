@@ -187,6 +187,11 @@ class Settings:
     SMS_FALLBACK_TO: str = os.getenv("SMS_FALLBACK_TO", "").strip()
     SMS_TIMEOUT_SECONDS: int = int(os.getenv("SMS_TIMEOUT_SECONDS", "15"))
 
+    # License enforcement. OFF by default so upgrading never stops existing installs. When true: with no valid key,
+    # or after expiry + grace period (see app/license.py), NEW automatic runs stop starting (manual runs, sign-in,
+    # logs and applying a key keep working; running jobs are never killed). Status banners show either way.
+    LICENSE_ENFORCEMENT: bool = os.getenv("LICENSE_ENFORCEMENT", "false").lower() in ("true", "1", "yes")
+
     # In-app help assistant (Claude). Off until ANTHROPIC_API_KEY is set. See app/assistant.py.
     ASSISTANT_ENABLED: bool = os.getenv("ASSISTANT_ENABLED", "true").lower() in ("true", "1", "yes")
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "").strip()

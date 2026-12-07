@@ -24,6 +24,25 @@ def _assert_job_scope(principal: Principal, customer_id: Optional[int]) -> None:
         )
 
 
+def _assert_credentials_usable(db, principal: Principal, job_id: Optional[int], run_as_id, cred_ids_raw) -> None:
+    """Client-scoped users may only pick credentials already in use by their clients (they cannot see the rest)."""
+    if not principal.is_customer_scoped:
+        return
+    from app.api.credentials import usable_credential_ids
+    usable = usable_credential_ids(db, principal) or set()
+    wanted = set()
+    if run_as_id:
+        wanted.add(run_as_id)
+    if cred_ids_raw:
+        wanted.update(cred_ids_raw if isinstance(cred_ids_raw, list) else _parse_id_list(cred_ids_raw))
+    if job_id is not None:  # unchanged values on an existing job are fine
+        existing = db.query(Job).filter(Job.id == job_id).first()
+        if existing:
+            wanted -= ({existing.run_as_credential_id} | set(existing.get_credential_ids_list()))
+    if wanted - usable:
+        raise HTTPException(status_code=403, detail="Access denied: a selected credential is not available to your Client Folders. Ask an administrator.")
+
+
 def _parse_id_list(raw: Optional[str]) -> List[int]:
     if not raw:
         return []
@@ -179,6 +198,7 @@ def create_job(
             job_data["customer_id"] = generic_cust.id
 
     _assert_job_scope(principal, job_data.get("customer_id"))
+    _assert_credentials_usable(db, principal, None, job_data.get("run_as_credential_id"), job_data.get("credential_ids"))
     _validate_no_dag_cycle(db, None, job_data.get("on_success_job_ids"), job_data.get("on_failure_job_ids"))
 
     job = Job(**job_data)
@@ -228,6 +248,8 @@ def update_job(
     update_data = job_in.model_dump(exclude_unset=True)
     if "customer_id" in update_data:
         _assert_job_scope(principal, update_data["customer_id"])
+    if "run_as_credential_id" in update_data or "credential_ids" in update_data:
+        _assert_credentials_usable(db, principal, job.id, update_data.get("run_as_credential_id"), update_data.get("credential_ids"))
 
     next_succ = update_data.get("on_success_job_ids", job.on_success_job_ids)
     next_fail = update_data.get("on_failure_job_ids", job.on_failure_job_ids)

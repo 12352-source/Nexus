@@ -46,6 +46,8 @@ DIALOGS = {
     "auth-modal": "openAuthModal()",
     "about-modal": "openAboutModal()",
     "assistant-modal": "openAssistant()",
+    "license-modal": "openLicenseModal()",
+    "user-edit-modal": "openUserEditModal(1)",
     "run-prompt-modal": "openRunPromptModal({id:1,name:'x'},[{key:'a',label:'A question'}])",
     "log-modal": "document.getElementById('btn-log-ask-assistant').classList.remove('hidden');document.getElementById('log-modal').classList.remove('hidden')",
 }

@@ -97,6 +97,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadReferenceData();
     await checkStatus();
     initAssistant();
+    loadLicense();
+    setInterval(loadLicense, 300000);
     await loadJobs();
     await loadRuns();
 
@@ -690,7 +692,12 @@ function renderJobsTable(jobs) {
             paused: 'PAUSED',
             idle: 'IDLE'
         };
-        const statusBadge = `<span class="px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${statusColors[effStatus] || 'bg-slate-700 text-slate-300'}">${statusLabels[effStatus] || effStatus.toUpperCase()}</span>`;
+        const statusClasses = `px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${statusColors[effStatus] || 'bg-slate-700 text-slate-300'}`;
+        const statusText = statusLabels[effStatus] || effStatus.toUpperCase();
+        // Clicking the status opens the log of the current run (live) or of the most recent run.
+        const statusBadge = (job.latest_run && job.latest_run.id)
+            ? `<button type="button" onclick="viewRunLog(${job.latest_run.id})" class="${statusClasses} hover:brightness-125 cursor-pointer underline decoration-dotted underline-offset-2" title="Click to view the ${(effStatus === 'running' || effStatus === 'queued') ? 'live log of the current run' : 'log of the last run'} (Run #${job.latest_run.id})" aria-label="${escapeHtml(statusText)} - view log of run ${job.latest_run.id}">${statusText}</button>`
+            : `<span class="${statusClasses}">${statusText}</span>`;
 
         const prompts = parsePromptSchema(job.parameters_schema);
         const promptBadge = prompts.length > 0
@@ -1793,6 +1800,7 @@ async function deleteVariable(id) {
 // =============================================================================
 async function loadSecurityTab() {
     await refreshAuthSession();
+    loadLicense();
     await loadReferenceData();
     renderCredentialsTable();
     await loadUsersAndKeys();
@@ -1834,6 +1842,9 @@ function renderCredentialsTable() {
                             ${c.rotated_by ? `<span class="text-[10px] text-indigo-300 block">by ${escapeHtml(c.rotated_by)}</span>` : ''}
                         </td>
                         <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                            <button type="button" onclick="openCredentialModal(${c.id})" class="px-2 py-1 rounded bg-sky-900/70 hover:bg-sky-700 text-sky-200" title="Edit this credential (host, port, username, settings, password)">
+                                <i aria-hidden="true" class="fa-solid fa-pen-to-square mr-1"></i>Edit
+                            </button>
                             <button onclick="rotateCredentialPrompt(${c.id}, '${escapeHtml(c.name)}')" class="px-2 py-1 rounded bg-indigo-900/70 hover:bg-indigo-700 text-indigo-200" title="Rotate Password">
                                 <i aria-hidden="true" class="fa-solid fa-arrows-rotate mr-1"></i>Rotate
                             </button>
@@ -1863,8 +1874,40 @@ async function wrapEnvKeyWithDpapi() {
     await loadSecurityTab();
 }
 
-function openCredentialModal() {
-    document.getElementById('credential-form').reset();
+function onCredTypeChange() {
+    const isSmtp = document.getElementById('cred-form-type').value === 'smtp_relay';
+    document.getElementById('cred-smtp-block').classList.toggle('hidden', !isSmtp);
+}
+
+// openCredentialModal()      -> add a new credential
+// openCredentialModal(id)    -> edit an existing one (blank password = keep the current password)
+function openCredentialModal(credId) {
+    const form = document.getElementById('credential-form');
+    form.reset();
+    const idField = document.getElementById('cred-form-id');
+    const nameEl = document.getElementById('cred-form-name');
+    const secretEl = document.getElementById('cred-form-secret');
+    const c = credId ? allCredentials.find(x => x.id === credId) : null;
+    idField.value = c ? String(c.id) : '';
+    nameEl.readOnly = !!c;
+    secretEl.required = !c;
+    secretEl.placeholder = c ? 'Leave blank to keep the current password' : 'Enter secret value';
+    document.getElementById('cred-modal-title-text').textContent = c ? `Edit Credential: ${c.name}` : 'Store Encrypted Credential';
+    if (c) {
+        const st = c.settings || {};
+        nameEl.value = c.name;
+        document.getElementById('cred-form-type').value = c.credential_type;
+        document.getElementById('cred-form-domain').value = c.domain || '';
+        document.getElementById('cred-form-user').value = c.username || '';
+        document.getElementById('cred-form-host').value = c.host || '';
+        document.getElementById('cred-form-port').value = c.port || '';
+        document.getElementById('cred-form-desc').value = c.description || '';
+        document.getElementById('cred-form-ssh-fp').value = st.ssh_fingerprint || '';
+        document.getElementById('cred-form-smtp-from').value = st.from_addr || '';
+        document.getElementById('cred-form-smtp-tls').checked = !!st.use_tls;
+        document.getElementById('cred-form-smtp-ssl').checked = !!st.use_ssl;
+    }
+    onCredTypeChange();
     document.getElementById('credential-modal').classList.remove('hidden');
 }
 
@@ -1874,22 +1917,38 @@ function closeCredentialModal() {
 
 async function handleSaveCredential(e) {
     e.preventDefault();
+    const editId = document.getElementById('cred-form-id').value;
+    const type = document.getElementById('cred-form-type').value;
     const sshFp = document.getElementById('cred-form-ssh-fp').value.trim();
     const payload = {
         name: document.getElementById('cred-form-name').value.trim(),
-        credential_type: document.getElementById('cred-form-type').value,
+        credential_type: type,
         domain: document.getElementById('cred-form-domain').value.trim() || null,
         username: document.getElementById('cred-form-user').value.trim() || null,
         host: document.getElementById('cred-form-host').value.trim() || null,
         port: parseInt(document.getElementById('cred-form-port').value) || null,
-        secret: document.getElementById('cred-form-secret').value,
         description: document.getElementById('cred-form-desc').value.trim() || null,
-        extra: sshFp ? { ssh_fingerprint: sshFp } : null
     };
-    const res = await apiFetch('/api/credentials', { method: 'POST', body: JSON.stringify(payload) });
+    const secret = document.getElementById('cred-form-secret').value;
+    if (secret || !editId) payload.secret = secret;   // editing: blank = keep the current password
+    let extra = null;
+    if (type === 'smtp_relay') {
+        extra = {
+            from_addr: document.getElementById('cred-form-smtp-from').value.trim() || null,
+            use_tls: document.getElementById('cred-form-smtp-tls').checked,
+            use_ssl: document.getElementById('cred-form-smtp-ssl').checked,
+        };
+    } else if (sshFp) {
+        extra = { ssh_fingerprint: sshFp };
+    }
+    if (extra) payload.extra = extra;
+    else if (!editId) payload.extra = null;
+    const res = editId
+        ? await apiFetch(`/api/credentials/${encodeURIComponent(editId)}`, { method: 'PUT', body: JSON.stringify(payload) })
+        : await apiFetch('/api/credentials', { method: 'POST', body: JSON.stringify(payload) });
     if (!res.ok) {
-        const err = await res.json();
-        alert('Vault error: ' + (err.detail || res.statusText));
+        const err = await readJsonOrText(res);
+        alert('Vault error: ' + (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail || res.statusText)));
         return;
     }
     closeCredentialModal();
@@ -1968,11 +2027,8 @@ async function loadUsersAndKeys() {
     if (!uContainer || !kContainer) return;
 
     // Populate Client Folder Scope selectors
-    const scopeOpts = allCustomers.map(c => `<option value="${c.id}">Only ${escapeHtml(c.code)} — ${escapeHtml(c.name)}</option>`).join('');
-    const uScope = document.getElementById('u-form-scope');
-    if (uScope) uScope.innerHTML = '<option value="">Client Scope: All Client Folders (Unrestricted)</option>' + scopeOpts;
-    const mScope = document.getElementById('sso-map-scope');
-    if (mScope) mScope.innerHTML = '<option value="">All Clients</option>' + scopeOpts;
+    renderScopePicker('u-form-scope', null);
+    renderScopePicker('sso-map-scope', null);
 
     const uRes = await apiFetch('/api/auth/users');
     if (!uRes.ok) {
@@ -1994,7 +2050,7 @@ async function loadUsersAndKeys() {
                     ${provBadge}
                     ${formatScopeBadge(u.allowed_customer_ids)}
                 </div>
-                ${u.username !== 'admin' ? `<button onclick="deleteUser(${u.id})" class="text-slate-400 hover:text-rose-400"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-slate-400">System Admin</span>'}
+                ${u.username !== 'admin' ? `<button onclick="openUserEditModal(${u.id})" aria-label="Edit access for ${escapeHtml(u.username)}" class="text-slate-400 hover:text-cyan-300 mr-2"><i aria-hidden="true" class="fa-solid fa-pen"></i></button><button onclick="deleteUser(${u.id})" class="text-slate-400 hover:text-rose-400"><i aria-hidden="true" class="fa-solid fa-trash"></i></button>` : '<span class="text-[10px] text-slate-400">System Admin</span>'}
             </div>
         `;
     }).join('');
@@ -2035,8 +2091,7 @@ async function handleCreateUser(e) {
     const auth_provider = document.getElementById('u-form-provider')?.value || 'local';
     const password = document.getElementById('u-form-password').value || null;
     const role = document.getElementById('u-form-role').value;
-    const scopeCid = parseInt(document.getElementById('u-form-scope')?.value) || null;
-    const allowed_customer_ids = scopeCid ? [scopeCid] : null;
+    const allowed_customer_ids = getScopeIds('u-form-scope');
 
     const res = await apiFetch('/api/auth/users', {
         method: 'POST',
@@ -2057,7 +2112,7 @@ async function handleCreateSsoMapping(e) {
     const match_type = document.getElementById('sso-map-type').value;
     const match_value = document.getElementById('sso-map-val').value.trim();
     const role = document.getElementById('sso-map-role').value;
-    const scopeCid = parseInt(document.getElementById('sso-map-scope').value) || null;
+    const scopeIds = getScopeIds('sso-map-scope');
     const res = await apiFetch('/api/auth/sso/mappings', {
         method: 'POST',
         body: JSON.stringify({
@@ -2065,7 +2120,7 @@ async function handleCreateSsoMapping(e) {
             match_type,
             match_value,
             role,
-            allowed_customer_ids: scopeCid ? [scopeCid] : null
+            allowed_customer_ids: scopeIds
         })
     });
     if (!res.ok) {
@@ -4175,3 +4230,157 @@ document.addEventListener('keydown', (e) => {
         sendAssistantMessage();
     }
 });
+
+
+// ---------------------------------------------------------------------------------------------------------
+// License: status card (Vault & Access Control), top-of-page banner, and the apply-key dialog.
+// The server verifies the key (signature, date, typos); the browser never decides validity.
+// ---------------------------------------------------------------------------------------------------------
+const LICENSE_PILLS = {
+    valid: ['Valid', 'bg-emerald-950 text-emerald-300 border-emerald-700'],
+    expiring: ['Expiring soon', 'bg-amber-950 text-amber-300 border-amber-700'],
+    grace: ['Expired - grace period', 'bg-rose-950 text-rose-300 border-rose-700'],
+    expired: ['Expired', 'bg-rose-950 text-rose-300 border-rose-700'],
+    none: ['No license', 'bg-slate-900 text-slate-300 border-slate-600'],
+};
+
+async function loadLicense() {
+    try {
+        const res = await apiFetch('/api/license');
+        if (!res.ok) return;
+        renderLicense(await res.json());
+    } catch (e) { /* status stays as is */ }
+}
+
+function renderLicense(lic) {
+    const pill = document.getElementById('license-state-pill');
+    if (pill) {
+        const [label, cls] = LICENSE_PILLS[lic.state] || LICENSE_PILLS.none;
+        pill.textContent = label;
+        pill.className = 'px-2 py-0.5 rounded-full border text-[11px] font-mono ' + cls;
+        document.getElementById('license-message').textContent = lic.message;
+        const details = document.getElementById('license-details');
+        details.classList.toggle('hidden', !lic.licensee);
+        if (lic.licensee) {
+            document.getElementById('license-licensee').textContent = lic.licensee;
+            document.getElementById('license-edition').textContent = lic.edition || '-';
+            document.getElementById('license-expires').textContent = lic.expires_on || '-';
+            document.getElementById('license-days').textContent = lic.days_left >= 0 ? lic.days_left + ' day(s)' : 'Expired ' + Math.abs(lic.days_left) + ' day(s) ago';
+        }
+        const canApply = (currentUser.permissions || []).includes('manage_credentials');
+        const btn = document.getElementById('btn-license-apply');
+        btn.classList.toggle('hidden', !canApply);
+        btn.classList.toggle('inline-flex', canApply);
+    }
+    const banner = document.getElementById('license-banner');
+    if (!banner) return;
+    const show = ['expiring', 'grace', 'expired'].includes(lic.state) || (lic.state === 'none' && lic.enforced);
+    banner.classList.toggle('hidden', !show);
+    if (show) {
+        banner.textContent = lic.message + (lic.automatic_runs_stopped ? ' Scheduled runs are currently stopped.' : '');
+        banner.className = 'px-4 py-2 text-xs font-semibold text-center ' + (lic.state === 'expiring' ? 'bg-amber-900 text-amber-100' : 'bg-rose-900 text-rose-100');
+    }
+}
+
+function openLicenseModal() {
+    document.getElementById('license-form').reset();
+    document.getElementById('license-error').classList.add('hidden');
+    document.getElementById('license-modal').classList.remove('hidden');
+}
+
+function closeLicenseModal() {
+    document.getElementById('license-modal').classList.add('hidden');
+}
+
+async function handleApplyLicense(e) {
+    e.preventDefault();
+    const err = document.getElementById('license-error');
+    const btn = document.getElementById('license-submit');
+    err.classList.add('hidden');
+    btn.disabled = true;
+    try {
+        const res = await apiFetch('/api/license', { method: 'PUT', body: JSON.stringify({ key: document.getElementById('license-key-input').value }) });
+        const data = await readJsonOrText(res);
+        if (!res.ok) {
+            err.textContent = typeof data.detail === 'string' ? data.detail : 'The key was not accepted.';
+            err.classList.remove('hidden');
+            return;
+        }
+        closeLicenseModal();
+        renderLicense(data);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+
+// ---- Client-folder picker (multi-select checkboxes) and per-user access editor ----
+function renderScopePicker(containerId, selectedIds) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const sel = new Set(selectedIds || []);
+    const boxes = allCustomers.map(c => `
+        <label class="flex items-center gap-2 px-2 py-1 hover:bg-slate-800 rounded cursor-pointer">
+            <input type="checkbox" value="${c.id}" ${sel.has(c.id) ? 'checked' : ''} onchange="updateScopeSummary('${containerId}')">
+            <span class="font-mono text-cyan-300">${escapeHtml(c.code)}</span> <span class="text-slate-400 truncate">${escapeHtml(c.name)}</span>
+        </label>`).join('');
+    el.innerHTML = `<details class="bg-slate-900 border border-slate-700 rounded-lg text-slate-200">
+        <summary class="px-2.5 py-1.5 cursor-pointer select-none" id="${containerId}-summary"></summary>
+        <div class="max-h-40 overflow-y-auto p-1 border-t border-slate-700 text-xs">${boxes || '<div class="p-2 text-slate-400">No client folders yet.</div>'}</div>
+    </details>`;
+    updateScopeSummary(containerId);
+}
+
+function getScopeIds(containerId) {
+    const ids = [...document.querySelectorAll(`#${containerId} input[type=checkbox]:checked`)].map(i => parseInt(i.value));
+    return ids.length ? ids : null;  // none ticked = all client folders
+}
+
+function updateScopeSummary(containerId) {
+    const sum = document.getElementById(containerId + '-summary');
+    if (!sum) return;
+    const ids = getScopeIds(containerId);
+    if (!ids) { sum.textContent = 'Client folders: ALL (unrestricted) — tick to limit'; return; }
+    const codes = ids.map(i => allCustomers.find(c => c.id === i)?.code || '#' + i);
+    sum.textContent = 'Client folders: only ' + codes.join(', ');
+}
+
+let _userEditCache = [];
+async function openUserEditModal(id) {
+    const res = await apiFetch('/api/auth/users');
+    if (!res.ok) return;
+    _userEditCache = await res.json();
+    const u = _userEditCache.find(x => x.id === id);
+    if (!u) return;
+    let ids = null;
+    try { ids = u.allowed_customer_ids ? (typeof u.allowed_customer_ids === 'string' ? JSON.parse(u.allowed_customer_ids) : u.allowed_customer_ids) : null; } catch (e) { ids = null; }
+    document.getElementById('user-edit-id').value = u.id;
+    document.getElementById('user-edit-name').textContent = u.username;
+    document.getElementById('user-edit-role').value = u.role;
+    document.getElementById('user-edit-active').checked = u.is_active !== false;
+    document.getElementById('user-edit-error').textContent = '';
+    renderScopePicker('user-edit-scope', ids);
+    document.getElementById('user-edit-modal').classList.remove('hidden');
+    document.getElementById('user-edit-role').focus();
+}
+
+function closeUserEditModal() {
+    document.getElementById('user-edit-modal').classList.add('hidden');
+}
+
+async function saveUserEdit() {
+    const id = document.getElementById('user-edit-id').value;
+    const body = {
+        role: document.getElementById('user-edit-role').value,
+        is_active: document.getElementById('user-edit-active').checked,
+        allowed_customer_ids: getScopeIds('user-edit-scope') || [],
+    };
+    const res = await apiFetch(`/api/auth/users/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+    if (!res.ok) {
+        const err = await readJsonOrText(res);
+        document.getElementById('user-edit-error').textContent = 'Could not save: ' + (err.detail || err.text || res.statusText);
+        return;
+    }
+    closeUserEditModal();
+    await loadSecurityTab();
+}

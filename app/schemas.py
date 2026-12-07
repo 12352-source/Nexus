@@ -304,6 +304,10 @@ class AuditLogResponse(BaseModel):
 # ==============================================================================
 # ENCRYPTED CREDENTIAL VAULT SCHEMAS
 # ==============================================================================
+# 'smtp_relay' = outbound mail server for job-failure alert emails (name it SMTP_RELAY).
+CREDENTIAL_TYPES = {"domain_account", "ftp_sftp", "encryption_key", "generic_secret", "smtp_relay"}
+
+
 class CredentialCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     credential_type: str = Field("domain_account", description="'domain_account', 'ftp_sftp', 'encryption_key', 'generic_secret'")
@@ -319,9 +323,8 @@ class CredentialCreate(BaseModel):
     @classmethod
     def validate_cred_type(cls, v: str) -> str:
         v = v.lower().strip()
-        allowed = {"domain_account", "ftp_sftp", "encryption_key", "generic_secret"}
-        if v not in allowed:
-            raise ValueError(f"credential_type must be one of {allowed}")
+        if v not in CREDENTIAL_TYPES:
+            raise ValueError(f"credential_type must be one of {sorted(CREDENTIAL_TYPES)}")
         return v
 
 
@@ -335,6 +338,16 @@ class CredentialUpdate(BaseModel):
     port: Optional[int] = None
     secret: Optional[str] = None
     extra: Optional[Dict[str, Any]] = None
+
+    @field_validator("credential_type")
+    @classmethod
+    def validate_cred_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        v = v.lower().strip()
+        if v not in CREDENTIAL_TYPES:
+            raise ValueError(f"credential_type must be one of {sorted(CREDENTIAL_TYPES)}")
+        return v
 
 
 class PasswordRotationRequest(BaseModel):
@@ -352,6 +365,8 @@ class CredentialResponse(BaseModel):
     host: Optional[str] = None
     port: Optional[int] = None
     has_secret: bool = True
+    # Non-secret settings only (SMTP From address / TLS flags, SSH host-key fingerprint). Never keys or passwords.
+    settings: Dict[str, Any] = {}
     password_updated_at: datetime
     rotated_by: Optional[str] = None
     created_at: datetime

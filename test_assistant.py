@@ -307,6 +307,8 @@ def test_smtp_error_messages():
         (smtplib.SMTPRecipientsRefused({"a@b.com": (550, b"relay denied")}), "a@b.com: relay denied"),
         (smtplib.SMTPConnectError(421, b"busy"), "did not accept the connection"),
         (ssl.SSLError("bad"), "TLS/SSL problem"),
+        (smtplib.SMTPDataError(550, b"5.7.60 SMTP; Client does not have permissions to send as this sender"), "not allowed to send as the From address"),
+        (smtplib.SMTPNotSupportedError("No suitable authentication method found."), "Use STARTTLS"),
         (RuntimeError("weird"), "Unexpected error"),
     ]
     for exc, expect in cases:

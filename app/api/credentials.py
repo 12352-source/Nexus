@@ -13,6 +13,18 @@ from app.security import Principal, require_permission, vault_crypto, log_audit_
 router = APIRouter(prefix="/api/credentials", tags=["Encrypted Credential Vault"])
 
 
+# Keys of the encrypted "extra" blob that are safe to show back in the editor (no keys/passwords).
+PUBLIC_EXTRA_KEYS = ("from_addr", "use_tls", "use_ssl", "ssh_fingerprint")
+
+
+def _public_settings(c: Credential) -> dict:
+    try:
+        extra = vault_crypto.decrypt_json(c.encrypted_extra) or {}
+    except Exception:
+        return {}
+    return {k: extra[k] for k in PUBLIC_EXTRA_KEYS if k in extra}
+
+
 def _to_cred_resp(c: Credential) -> CredentialResponse:
     return CredentialResponse(
         id=c.id,
@@ -24,11 +36,31 @@ def _to_cred_resp(c: Credential) -> CredentialResponse:
         host=c.host,
         port=c.port,
         has_secret=bool(c.encrypted_secret),
+        settings=_public_settings(c),
         password_updated_at=c.password_updated_at,
         rotated_by=c.rotated_by,
         created_at=c.created_at,
         updated_at=c.updated_at,
     )
+
+
+def usable_credential_ids(db: Session, principal: Principal) -> Optional[set]:
+    """None = every credential. For a client-scoped user: only credentials their clients' jobs or defaults already use."""
+    if not principal.is_customer_scoped:
+        return None
+    from app.models import Job, Customer
+    ids: set = set()
+    cids = list(principal.allowed_customer_ids or [])
+    if not cids:
+        return ids
+    for cust in db.query(Customer).filter(Customer.id.in_(cids)).all():
+        if cust.default_run_as_credential_id:
+            ids.add(cust.default_run_as_credential_id)
+    for job in db.query(Job).filter(Job.customer_id.in_(cids)).all():
+        if job.run_as_credential_id:
+            ids.add(job.run_as_credential_id)
+        ids.update(job.get_credential_ids_list())
+    return ids
 
 
 @router.get("", response_model=List[CredentialResponse])
@@ -41,6 +73,9 @@ def list_credentials(
     if credential_type:
         q = q.filter(Credential.credential_type == credential_type.lower())
     creds = q.order_by(Credential.name.asc()).all()
+    usable = usable_credential_ids(db, principal)
+    if usable is not None:
+        creds = [c for c in creds if c.id in usable]
     return [_to_cred_resp(c) for c in creds]
 
 
@@ -103,8 +138,22 @@ def update_credential(
             cred.rotated_by = principal.username
 
     if "extra" in updates:
+        # MERGE into the stored settings so an edit never wipes values the form cannot show (e.g. a private key).
+        # A key sent as null is removed.
         raw_extra = updates.pop("extra")
-        cred.encrypted_extra = vault_crypto.encrypt_json(raw_extra) if raw_extra else None
+        if raw_extra is None:
+            cred.encrypted_extra = None
+        else:
+            try:
+                merged = dict(vault_crypto.decrypt_json(cred.encrypted_extra) or {})
+            except Exception:
+                merged = {}
+            for k, v in raw_extra.items():
+                if v is None:
+                    merged.pop(k, None)
+                else:
+                    merged[k] = v
+            cred.encrypted_extra = vault_crypto.encrypt_json(merged) if merged else None
 
     for k, v in updates.items():
         setattr(cred, k, v)

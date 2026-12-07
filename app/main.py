@@ -34,6 +34,7 @@ from app.api.variables import router as variables_router
 from app.api.credentials import router as credentials_router
 from app.api.auth import router as auth_router, agent_router
 from app.api.assistant import router as assistant_router
+from app.api.license import router as license_router
 
 logging.basicConfig(
     level=logging.INFO if not settings.DEBUG else logging.DEBUG,
@@ -95,6 +96,7 @@ app.include_router(credentials_router)
 app.include_router(auth_router)
 app.include_router(agent_router)
 app.include_router(assistant_router)
+app.include_router(license_router)
 
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 app.mount("/static", StaticFiles(directory=static_dir), name="static")

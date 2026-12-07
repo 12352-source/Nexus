@@ -920,6 +920,22 @@ def require_permission(permission: str):
     return _dependency
 
 
+def require_global_permission(permission: str):
+    """Like require_permission, but also refuses principals restricted to specific Client Folders.
+    Used for items shared by every client (queues, holiday calendars, global variables): a client-scoped user
+    may use them in their jobs but not change them."""
+    base = require_permission(permission)
+
+    def _dependency(principal: Principal = Depends(base)) -> Principal:
+        if principal.is_customer_scoped:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: this item is shared by all clients. Users limited to specific Client Folders can use it but not change it.",
+            )
+        return principal
+    return _dependency
+
+
 def log_audit_event(
     db: Session,
     principal: Optional[Principal],

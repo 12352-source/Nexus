@@ -21,6 +21,21 @@ class SystemState(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
+class LicenseKey(Base):
+    """Applied NexusOrchestrator license keys (the key text is stored AES-256-GCM encrypted, like Vault secrets).
+    Only the newest active row counts; older rows are kept as history."""
+    __tablename__ = "license_keys"
+
+    id = Column(Integer, primary_key=True, index=True)
+    encrypted_key = Column(Text, nullable=False)
+    licensee = Column(String(20), nullable=False)
+    edition = Column(String(10), nullable=False)
+    expires_on = Column(String(10), nullable=False)  # YYYY-MM-DD
+    applied_by = Column(String(120), nullable=True)
+    applied_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+
 class User(Base):
     """Scheduler user accounts for Role-Based Access Control (RBAC)."""
     __tablename__ = "users"

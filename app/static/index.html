@@ -56,6 +56,8 @@
     </header>
 
     <!-- Main Container -->
+    <div id="license-banner" role="status" class="hidden px-4 py-2 text-xs font-semibold text-center"></div>
+
     <main id="main-content" tabindex="-1" class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <!-- Active Maintenance / Blackout Window Banner -->
         <div id="active-maintenance-banner" class="hidden bg-amber-950/80 border border-amber-500/70 rounded-xl px-4 py-2.5 text-xs text-amber-200 flex items-center justify-between flex-wrap gap-2 shadow">
@@ -502,6 +504,29 @@
         <!-- ================================================================= -->
         <section id="view-security" class="space-y-6 hidden">
             <h2 class="sr-only">Security and audit</h2>
+            <!-- License -->
+            <div id="license-card" class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-3">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-white flex items-center flex-wrap gap-2">
+                            <span><i aria-hidden="true" class="fa-solid fa-certificate text-amber-400 mr-2"></i> License</span>
+                            <span id="license-state-pill" class="px-2 py-0.5 rounded-full border text-[11px] font-mono bg-slate-900 text-slate-300 border-slate-600">Checking&hellip;</span>
+                        </h3>
+                        <p id="license-message" class="text-xs text-slate-300 mt-1">Loading license status&hellip;</p>
+                    </div>
+                    <button type="button" id="btn-license-apply" onclick="openLicenseModal()" class="hidden px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white text-xs font-semibold shadow items-center">
+                        <i aria-hidden="true" class="fa-solid fa-pen-to-square mr-1.5"></i> Apply / Replace License Key
+                    </button>
+                </div>
+                <dl id="license-details" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-900/60 p-3 rounded-lg border border-slate-700/60">
+                    <div><dt class="text-slate-400">Licensed to</dt><dd id="license-licensee" class="text-slate-100 font-mono">-</dd></div>
+                    <div><dt class="text-slate-400">Edition</dt><dd id="license-edition" class="text-slate-100">-</dd></div>
+                    <div><dt class="text-slate-400">Valid through</dt><dd id="license-expires" class="text-slate-100 font-mono">-</dd></div>
+                    <div><dt class="text-slate-400">Days left</dt><dd id="license-days" class="text-slate-100">-</dd></div>
+                </dl>
+                <p class="text-[11px] text-slate-400">The key is verified with a digital signature, then stored AES-256-GCM encrypted like every Vault secret. Its date is part of the signature, so it cannot be edited.</p>
+            </div>
+
             <!-- Encrypted Credential Vault -->
             <div class="bg-slate-800 border border-slate-700 rounded-2xl p-5 space-y-4">
                 <div class="flex items-center justify-between flex-wrap gap-3 border-b border-slate-700 pb-3">
@@ -572,9 +597,7 @@
                             </select>
                         </div>
                         <div class="flex items-center justify-between gap-2">
-                            <select id="u-form-scope" aria-label="Optional client folder scope" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200" title="Optional Client Folder RBAC Scope">
-                                <option value="">Client Scope: All Client Folders (Unrestricted)</option>
-                            </select>
+                            <div id="u-form-scope" class="flex-1"></div>
                             <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-3.5 py-1.5 font-semibold shrink-0">+ Add User</button>
                         </div>
                     </form>
@@ -598,9 +621,7 @@
                                 <option value="viewer">viewer</option>
                                 <option value="admin">admin</option>
                             </select>
-                            <select id="sso-map-scope" aria-label="Client folder scope" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200" title="Client Folder Scope">
-                                <option value="">All Clients</option>
-                            </select>
+                            <div id="sso-map-scope" class="sm:col-span-2"></div>
                             <button type="submit" class="sm:col-span-1 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg px-2 py-1.5 font-semibold" title="Add Mapping">+</button>
                         </form>
                         <div id="sso-mappings-list-container" class="space-y-1 text-xs"></div>
@@ -1647,13 +1668,32 @@ cd C:\NexusOrchestrator
     <!-- ===================================================================== -->
     <!-- ENCRYPTED CREDENTIAL VAULT MODAL -->
     <!-- ===================================================================== -->
+    <div id="license-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-xl w-full shadow-2xl p-6 space-y-4 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h3 class="text-base font-bold text-white flex items-center"><i aria-hidden="true" class="fa-solid fa-certificate text-amber-400 mr-2"></i> Apply License Key</h3>
+                <button type="button" onclick="closeLicenseModal()" aria-label="Close" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            </div>
+            <form id="license-form" onsubmit="handleApplyLicense(event)" class="space-y-3">
+                <label for="license-key-input" class="block text-slate-300">Paste the license key exactly as issued (it starts with NXO1-):</label>
+                <textarea id="license-key-input" rows="5" required spellcheck="false" autocomplete="off" placeholder="NXO1-ACME-20271231-ENT-..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 font-mono text-[11px] break-all"></textarea>
+                <p id="license-error" role="alert" class="hidden text-rose-300 bg-rose-950/60 border border-rose-800 rounded-lg px-3 py-2"></p>
+                <div class="flex justify-end space-x-2 pt-3 border-t border-slate-700">
+                    <button type="button" onclick="closeLicenseModal()" class="px-4 py-2 rounded-lg bg-slate-700 text-slate-300">Cancel</button>
+                    <button type="submit" id="license-submit" class="px-5 py-2 rounded-lg bg-amber-700 hover:bg-amber-600 text-white font-semibold">Verify &amp; Apply</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div id="credential-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full shadow-2xl p-6 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-700 pb-3">
-                <h3 class="text-base font-bold text-white flex items-center"><i aria-hidden="true" class="fa-solid fa-lock text-emerald-400 mr-2"></i> Store Encrypted Credential</h3>
+                <h3 id="cred-modal-title" class="text-base font-bold text-white flex items-center"><i aria-hidden="true" class="fa-solid fa-lock text-emerald-400 mr-2"></i> <span id="cred-modal-title-text">Store Encrypted Credential</span></h3>
                 <button onclick="closeCredentialModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
             </div>
             <form id="credential-form" onsubmit="handleSaveCredential(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="cred-form-id" value="">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-slate-300 mb-1">Credential Name *</label>
@@ -1661,11 +1701,12 @@ cd C:\NexusOrchestrator
                     </div>
                     <div>
                         <label class="block text-slate-300 mb-1">Credential Type *</label>
-                        <select id="cred-form-type" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                        <select id="cred-form-type" onchange="onCredTypeChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                             <option value="domain_account">Domain Account (Job Run-As)</option>
                             <option value="ftp_sftp">FTP / SFTP Site (WinSCP / PS)</option>
                             <option value="encryption_key">File Encryption Key / Passphrase</option>
                             <option value="generic_secret">Generic User / Password Secret</option>
+                            <option value="smtp_relay">SMTP Mail Relay (job failure alert emails)</option>
                         </select>
                     </div>
                 </div>
@@ -1689,9 +1730,20 @@ cd C:\NexusOrchestrator
                         <input type="number" id="cred-form-port" placeholder="22 or 21" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                     </div>
                 </div>
+                <div id="cred-smtp-block" class="hidden space-y-2 bg-slate-900/60 border border-slate-700 rounded-lg p-3">
+                    <p class="text-slate-300">Name this credential <code>SMTP_RELAY</code> so job-failure alerts use it. Put the mail server in <b>Host</b> and <b>Port</b> above, and the mailbox login in <b>Username</b> and <b>Password</b>.</p>
+                    <div>
+                        <label for="cred-form-smtp-from" class="block text-slate-300 mb-1">Send alerts From address</label>
+                        <input type="text" id="cred-form-smtp-from" placeholder="e.g. nexus-alerts@nelnet.net (the login must be allowed to send as it)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 font-mono">
+                    </div>
+                    <div class="flex flex-wrap gap-x-5 gap-y-1 text-slate-300">
+                        <label class="inline-flex items-center gap-2"><input type="checkbox" id="cred-form-smtp-tls"> Use STARTTLS (port 587)</label>
+                        <label class="inline-flex items-center gap-2"><input type="checkbox" id="cred-form-smtp-ssl"> Use SSL/TLS from the start (port 465)</label>
+                    </div>
+                </div>
                 <div>
-                    <label class="block text-slate-300 mb-1">Password / Secret / Passphrase * (AES/Fernet Encrypted in DB)</label>
-                    <input type="password" id="cred-form-secret" required placeholder="Enter secret value" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
+                    <label id="cred-form-secret-label" for="cred-form-secret" class="block text-slate-300 mb-1">Password / Secret / Passphrase * (AES/Fernet Encrypted in DB)</label>
+                    <input type="password" id="cred-form-secret" required placeholder="Enter secret value" autocomplete="new-password" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
                 </div>
                 <div>
                     <label class="block text-slate-300 mb-1">WinSCP SSH Host Key Fingerprint (Optional)</label>
@@ -1866,5 +1918,29 @@ cd C:\NexusOrchestrator
     </div>
 
     <script src="/static/app.js?v=2.4.0"></script>
+
+    <div id="user-edit-modal" role="dialog" aria-modal="true" aria-labelledby="user-edit-title" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div class="bg-slate-800 border border-slate-600 rounded-2xl w-full max-w-md p-5 space-y-3 text-sm">
+            <h2 id="user-edit-title" class="text-base font-bold text-white">Edit user access</h2>
+            <input type="hidden" id="user-edit-id">
+            <div class="text-slate-300">User: <b id="user-edit-name" class="text-white"></b></div>
+            <label class="block text-xs text-slate-300">Role
+                <select id="user-edit-role" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                    <option value="operator">operator</option><option value="viewer">viewer</option>
+                    <option value="credential_rotator">credential_rotator</option><option value="admin">admin</option>
+                </select>
+            </label>
+            <label class="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="user-edit-active"> Account is active (can sign in)</label>
+            <div class="text-xs text-slate-300">Client folders this user can work with
+                <div id="user-edit-scope" class="mt-1"></div>
+            </div>
+            <p class="text-[11px] text-slate-400">Folder-limited users can do everything in their own folders. Shared items (queues, holiday calendars, global variables) are use-only, and they only see credentials their folders' jobs already use.</p>
+            <div id="user-edit-error" role="alert" class="text-rose-400 text-xs"></div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeUserEditModal()" class="px-3 py-1.5 rounded-lg bg-slate-700 text-slate-200">Cancel</button>
+                <button type="button" id="user-edit-save" onclick="saveUserEdit()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">Save</button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

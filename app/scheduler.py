@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.executor import run_script, RunAsAccount, cancel_live_run, get_live_run_snapshot
 from app.security import vault_crypto
+from app.license_service import automatic_runs_blocked
 
 logger = logging.getLogger("scheduler.engine")
 
@@ -659,10 +660,27 @@ class JobSchedulerEngine:
             ).all()
 
             overdue_threshold = now - timedelta(seconds=max(settings.MISFIRE_THRESHOLD_SECONDS, 60))
+            license_blocked = automatic_runs_blocked()
 
             for job in candidates:
                 next_dt = ensure_utc(job.next_run_at)
                 if not next_dt or next_dt > now:
+                    continue
+
+                # Licensing: no valid key / expired beyond the grace period -> do not start automatic runs
+                if license_blocked:
+                    job.next_run_at = calculate_job_next_run(db, job, from_time=now)
+                    db.add(JobRun(
+                        job_id=job.id,
+                        trigger_type="license_skipped",
+                        status="skipped",
+                        queued_at=now,
+                        started_at=now,
+                        finished_at=now,
+                        duration_seconds=0.0,
+                        error_message="Scheduled execution skipped: NexusOrchestrator license is missing or expired. Apply a valid key under Vault & Access Control > License.",
+                    ))
+                    job.last_status = "skipped"
                     continue
 
                 # Check if customer folder is paused
@@ -746,6 +764,8 @@ class JobSchedulerEngine:
     async def _check_file_triggers(self):
         now = utcnow()
         to_trigger: List[Tuple[int, str]] = []
+        if automatic_runs_blocked():
+            return  # license stopped: leave incoming files untouched; they are picked up once a valid key is applied
 
         with get_db_context() as db:
             enabled_jobs = db.query(Job).filter(Job.is_enabled == True).all()
@@ -937,6 +957,8 @@ class JobSchedulerEngine:
         and notifies the queue dispatcher.
         """
         run_id: Optional[int] = None
+        if trigger_type != "manual" and automatic_runs_blocked():
+            return None  # backstop: covers retries, dependency chains and misfire recovery too
         with get_db_context() as db:
             job = db.query(Job).filter(Job.id == job_id).first()
             if not job:

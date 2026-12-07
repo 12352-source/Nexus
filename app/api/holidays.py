@@ -8,7 +8,7 @@ from app.schemas import (
     HolidayCalendarCreate, HolidayCalendarResponse,
     HolidayDateCreate, HolidayDateResponse
 )
-from app.security import Principal, require_permission, log_audit_event
+from app.security import Principal, require_permission, require_global_permission, log_audit_event
 
 router = APIRouter(prefix="/api/holidays", tags=["Holiday Calendars"])
 
@@ -26,7 +26,7 @@ def list_holiday_calendars(
 def create_holiday_calendar(
     cal_in: HolidayCalendarCreate,
     request: Request,
-    principal: Principal = Depends(require_permission("manage_holidays")),
+    principal: Principal = Depends(require_global_permission("manage_holidays")),
     db: Session = Depends(get_db),
 ):
     if db.query(HolidayCalendar).filter(HolidayCalendar.name == cal_in.name).first():
@@ -50,7 +50,7 @@ def create_holiday_calendar(
 def add_holiday_date(
     calendar_id: int,
     date_in: HolidayDateCreate,
-    principal: Principal = Depends(require_permission("manage_holidays")),
+    principal: Principal = Depends(require_global_permission("manage_holidays")),
     db: Session = Depends(get_db),
 ):
     cal = db.query(HolidayCalendar).filter(HolidayCalendar.id == calendar_id).first()
@@ -69,7 +69,7 @@ def add_holiday_date(
 def remove_holiday_date(
     calendar_id: int,
     date_id: int,
-    principal: Principal = Depends(require_permission("manage_holidays")),
+    principal: Principal = Depends(require_global_permission("manage_holidays")),
     db: Session = Depends(get_db),
 ):
     hd = db.query(HolidayDate).filter(HolidayDate.id == date_id, HolidayDate.calendar_id == calendar_id).first()
@@ -83,7 +83,7 @@ def remove_holiday_date(
 @router.delete("/{calendar_id}", status_code=204)
 def delete_holiday_calendar(
     calendar_id: int,
-    principal: Principal = Depends(require_permission("manage_holidays")),
+    principal: Principal = Depends(require_global_permission("manage_holidays")),
     db: Session = Depends(get_db),
 ):
     cal = db.query(HolidayCalendar).filter(HolidayCalendar.id == calendar_id).first()

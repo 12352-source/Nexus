@@ -6,7 +6,7 @@ from app.database import get_db
 from app.models import BatchQueue
 from app.schemas import BatchQueueCreate, BatchQueueUpdate, BatchQueueResponse
 from app.scheduler import scheduler_engine
-from app.security import Principal, require_permission, log_audit_event
+from app.security import Principal, require_permission, require_global_permission, log_audit_event
 
 router = APIRouter(prefix="/api/queues", tags=["Batch Queues"])
 
@@ -32,7 +32,7 @@ def list_queues(
 def create_queue(
     q_in: BatchQueueCreate,
     request: Request,
-    principal: Principal = Depends(require_permission("manage_queues")),
+    principal: Principal = Depends(require_global_permission("manage_queues")),
     db: Session = Depends(get_db),
 ):
     if db.query(BatchQueue).filter(BatchQueue.name == q_in.name).first():
@@ -56,7 +56,7 @@ def update_queue(
     queue_id: int,
     q_in: BatchQueueUpdate,
     request: Request,
-    principal: Principal = Depends(require_permission("manage_queues")),
+    principal: Principal = Depends(require_global_permission("manage_queues")),
     db: Session = Depends(get_db),
 ):
     q = db.query(BatchQueue).filter(BatchQueue.id == queue_id).first()
@@ -84,7 +84,7 @@ def update_queue(
 def toggle_queue_pause(
     queue_id: int,
     request: Request,
-    principal: Principal = Depends(require_permission("operate")),
+    principal: Principal = Depends(require_global_permission("operate")),
     db: Session = Depends(get_db),
 ):
     q = db.query(BatchQueue).filter(BatchQueue.id == queue_id).first()
@@ -110,7 +110,7 @@ def toggle_queue_pause(
 def delete_queue(
     queue_id: int,
     request: Request,
-    principal: Principal = Depends(require_permission("manage_queues")),
+    principal: Principal = Depends(require_global_permission("manage_queues")),
     db: Session = Depends(get_db),
 ):
     q = db.query(BatchQueue).filter(BatchQueue.id == queue_id).first()

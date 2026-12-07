@@ -397,6 +397,12 @@ def describe_smtp_error(exc: BaseException, smtp_cfg: Dict[str, Any]) -> str:
         return f"{where} did not accept the connection (SMTP {exc.smtp_code}): {_smtp_text(exc.smtp_error)}"
     if isinstance(exc, ssl.SSLError):
         return f"TLS/SSL problem talking to {where}: {exc}. Check the TLS/SSL settings (port 25 normally uses neither)."
+    if isinstance(exc, smtplib.SMTPResponseException) and ("5.7.60" in _smtp_text(exc.smtp_error) or "send as" in _smtp_text(exc.smtp_error).lower()):
+        return (f"The login is not allowed to send as the From address '{smtp_cfg.get('from_addr')}' (SMTP {exc.smtp_code}). "
+                f"Either set the From address to the login's own mailbox, or ask the mail team to grant that login 'Send As' permission.")
+    if isinstance(exc, smtplib.SMTPNotSupportedError):
+        return (f"{where} did not offer a login method. For port 587 turn on 'Use STARTTLS' in the SMTP_RELAY credential "
+                f"(or clear the username if the relay needs no login).")
     if isinstance(exc, smtplib.SMTPException):
         return f"The mail server at {where} reported an error: {exc}"
     if isinstance(exc, OSError):

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import GlobalVariable
 from app.schemas import GlobalVariableCreate, GlobalVariableResponse
-from app.security import Principal, require_permission, log_audit_event
+from app.security import Principal, require_permission, require_global_permission, log_audit_event
 
 router = APIRouter(prefix="/api/variables", tags=["Pre-Setup Global Variables"])
 
@@ -22,7 +22,7 @@ def list_variables(
 @router.post("", response_model=GlobalVariableResponse, status_code=201)
 def upsert_variable(
     var_in: GlobalVariableCreate,
-    principal: Principal = Depends(require_permission("manage_variables")),
+    principal: Principal = Depends(require_global_permission("manage_variables")),
     db: Session = Depends(get_db),
 ):
     clean_key = var_in.key.strip()
@@ -47,7 +47,7 @@ def upsert_variable(
 @router.delete("/{var_id}", status_code=204)
 def delete_variable(
     var_id: int,
-    principal: Principal = Depends(require_permission("manage_variables")),
+    principal: Principal = Depends(require_global_permission("manage_variables")),
     db: Session = Depends(get_db),
 ):
     gv = db.query(GlobalVariable).filter(GlobalVariable.id == var_id).first()
