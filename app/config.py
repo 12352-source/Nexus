@@ -198,6 +198,11 @@ class Settings:
     ASSISTANT_RATE_PER_MINUTE: int = max(1, int(os.getenv("ASSISTANT_RATE_PER_MINUTE", "6")))
     ASSISTANT_DAILY_LIMIT_PER_USER: int = max(1, int(os.getenv("ASSISTANT_DAILY_LIMIT_PER_USER", "100")))
 
+    # "Ask about this failed run" sends the run's output (secrets and obvious PII masked) to the Claude API.
+    # OFF by default: logs can contain customer data, so enable only after your data-handling review.
+    ASSISTANT_SEND_RUN_LOGS: bool = os.getenv("ASSISTANT_SEND_RUN_LOGS", "false").lower() in ("true", "1", "yes")
+    ASSISTANT_RUN_LOG_CHARS: int = max(500, int(os.getenv("ASSISTANT_RUN_LOG_CHARS", "6000")))
+
     @property
     def assistant_configured(self) -> bool:
         return bool(self.ASSISTANT_ENABLED and self.ANTHROPIC_API_KEY)

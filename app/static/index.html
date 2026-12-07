@@ -1772,6 +1772,9 @@ cd C:\NexusOrchestrator
                     <button type="button" id="btn-log-cancel-run" onclick="cancelActiveModalRun()" class="hidden px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold items-center shadow">
                         <i aria-hidden="true" class="fa-solid fa-stop mr-1.5"></i> Stop / Kill Process
                     </button>
+                    <button type="button" id="btn-log-ask-assistant" onclick="askAssistantAboutRun()" title="Sends this run's output (secrets and personal data masked) to the AI help assistant" class="hidden px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold items-center shadow">
+                        <i aria-hidden="true" class="fa-solid fa-comments mr-1.5"></i> Ask about this run
+                    </button>
                     <button onclick="closeLogModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
                 </div>
             </div>

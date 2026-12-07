@@ -47,7 +47,7 @@ DIALOGS = {
     "about-modal": "openAboutModal()",
     "assistant-modal": "openAssistant()",
     "run-prompt-modal": "openRunPromptModal({id:1,name:'x'},[{key:'a',label:'A question'}])",
-    "log-modal": "document.getElementById('log-modal').classList.remove('hidden')",
+    "log-modal": "document.getElementById('btn-log-ask-assistant').classList.remove('hidden');document.getElementById('log-modal').classList.remove('hidden')",
 }
 AXE_TAGS = "['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice']"
 AXE_JS = (
@@ -300,7 +300,8 @@ def main():
         env = dict(os.environ, PORT=str(port), HOST="127.0.0.1", AUTH_REQUIRED="false",
                    DATABASE_URL="sqlite:///" + (tmp / "a11y.db").as_posix(), PYTHONIOENCODING="utf-8",
                    # dummy key only so the Help Assistant launcher is shown and scanned; no API call is ever made
-                   ANTHROPIC_API_KEY="a11y-test-key-not-used", ASSISTANT_ENABLED="true")
+                   ANTHROPIC_API_KEY="a11y-test-key-not-used", ASSISTANT_ENABLED="true",
+                   ASSISTANT_SEND_RUN_LOGS="true")
         for k in ("AUTH_SECRET_KEY", "AGENT_MODE_ENABLED", "CORS_ALLOWED_ORIGINS"):
             env.pop(k, None)
         log = open(tmp / "server.log", "w", encoding="utf-8")

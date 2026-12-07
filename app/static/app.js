@@ -1209,6 +1209,12 @@ function applyRunModalPayload(run, isStreaming = false) {
         liveInd.classList.toggle('hidden', !active);
         liveInd.classList.toggle('inline-flex', active);
     }
+    const askBtn = document.getElementById('btn-log-ask-assistant');
+    if (askBtn) {
+        const showAsk = assistantRunLogsEnabled && !active && st !== 'success';
+        askBtn.classList.toggle('hidden', !showAsk);
+        askBtn.classList.toggle('inline-flex', showAsk);
+    }
     if (cancelBtn) {
         cancelBtn.classList.toggle('hidden', !active);
         cancelBtn.classList.toggle('inline-flex', active);
@@ -3997,12 +4003,14 @@ document.addEventListener('DOMContentLoaded', setupDialogs);
 // ---------------------------------------------------------------------------------------------------------
 let assistantConversationId = null;
 let assistantBusy = false;
+let assistantRunLogsEnabled = false;
 
 async function initAssistant() {
     try {
         const res = await apiFetch('/api/assistant/status');
         if (!res.ok) return;
         const data = await res.json();
+        assistantRunLogsEnabled = !!data.run_logs_enabled;
         if (data.enabled) document.getElementById('assistant-launcher')?.classList.remove('hidden');
     } catch (e) { /* assistant simply stays hidden */ }
 }
@@ -4088,30 +4096,22 @@ function appendAssistantMessage(role, text) {
     return wrap;
 }
 
-async function sendAssistantMessage(event) {
-    if (event) event.preventDefault();
-    if (assistantBusy) return false;
+async function assistantRequest(url, payload, userText) {
     const input = document.getElementById('assistant-input');
     const sendBtn = document.getElementById('assistant-send');
-    const text = input.value.trim();
-    if (!text) return false;
     assistantBusy = true;
     sendBtn.disabled = true;
-    input.value = '';
-    appendAssistantMessage('user', text);
-    const pending = appendAssistantMessage('assistant', 'Thinking\u2026');
+    appendAssistantMessage('user', userText);
+    const pending = appendAssistantMessage('assistant', 'Thinking…');
     try {
-        const res = await apiFetch('/api/assistant/chat', {
-            method: 'POST',
-            body: JSON.stringify({ message: text, conversation_id: assistantConversationId }),
-        });
+        const res = await apiFetch(url, { method: 'POST', body: payload ? JSON.stringify(payload) : undefined });
         let data = {};
         try { data = await res.json(); } catch (e) { /* non-JSON error body */ }
         pending.remove();
         if (res.ok) {
             assistantConversationId = data.conversation_id;
             appendAssistantMessage('assistant', data.reply);
-        } else if (res.status === 401 || res.status === 403) {
+        } else if (res.status === 401) {
             appendAssistantMessage('assistant', 'Please sign in to use the help assistant.');
         } else {
             appendAssistantMessage('assistant', typeof data.detail === 'string' ? data.detail : 'Sorry, something went wrong. Please try again.');
@@ -4124,7 +4124,30 @@ async function sendAssistantMessage(event) {
         sendBtn.disabled = false;
         input.focus();
     }
+}
+
+async function sendAssistantMessage(event) {
+    if (event) event.preventDefault();
+    if (assistantBusy) return false;
+    const input = document.getElementById('assistant-input');
+    const text = input.value.trim();
+    if (!text) return false;
+    input.value = '';
+    await assistantRequest('/api/assistant/chat', { message: text, conversation_id: assistantConversationId }, text);
     return false;
+}
+
+// "Ask about this run": only the run id is sent. The server reads the log from the database (applying the same
+// Client Folder access check as viewing it), masks secrets/PII, and starts a fresh conversation.
+async function askAssistantAboutRun() {
+    const runId = activeLogRunId;
+    if (!runId || assistantBusy) return;
+    closeLogModal();
+    setTimeout(async () => {
+        newAssistantChat();
+        await assistantRequest('/api/assistant/explain-run/' + encodeURIComponent(runId), null,
+            `Why did run #${runId} fail? (Its output, with secrets and personal data masked, was shared with the assistant.)`);
+    }, 80);
 }
 
 document.addEventListener('keydown', (e) => {

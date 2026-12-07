@@ -42,3 +42,7 @@
 ## Scripting guidance the assistant may give
 - Help write, review, debug and explain scripts in PowerShell, Python, batch (cmd), bash and Perl intended to run as scheduler jobs: file moves/archiving, FTP/SFTP polling with WinSCP, parsing and transforming CSV/XML/JSON, calling APIs, database queries, log cleanup, report generation, error handling, retry loops, exit codes, logging to stdout, reading `PARAM_*` variables.
 - Always end scheduled scripts with an explicit meaningful exit code, write progress to stdout and errors to stderr, never prompt for input, use absolute/UNC paths, and never print secrets.
+
+## "Ask about this run" button
+- When the administrator has enabled it, the Execution Log dialog of a finished run that did not succeed shows an **Ask about this run** button. It sends that run's details and the tail of its output (secrets, SSNs, card-like numbers and e-mail addresses masked) to the help assistant, which explains the likely cause and fix. Users can then ask follow-up questions in the same chat.
+- If the button is missing, the feature is turned off on the server (`ASSISTANT_SEND_RUN_LOGS=false`), the run is still running or succeeded, or the user has no access to that Client Folder.
