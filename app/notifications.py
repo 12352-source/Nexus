@@ -5,6 +5,7 @@ import html
 import logging
 import re
 import smtplib
+import socket
 import ssl
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
@@ -373,6 +374,40 @@ def _build_sms_text(
     return text[:300]
 
 
+def describe_smtp_error(exc: BaseException, smtp_cfg: Dict[str, Any]) -> str:
+    """Plain-English reason an SMTP send failed. Never includes the password."""
+    host = smtp_cfg.get("host") or "(no host)"
+    port = smtp_cfg.get("port")
+    where = f"{host}:{port}"
+    if isinstance(exc, socket.gaierror):
+        return (f"Could not look up the mail server name '{host}' (DNS lookup failed). Check the spelling of the host in the "
+                f"SMTP_RELAY credential / SMTP_HOST, and that this server can resolve it. Using the relay's IP address also works.")
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return f"Timed out connecting to {where}. A firewall may be blocking port {port} from this server, or the relay is not responding."
+    if isinstance(exc, ConnectionRefusedError):
+        return f"{where} refused the connection. Check the port number and that the relay accepts connections from this server."
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return f"{where} rejected the username/password (SMTP {exc.smtp_code}). Check the SMTP_RELAY credential, or clear the username if the relay needs no login."
+    if isinstance(exc, smtplib.SMTPSenderRefused):
+        return f"The relay refused the From address '{smtp_cfg.get('from_addr')}' (SMTP {exc.smtp_code}): {_smtp_text(exc.smtp_error)}"
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        reasons = "; ".join(f"{addr}: {_smtp_text(err[1])}" for addr, err in exc.recipients.items())
+        return f"The relay refused the recipient address(es): {reasons}. Relays often only accept mail for approved domains, or only from approved sender servers."
+    if isinstance(exc, smtplib.SMTPConnectError):
+        return f"{where} did not accept the connection (SMTP {exc.smtp_code}): {_smtp_text(exc.smtp_error)}"
+    if isinstance(exc, ssl.SSLError):
+        return f"TLS/SSL problem talking to {where}: {exc}. Check the TLS/SSL settings (port 25 normally uses neither)."
+    if isinstance(exc, smtplib.SMTPException):
+        return f"The mail server at {where} reported an error: {exc}"
+    if isinstance(exc, OSError):
+        return f"Network error connecting to {where}: {exc}"
+    return f"Unexpected error sending mail via {where}: {type(exc).__name__}: {exc}"
+
+
+def _smtp_text(value: Any) -> str:
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value)
+
+
 def _send_smtp_sync(msg: EmailMessage, smtp_cfg: Dict[str, Any]) -> None:
     host = smtp_cfg["host"]
     port = int(smtp_cfg["port"])
@@ -573,7 +608,7 @@ async def notify_job_error_async(job_id: int, run_record_id: int) -> Dict[str, A
             _record_notification_audit("JOB_ERROR_EMAIL_SENT", job_name, detail)
             return {"sent": True, "skipped": False, "recipients": email_recipients, "source": email_source, "detail": detail}
         except Exception as exc:
-            detail = f"Failed sending error alert email for run #{run_record_id} to {', '.join(email_recipients)} (source={email_source}): {exc}"
+            detail = f"Failed sending error alert email for run #{run_record_id} to {', '.join(email_recipients)} (source={email_source}): {describe_smtp_error(exc, smtp_cfg)}"
             logger.error(detail)
             _record_notification_audit("JOB_ERROR_EMAIL_FAILED", job_name, detail)
             return {"sent": False, "skipped": False, "error": str(exc), "recipients": email_recipients, "source": email_source, "detail": detail}
@@ -658,7 +693,13 @@ async def send_test_alert_email_for_job(job_id: int) -> Dict[str, Any]:
             "detail": f"Routing verified -> {', '.join(recipients)} (source: {source}). Set SMTP_HOST in .env (or create Vault credential 'SMTP_RELAY') to deliver live emails.",
         }
 
-    await asyncio.to_thread(_send_smtp_sync, msg, smtp_cfg)
+    try:
+        await asyncio.to_thread(_send_smtp_sync, msg, smtp_cfg)
+    except Exception as exc:
+        detail = f"Test email to {', '.join(recipients)} was NOT delivered: {describe_smtp_error(exc, smtp_cfg)}"
+        logger.error(detail)
+        _record_notification_audit("JOB_TEST_EMAIL_FAILED", job_name, detail)
+        return {"sent": False, "skipped": False, "reason": "smtp_error", "recipients": recipients, "source": source, "detail": detail}
     detail = f"Sent test alert email to {', '.join(recipients)} (source={source})"
     _record_notification_audit("JOB_TEST_EMAIL_SENT", job_name, detail)
     return {"sent": True, "skipped": False, "recipients": recipients, "source": source, "detail": detail}

@@ -2317,13 +2317,19 @@ function onJobCustomerChange() {
     }
 }
 
+// Server errors can come back as plain text (e.g. "Internal Server Error"); never let that surface as a JSON SyntaxError.
+async function readJsonOrText(res) {
+    const text = await res.text();
+    try { return JSON.parse(text); } catch (e) { return { detail: text ? text.slice(0, 300) : res.statusText }; }
+}
+
 async function testJobAlertEmail(jobId) {
     const job = allJobs.find(j => j.id === jobId);
     if (!job) return;
     if (!confirm(`Verify error email routing (and send a test alert if SMTP is configured) for job "${job.name}"?`)) return;
     try {
         const res = await apiFetch(`/api/jobs/${jobId}/test-alert-email`, { method: 'POST' });
-        const data = await res.json();
+        const data = await readJsonOrText(res);
         if (!res.ok) {
             alert('Test email error: ' + (data.detail || res.statusText));
             return;
@@ -2332,7 +2338,7 @@ async function testJobAlertEmail(jobId) {
             `Error Alert Email Check — ${job.name}\n\n` +
             `• Resolved Recipient(s): ${(data.recipients || []).join(', ') || 'None'}\n` +
             `• Routing Source: ${data.source === 'job' ? 'Job-Level Email (Override)' : (data.source === 'client' ? 'Client-Level Fallback Email' : (data.source || 'None'))}\n` +
-            `• SMTP Delivered: ${data.sent ? 'YES' : 'Skipped (SMTP_HOST not set yet)'}\n\n` +
+            `• SMTP Delivered: ${data.sent ? 'YES' : (data.reason === 'smtp_error' ? 'NO — the mail server could not be reached or refused the message' : 'Skipped (SMTP_HOST not set yet)')}\n\n` +
             `${data.detail || ''}`
         );
     } catch (e) {
@@ -2346,7 +2352,7 @@ async function testJobAlertSms(jobId) {
     if (!confirm(`Verify error SMS text routing (and send a test SMS if SMS provider is configured) for job "${job.name}"?`)) return;
     try {
         const res = await apiFetch(`/api/jobs/${jobId}/test-alert-sms`, { method: 'POST' });
-        const data = await res.json();
+        const data = await readJsonOrText(res);
         if (!res.ok) {
             alert('Test SMS error: ' + (data.detail || res.statusText));
             return;

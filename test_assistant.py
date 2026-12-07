@@ -294,9 +294,64 @@ def test_run_prompt_and_explain_endpoint():
     settings.ANTHROPIC_API_KEY = ""
 
 
+def test_smtp_error_messages():
+    import smtplib, socket, ssl
+    from app import notifications as N
+    cfg = {"host": "smtp.nelnet.net", "port": 25, "from_addr": "nexus-alerts@nelnet.net", "password": "SuperSecret1"}
+    cases = [
+        (socket.gaierror(11001, "getaddrinfo failed"), "look up the mail server name 'smtp.nelnet.net'"),
+        (socket.timeout("timed out"), "Timed out connecting to smtp.nelnet.net:25"),
+        (ConnectionRefusedError(), "refused the connection"),
+        (smtplib.SMTPAuthenticationError(535, b"bad creds"), "rejected the username/password"),
+        (smtplib.SMTPSenderRefused(550, b"not allowed", "x@y"), "refused the From address 'nexus-alerts@nelnet.net'"),
+        (smtplib.SMTPRecipientsRefused({"a@b.com": (550, b"relay denied")}), "a@b.com: relay denied"),
+        (smtplib.SMTPConnectError(421, b"busy"), "did not accept the connection"),
+        (ssl.SSLError("bad"), "TLS/SSL problem"),
+        (RuntimeError("weird"), "Unexpected error"),
+    ]
+    for exc, expect in cases:
+        msg_ = N.describe_smtp_error(exc, cfg)
+        check(f"smtp error text: {type(exc).__name__}", expect in msg_ and "SuperSecret1" not in msg_, msg_)
+
+
+def test_email_test_endpoint_reports_dns_failure():
+    """The test-email path must return a readable result (not raise) when the relay name cannot be resolved."""
+    import asyncio as _a
+    from app import notifications as N
+    from types import SimpleNamespace as NS
+    orig = N._send_smtp_sync
+    def boom(msg_, cfg_): raise __import__("socket").gaierror(11001, "getaddrinfo failed")
+    N._send_smtp_sync = boom
+    try:
+        import app.models as M
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from sqlalchemy.pool import StaticPool
+        from app.database import Base
+        import contextlib
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(engine)
+        Sess = sessionmaker(bind=engine)
+        db = Sess()
+        j = M.Job(name="t", script_type="powershell", schedule_type="manual", alert_email="me@nelnet.net")
+        db.add(j); db.commit()
+        db.add(M.Credential(name="SMTP_RELAY", credential_type="generic_secret", host="smtp.nelnet.net", port=25, encrypted_secret="")); db.commit()
+        @contextlib.contextmanager
+        def ctx():
+            yield db
+        N.get_db_context = ctx
+        N._record_notification_audit = lambda *a, **k: None
+        N.settings.SMTP_HOST = ""
+        out = _a.run(N.send_test_alert_email_for_job(j.id))
+        check("test email returns smtp_error result instead of raising", out.get("reason") == "smtp_error" and out["sent"] is False, out)
+        check("result explains the DNS problem", "look up the mail server name 'smtp.nelnet.net'" in out.get("detail", ""), out)
+    finally:
+        N._send_smtp_sync = orig
+
+
 if __name__ == "__main__":
     for t in (test_redaction, test_on_topic_flow, test_off_topic_never_reaches_answer_model, test_fail_closed,
-              test_canary_and_refusal, test_isolation_and_limits, test_history_cap, test_real_sdk_request_shape, test_router, test_run_prompt_and_explain_endpoint):
+              test_canary_and_refusal, test_isolation_and_limits, test_history_cap, test_real_sdk_request_shape, test_router, test_run_prompt_and_explain_endpoint, test_smtp_error_messages, test_email_test_endpoint_reports_dns_failure):
         t()
     print(f"\n{len(FAILS)} failure(s)" if FAILS else "\nAll assistant tests passed.")
     sys.exit(1 if FAILS else 0)
