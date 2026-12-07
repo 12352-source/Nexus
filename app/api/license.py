@@ -26,6 +26,7 @@ def _status_payload(db: Session) -> dict:
         "licensee": lic.licensee if lic else None,
         "edition": lic.edition_name if lic else None,
         "expires_on": lic.expires_on.isoformat() if lic else None,
+        "perpetual": bool(lic and lic.perpetual),
         "days_left": st.days_left,
         "grace_ends_on": st.grace_ends_on.isoformat() if st.grace_ends_on else None,
         "enforced": settings.LICENSE_ENFORCEMENT,

@@ -31,6 +31,14 @@ def rejects(key, fragment, name):
         check(name, fragment.lower() in str(e).lower(), str(e))
 
 
+def rejects_forge(key, parse):
+    try:
+        parse(key.replace("20271231", "99991231", 1))
+        return False
+    except L.LicenseError:
+        return True
+
+
 def main():
     # Use the real vendor key when present (proves the key shipped in the app matches), else a throwaway pair.
     kf = ROOT / "license_private.key"

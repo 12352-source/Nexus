@@ -4264,8 +4264,8 @@ function renderLicense(lic) {
         if (lic.licensee) {
             document.getElementById('license-licensee').textContent = lic.licensee;
             document.getElementById('license-edition').textContent = lic.edition || '-';
-            document.getElementById('license-expires').textContent = lic.expires_on || '-';
-            document.getElementById('license-days').textContent = lic.days_left >= 0 ? lic.days_left + ' day(s)' : 'Expired ' + Math.abs(lic.days_left) + ' day(s) ago';
+            document.getElementById('license-expires').textContent = lic.perpetual ? 'Never expires' : (lic.expires_on || '-');
+            document.getElementById('license-days').textContent = lic.perpetual ? '-' : lic.days_left >= 0 ? lic.days_left + ' day(s)' : 'Expired ' + Math.abs(lic.days_left) + ' day(s) ago';
         }
         const canApply = (currentUser.permissions || []).includes('manage_credentials');
         const btn = document.getElementById('btn-license-apply');

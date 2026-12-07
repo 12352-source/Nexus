@@ -37,6 +37,8 @@ WEIGHTS = (1, 3, 5, 7, 9)  # odd weights: any single wrong character always chan
 VERSION = "NXO1"
 EDITIONS = {"STD": "Standard", "ENT": "Enterprise"}
 
+NEVER_EXPIRES = date(9999, 12, 31)  # reserved date: a perpetual license (still signed like any other date)
+
 WARN_DAYS = 30    # banner starts this many days before expiry
 GRACE_DAYS = 14   # after expiry, jobs keep starting for this long (red banner), then automatic runs stop
 
@@ -50,6 +52,10 @@ class License:
     licensee: str
     edition: str
     expires_on: date
+
+    @property
+    def perpetual(self) -> bool:
+        return self.expires_on == NEVER_EXPIRES
 
     @property
     def edition_name(self) -> str:
@@ -146,6 +152,8 @@ def evaluate(lic: Optional[License], today: Optional[date] = None) -> LicenseSta
     today = today or date.today()
     if lic is None:
         return LicenseStatus("none", None, None, None, "No license key has been applied. Ask your vendor for a key and apply it under Vault & Access Control, License.")
+    if lic.perpetual:
+        return LicenseStatus("valid", lic, None, None, f"Licensed to {lic.licensee} ({lic.edition_name}). This license never expires.")
     days_left = (lic.expires_on - today).days
     grace_end = lic.expires_on + timedelta(days=GRACE_DAYS)
     if days_left > WARN_DAYS:
