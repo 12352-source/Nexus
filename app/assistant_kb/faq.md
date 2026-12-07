@@ -36,6 +36,24 @@ Every job enforces automatic **Execution Log Retention** across two dimensions�
 
 • **SLA Watchdogs:** Set Long-Running SLA Warning (Sec) to receive an Email/SMS alert when a job runs longer than expected **without killing it**, and/or set Daily SLA Completion Deadline (HH:MM) (e.g. `06:30`) to alert if no `SUCCESS` run has finished by that time on an allowed business day.
 
+## [scheduling] Can I build a job flow, so one job runs after another finishes (job chaining / dependencies)?
+
+Yes. NexusOrchestrator supports **job flows** (also called job chains, dependencies or workflows) with **On Success** and **On Failure** links:
+
+1. Open the **upstream** job (the one that runs first) and click **Edit**.
+
+2. Find the **Multi-Step Workflow Chains (DAG) & SLA Watchdog Alerts** section.
+
+3. Under **On-Success Workflow Chain**, check the jobs to start automatically when this job exits with code `0` (e.g. SFTP Poll → Import → Archive).
+
+4. Under **On-Failure Workflow Chain**, check the cleanup or recovery jobs to start if this job fails or times out (after its retries are used up).
+
+5. Save. Repeat on the next job to extend the flow (A → B → C). Downstream jobs can also have their own schedule, or be set to manual so they run only as part of the flow.
+
+**What downstream jobs receive:** the upstream job's id, name, run id and final status (`success`, `failed` or `timeout`), plus the triggering file if there was one, as `PARAM_UPSTREAM_JOB_ID`, `PARAM_UPSTREAM_JOB_NAME`, `PARAM_UPSTREAM_RUN_ID`, `PARAM_UPSTREAM_STATUS` and `PARAM_UPSTREAM_FILE` (PowerShell: `$env:PARAM_UPSTREAM_JOB_NAME`).
+
+**Good to know:** saving a job is rejected if the chain would loop back on itself (A → B → A) or points to a job that does not exist. Each job lists its own downstream jobs; there is no single screen that draws the whole flow, so keep a note of your chains. A downstream job is skipped if it is paused/disabled or its Client Folder is paused, a run you cancel by hand triggers nothing, and each downstream job still goes through its own Batch Queue.
+
 ## [operations] Can I watch live console output, kill a stuck job, schedule Maintenance Blackouts, or sign in with Active Directory?
 
 Yes—all four are built into v2.3.0:

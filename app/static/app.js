@@ -3506,6 +3506,19 @@ const FAQ_ITEMS = [
         &bull; <b>SLA Watchdogs:</b> Set <i>Long-Running SLA Warning (Sec)</i> to receive an Email/SMS alert when a job runs longer than expected <b>without killing it</b>, and/or set <i>Daily SLA Completion Deadline (HH:MM)</i> (e.g. <code>06:30</code>) to alert if no <code>SUCCESS</code> run has finished by that time on an allowed business day.`
     },
     {
+        id: 'faq-job-flow-chaining',
+        category: 'scheduling',
+        question: 'Can I build a job flow, so one job runs after another finishes (job chaining / dependencies)?',
+        answer: `Yes. NexusOrchestrator supports <b>job flows</b> (also called job chains, dependencies or workflows) with <b>On Success</b> and <b>On Failure</b> links:<br/>
+        1. Open the <b>upstream</b> job (the one that runs first) and click <b>Edit</b>.<br/>
+        2. Find the <b>Multi-Step Workflow Chains (DAG) &amp; SLA Watchdog Alerts</b> section.<br/>
+        3. Under <b>On-Success Workflow Chain</b>, check the jobs to start automatically when this job exits with code <code>0</code> (e.g. <i>SFTP Poll &rarr; Import &rarr; Archive</i>).<br/>
+        4. Under <b>On-Failure Workflow Chain</b>, check the cleanup or recovery jobs to start if this job fails or times out (after its retries are used up).<br/>
+        5. Save. Repeat on the next job to extend the flow (A &rarr; B &rarr; C). Downstream jobs can also have their own schedule, or be set to manual so they run only as part of the flow.<br/>
+        <b>What downstream jobs receive:</b> the upstream job's id, name, run id and final status (<code>success</code>, <code>failed</code> or <code>timeout</code>), plus the triggering file if there was one, as <code>PARAM_UPSTREAM_JOB_ID</code>, <code>PARAM_UPSTREAM_JOB_NAME</code>, <code>PARAM_UPSTREAM_RUN_ID</code>, <code>PARAM_UPSTREAM_STATUS</code> and <code>PARAM_UPSTREAM_FILE</code> (PowerShell: <code>$env:PARAM_UPSTREAM_JOB_NAME</code>).<br/>
+        <b>Good to know:</b> saving a job is rejected if the chain would loop back on itself (A &rarr; B &rarr; A) or points to a job that does not exist. Each job lists its own downstream jobs; there is no single screen that draws the whole flow, so keep a note of your chains. A downstream job is skipped if it is paused/disabled or its Client Folder is paused, a run you cancel by hand triggers nothing, and each downstream job still goes through its own Batch Queue.`
+    },
+    {
         id: 'faq-live-stream-blackout-sso',
         category: 'operations',
         question: 'Can I watch live console output, kill a stuck job, schedule Maintenance Blackouts, or sign in with Active Directory?',
