@@ -45,6 +45,7 @@ DIALOGS = {
     "credential-modal": "openCredentialModal()",
     "auth-modal": "openAuthModal()",
     "about-modal": "openAboutModal()",
+    "assistant-modal": "openAssistant()",
     "run-prompt-modal": "openRunPromptModal({id:1,name:'x'},[{key:'a',label:'A question'}])",
     "log-modal": "document.getElementById('log-modal').classList.remove('hidden')",
 }
@@ -297,7 +298,9 @@ def main():
         shutil.copy(ROOT / "run.py", site / "run.py")
         port, dbg = free_port(), free_port()
         env = dict(os.environ, PORT=str(port), HOST="127.0.0.1", AUTH_REQUIRED="false",
-                   DATABASE_URL="sqlite:///" + (tmp / "a11y.db").as_posix(), PYTHONIOENCODING="utf-8")
+                   DATABASE_URL="sqlite:///" + (tmp / "a11y.db").as_posix(), PYTHONIOENCODING="utf-8",
+                   # dummy key only so the Help Assistant launcher is shown and scanned; no API call is ever made
+                   ANTHROPIC_API_KEY="a11y-test-key-not-used", ASSISTANT_ENABLED="true")
         for k in ("AUTH_SECRET_KEY", "AGENT_MODE_ENABLED", "CORS_ALLOWED_ORIGINS"):
             env.pop(k, None)
         log = open(tmp / "server.log", "w", encoding="utf-8")

@@ -96,6 +96,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await refreshAuthSession();
     await loadReferenceData();
     await checkStatus();
+    initAssistant();
     await loadJobs();
     await loadRuns();
 
@@ -3988,3 +3989,147 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('DOMContentLoaded', setupDialogs);
+
+
+// ---------------------------------------------------------------------------------------------------------
+// Help Assistant (server enforces scope; see app/assistant.py). Replies are rendered with DOM APIs only
+// (never innerHTML), so model output cannot inject markup.
+// ---------------------------------------------------------------------------------------------------------
+let assistantConversationId = null;
+let assistantBusy = false;
+
+async function initAssistant() {
+    try {
+        const res = await apiFetch('/api/assistant/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.enabled) document.getElementById('assistant-launcher')?.classList.remove('hidden');
+    } catch (e) { /* assistant simply stays hidden */ }
+}
+
+function openAssistant() {
+    document.getElementById('assistant-modal')?.classList.remove('hidden');
+    const log = document.getElementById('assistant-log');
+    if (log && !log.children.length) {
+        appendAssistantMessage('assistant', 'Hi! Ask me how to do something in NexusOrchestrator, why a job failed, or for help with a PowerShell, Python, batch, bash or Perl script.');
+    }
+}
+
+function closeAssistant() {
+    document.getElementById('assistant-modal')?.classList.add('hidden');
+}
+
+function newAssistantChat() {
+    if (assistantConversationId) {
+        apiFetch('/api/assistant/conversations/' + encodeURIComponent(assistantConversationId), { method: 'DELETE' }).catch(() => {});
+    }
+    assistantConversationId = null;
+    const log = document.getElementById('assistant-log');
+    if (log) log.replaceChildren();
+    openAssistant();
+    document.getElementById('assistant-input')?.focus();
+}
+
+function renderAssistantInline(parent, text) {
+    text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).forEach(part => {
+        if (!part) return;
+        if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
+            const c = document.createElement('code');
+            c.className = 'px-1 rounded bg-slate-900 text-indigo-200';
+            c.textContent = part.slice(1, -1);
+            parent.appendChild(c);
+        } else if (part.length > 4 && part.startsWith('**') && part.endsWith('**')) {
+            const b = document.createElement('strong');
+            b.textContent = part.slice(2, -2);
+            parent.appendChild(b);
+        } else {
+            parent.appendChild(document.createTextNode(part));
+        }
+    });
+}
+
+function renderAssistantText(container, text) {
+    text.split(/```/).forEach((chunk, i) => {
+        if (i % 2 === 1) {
+            const pre = document.createElement('pre');
+            pre.className = 'bg-slate-900 border border-slate-700 rounded-lg p-2 overflow-x-auto text-[11px] text-slate-100 whitespace-pre';
+            pre.tabIndex = 0;
+            pre.setAttribute('aria-label', 'Code sample');
+            pre.textContent = chunk.replace(/^[A-Za-z0-9_+-]*\n/, '').replace(/\n$/, '');
+            container.appendChild(pre);
+        } else {
+            chunk.split(/\n{2,}/).forEach(par => {
+                if (!par.trim()) return;
+                const p = document.createElement('p');
+                p.className = 'whitespace-pre-wrap';
+                renderAssistantInline(p, par.trim());
+                container.appendChild(p);
+            });
+        }
+    });
+}
+
+function appendAssistantMessage(role, text) {
+    const log = document.getElementById('assistant-log');
+    const wrap = document.createElement('div');
+    const mine = role === 'user';
+    wrap.className = 'flex ' + (mine ? 'justify-end' : 'justify-start');
+    const bubble = document.createElement('div');
+    bubble.className = 'max-w-[90%] rounded-xl px-3 py-2 space-y-2 ' + (mine ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-100');
+    const who = document.createElement('span');
+    who.className = 'sr-only';
+    who.textContent = mine ? 'You said: ' : 'Assistant said: ';
+    bubble.appendChild(who);
+    if (mine) { const p = document.createElement('p'); p.className = 'whitespace-pre-wrap'; p.textContent = text; bubble.appendChild(p); }
+    else renderAssistantText(bubble, text);
+    wrap.appendChild(bubble);
+    log.appendChild(wrap);
+    log.scrollTop = log.scrollHeight;
+    return wrap;
+}
+
+async function sendAssistantMessage(event) {
+    if (event) event.preventDefault();
+    if (assistantBusy) return false;
+    const input = document.getElementById('assistant-input');
+    const sendBtn = document.getElementById('assistant-send');
+    const text = input.value.trim();
+    if (!text) return false;
+    assistantBusy = true;
+    sendBtn.disabled = true;
+    input.value = '';
+    appendAssistantMessage('user', text);
+    const pending = appendAssistantMessage('assistant', 'Thinking\u2026');
+    try {
+        const res = await apiFetch('/api/assistant/chat', {
+            method: 'POST',
+            body: JSON.stringify({ message: text, conversation_id: assistantConversationId }),
+        });
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* non-JSON error body */ }
+        pending.remove();
+        if (res.ok) {
+            assistantConversationId = data.conversation_id;
+            appendAssistantMessage('assistant', data.reply);
+        } else if (res.status === 401 || res.status === 403) {
+            appendAssistantMessage('assistant', 'Please sign in to use the help assistant.');
+        } else {
+            appendAssistantMessage('assistant', typeof data.detail === 'string' ? data.detail : 'Sorry, something went wrong. Please try again.');
+        }
+    } catch (e) {
+        pending.remove();
+        appendAssistantMessage('assistant', 'Could not reach the server. Please try again.');
+    } finally {
+        assistantBusy = false;
+        sendBtn.disabled = false;
+        input.focus();
+    }
+    return false;
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.id === 'assistant-input') {
+        e.preventDefault();
+        sendAssistantMessage();
+    }
+});

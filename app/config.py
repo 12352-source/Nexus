@@ -187,6 +187,21 @@ class Settings:
     SMS_FALLBACK_TO: str = os.getenv("SMS_FALLBACK_TO", "").strip()
     SMS_TIMEOUT_SECONDS: int = int(os.getenv("SMS_TIMEOUT_SECONDS", "15"))
 
+    # In-app help assistant (Claude). Off until ANTHROPIC_API_KEY is set. See app/assistant.py.
+    ASSISTANT_ENABLED: bool = os.getenv("ASSISTANT_ENABLED", "true").lower() in ("true", "1", "yes")
+    ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    ASSISTANT_MODEL: str = os.getenv("ASSISTANT_MODEL", "claude-opus-5-5").strip()
+    # Small/cheap model that decides whether a question is on-topic BEFORE the answering model sees it.
+    ASSISTANT_GATE_MODEL: str = os.getenv("ASSISTANT_GATE_MODEL", "claude-haiku-5-5").strip()
+    ASSISTANT_MAX_MESSAGE_CHARS: int = max(100, int(os.getenv("ASSISTANT_MAX_MESSAGE_CHARS", "6000")))
+    ASSISTANT_MAX_TURNS: int = max(2, int(os.getenv("ASSISTANT_MAX_TURNS", "12")))
+    ASSISTANT_RATE_PER_MINUTE: int = max(1, int(os.getenv("ASSISTANT_RATE_PER_MINUTE", "6")))
+    ASSISTANT_DAILY_LIMIT_PER_USER: int = max(1, int(os.getenv("ASSISTANT_DAILY_LIMIT_PER_USER", "100")))
+
+    @property
+    def assistant_configured(self) -> bool:
+        return bool(self.ASSISTANT_ENABLED and self.ANTHROPIC_API_KEY)
+
     @property
     def agent_endpoint_enabled(self) -> bool:
         return bool(self.AGENT_MODE_ENABLED and self.AGENT_SHARED_SECRET)

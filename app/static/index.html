@@ -1836,6 +1836,32 @@ cd C:\NexusOrchestrator
         </div>
     </div>
 
+    <!-- Help Assistant launcher (shown only when the server has the assistant configured) -->
+    <button type="button" id="assistant-launcher" onclick="openAssistant()" class="hidden fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg flex items-center gap-2">
+        <i aria-hidden="true" class="fa-solid fa-comments"></i> Ask the Help Assistant
+    </button>
+
+    <div id="assistant-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-end justify-end p-4 sm:p-6">
+        <div class="bg-slate-800 border border-indigo-500/50 rounded-2xl w-full max-w-lg h-[75vh] max-h-[640px] flex flex-col shadow-2xl text-xs">
+            <div class="flex items-center justify-between border-b border-slate-700 px-4 py-3">
+                <div>
+                    <h3 class="text-sm font-bold text-white">Help Assistant</h3>
+                    <p class="text-[11px] text-slate-300">NexusOrchestrator how-to, job errors &amp; scripting only. Never paste passwords or keys.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="newAssistantChat()" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100">New chat</button>
+                    <button type="button" onclick="closeAssistant()" aria-label="Close help assistant" class="text-slate-300 hover:text-white text-lg px-1">&times;</button>
+                </div>
+            </div>
+            <div id="assistant-log" role="log" aria-live="polite" aria-label="Conversation with the help assistant" tabindex="0" class="flex-1 overflow-y-auto px-4 py-3 space-y-3"></div>
+            <form id="assistant-form" onsubmit="return sendAssistantMessage(event)" class="border-t border-slate-700 p-3 flex items-end gap-2">
+                <label for="assistant-input" class="sr-only">Your question</label>
+                <textarea id="assistant-input" rows="2" maxlength="6000" placeholder="e.g. How do I run a job only on weekdays?" class="flex-1 bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-400 resize-none"></textarea>
+                <button type="submit" id="assistant-send" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold">Send</button>
+            </form>
+        </div>
+    </div>
+
     <script src="/static/app.js?v=2.4.0"></script>
 </body>
 </html>

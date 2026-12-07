@@ -1,0 +1,171 @@
+# NexusOrchestrator FAQ (generated from the Help tab; do not edit by hand)
+
+## [operations] Why do some job rows appear dimmed/dark with a PAUSED tag?
+
+Jobs whose schedule is paused (`is_enabled = false`) render at reduced brightness so operators can immediately distinguish paused jobs from active schedules. You can still click the job name or the **Edit ()** button to inspect/modify settings, click **Run** to trigger a one-off manual run while keeping the schedule paused, or click the amber **Resume ()** icon under Actions to activate the schedule at full brightness.
+
+## [operations] How do I filter by one or multiple Client Short Codes, and can I sort the table columns?
+
+Yes! Every job displays its Client **Short Code** in the first column. To filter:
+
+• **Pick 1 or Multiple Short Codes:** Open the **Short Codes** dropdown in the toolbar to check one or several client codes (or click one or multiple Client Folder pills along the top bar; click **All Folders** to reset).
+
+• **Sort Any Column:** Click any column header (Short Code, Job, Type & Target, Batch Queue, Schedule & Days, Next Run, or Status) to toggle ascending/descending sort. Sorting by **Status** places `RUNNING` and `WAITING (QUEUED)` jobs right at the top.
+
+## [operations] How do Error Alert Emails and SMS Text Messages work when both a Client Folder and a Job have recipients?
+
+NexusOrchestrator uses automatic **Job → Client Fallback** routing independently for both **Email** and **SMS Text Messages** whenever a job fails or times out (after any configured retries):
+
+1. **Job-Level Override First:** If the job itself has an Error Alert Email or Error Alert SMS Number configured (comma-separated for multiple), that channel notifies the job's recipient(s).
+
+2. **Client-Level Fallback Second:** If either field is left blank on the job, that channel automatically falls back to the **Client Folder's Error Alert Email / SMS Number(s)**.
+
+Configure Email via `SMTP_HOST` in `.env` or Vault credential `SMTP_RELAY`. Configure SMS via `SMS_PROVIDER` (`twilio`, `webhook`, or `smtp_gateway` carrier Email-to-SMS) in `.env` or Vault credential `SMS_GATEWAY`. Click the Email or SMS badge on any job row to test routing and delivery.
+
+## [operations] How do I prevent frequent file-mover or FTP-polling jobs from piling up thousands of execution logs?
+
+Every job enforces automatic **Execution Log Retention** across two dimensions—**Keep Logs (Days)** and **Max Log Runs Kept (Iterations)**—using **Job Override → Client Folder Default → System Default** (`30 days / 200 runs` in `.env`):
+
+• **High-Frequency File Movers:** Edit the job and set Max Log Runs Kept to e.g. `50` (and/or Keep Logs (Days) to `3`). Immediately after each run finishes, any finished logs beyond the newest 50 iterations are pruned automatically—never touching active `RUNNING` or `WAITING (QUEUED)` runs.
+
+• **Client-Wide or Unlimited:** Set defaults for an entire Client Folder in Customers & Defaults, click **Enforce Retention** in Execution History at any time, or enter `0` for unlimited retention.
+
+## [scheduling] How do Multi-Step Job Workflows (DAG Chains) and SLA Watchdog Alerts work?
+
+• **Multi-Step Workflows (DAG):** In any job's modal, select downstream jobs under **On Success** (e.g. SFTP Poll → Import → Archive) or **On Failure/Timeout** (e.g. rollback/cleanup). Downstream jobs receive `$env:PARAM_UPSTREAM_JOB_NAME`, `$env:PARAM_UPSTREAM_RUN_ID`, and `$env:PARAM_UPSTREAM_FILE` automatically, and saving a job validates against circular loops.
+
+• **SLA Watchdogs:** Set Long-Running SLA Warning (Sec) to receive an Email/SMS alert when a job runs longer than expected **without killing it**, and/or set Daily SLA Completion Deadline (HH:MM) (e.g. `06:30`) to alert if no `SUCCESS` run has finished by that time on an allowed business day.
+
+## [operations] Can I watch live console output, kill a stuck job, schedule Maintenance Blackouts, or sign in with Active Directory?
+
+Yes—all four are built into v2.3.0:
+
+• **Live Tail & 1-Click Stop:** Click **Live** / **Live Tail** on any running job to stream real-time `stdout`/`stderr` (via WebSocket + HTTP fallback compatible with IIS Reverse Proxy), or click the red **Stop** button to terminate the entire OS process tree immediately.
+
+• **Maintenance Blackout Windows:** Add Weekly or One-Time blackout windows in Queues, Holidays, Blackouts & Vars to hold due jobs during server patching and release them automatically when maintenance ends.
+
+• **Active Directory / OIDC SSO & Client Scopes:** Map AD groups/users in Vault & Access Control to roles and optional **Client Folder Scopes** so teams only access their own client folders.
+
+## [remote_scripts] If NexusOrchestrator is installed on "Server 1", can it run jobs on "Server 2"? How does that work?
+
+Yes—only **Server 1** needs the database, web dashboard, and scheduler service. Set **Target Server = Server2** (either as the Client Folder's default server or per job) and pick one of three built-in execution modes:
+
+• **Remote WinRM (Agentless Windows-to-Windows):** Uses native PowerShell Remoting (`Invoke-Command -ComputerName Server2` over Kerberos/HTTPS). Nothing needs to be installed on Server 2—just standard Windows Remoting enabled.
+
+• **Remote Nexus Agent (HTTP/HTTPS Worker):** Runs PowerShell, Batch, Python, Bash, or Perl on Server 2 via an authenticated `X-Agent-Secret` worker call—ideal across non-domain subnets or firewalls. **Disabled by default:** on Server 2 set `AGENT_MODE_ENABLED=true` and a strong `AGENT_SHARED_SECRET` (16+ characters, not a placeholder) in `.env`, and put the same secret in Server 1's `.env`. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+
+• **Remote OpenSSH:** Runs Bash, Perl, Python, or shell scripts over SSH (`TCP 22`) on remote Linux/Unix or OpenSSH-enabled Windows hosts.
+
+## [remote_scripts] Which scripting languages and file transfer tools are supported?
+
+Six native script types are supported out of the box:
+
+• **PowerShell (`.ps1`)** — Windows PowerShell 5.1 & PowerShell 7 (`pwsh`), including internal **WinSCP** FTP/FTPS/SFTP polling (`scripts/sample_winscp_ftp_poll.ps1`).
+
+• **Windows Batch (`.bat / .cmd`)** — Native `cmd.exe` batch processing.
+
+• **Python (`.py`)** — Unbuffered Python 3 execution.
+
+• **Bash (`.sh / .bash`)** — Auto-detects Git Bash / MSYS2 on Windows and `/bin/bash` on Linux, with automatic CRLF-to-LF line-ending normalization.
+
+• **Perl (`.pl`)** — Auto-detects Strawberry Perl, ActivePerl, Git/MSYS2 Perl, or `/usr/bin/perl`.
+
+• **POSIX Shell (`.sh`)** — Standard Bourne/POSIX shell scripts.
+
+## [remote_scripts] Do scripts have to be stored inside the database, or can they stay on the hard drive / network share?
+
+Your choice per job! Selecting **Hard Drive File Path** stores zero script code in the database—the scheduler executes your `.ps1`, `.bat`, `.py`, `.sh`, or `.pl` file directly from the Client's default script folder, local drive (e.g. `D:\\Jobs\\ClientA\\sync.ps1`), or corporate UNC share (`\\\\fileserver\\scripts\\import.ps1`). Selecting **Inline Code** stores the script body inside the database for self-contained portable jobs.
+
+## [security] What level of encryption is used to protect Domain Account passwords, FTP logins, and keys?
+
+The Credential Vault uses federal/enterprise-grade cryptography:
+
+• **Vault Cipher:** **AES-256-GCM Envelope Encryption** (NIST SP 800-38D). Every stored secret generates its own unique random **256-bit Data Encryption Key (DEK)** + 96-bit nonce, and each DEK is wrapped with AES-256-GCM under a 256-bit `HKDF-SHA512` Key-Encryption-Key.
+
+• **OS Master Key Protection (Windows DPAPI):** On Windows Server, the Master Key is wrapped using `Crypt32.dll` Machine-Bound **Windows DPAPI** (`dpapi:...`), so even if both the database and key file were copied off the server, secrets cannot be decrypted on another machine.
+
+• **User Passwords & Tokens:** `600,000`-iteration `PBKDF2-HMAC-SHA256` password hashes, `SHA-256` hashed API keys, `HMAC-SHA512` session tokens, and automatic `***REDACTED***` scrubbing of secrets from job console logs.
+
+## [security] How do we update Windows Domain Account passwords automatically when Active Directory or CyberArk rotates them?
+
+Generate a least-privilege `credential_rotator` API Key in **Vault & Access Control** (which can only rotate passwords and cannot view jobs or reveal secrets), then call:
+
+`PUT /api/credentials/by-name/{CredentialName}/rotate-password` or run `.\\scripts\\rotate_domain_password.ps1`. Every customer folder and job referencing that Vault credential immediately uses the new password on its very next run without editing a single job.
+
+## [security] How do I create authorized users, and what can each role do?
+
+An **admin** creates users in **Vault & Access Control** (Scheduler Access Control & API Keys): enter a username, password (6+ characters; use a long passphrase), a role, and optionally limit the user to one **Client Folder**. Via API: `POST /api/auth/users` with `{"username": "jsmith", "password": "...", "role": "operator", "allowed_customer_ids": [3]}`.
+
+• **admin:** everything, including users, credentials (reveal/manage) and the audit log.
+
+• **operator:** run, create and edit jobs, queues, customers, holidays and variables, and use credentials—but cannot reveal or manage them.
+
+• **viewer:** read-only (also required to open the PDF manual and overview video, which need sign-in).
+
+• **credential_rotator:** only the password-rotation API; meant for automation.
+
+**Domain users:** choose provider `active_directory` with no password; they sign in as `DOMAIN\\user`. You can also map AD groups to roles under SSO mappings. **Automation:** create an API key on the same screen and send it as an `X-API-Key` header. Once users exist, set `AUTH_REQUIRED=true` in `.env` so sign-in is enforced.
+
+## [security] What is the first-run admin password, and what happens after repeated failed sign-ins?
+
+**First run:** a brand-new install creates only the `admin` account with a **random password**, printed once on the console and saved to `.initial_admin_password.txt` (delete that file after signing in). Set `DEFAULT_ADMIN_PASSWORD` in `.env` to choose your own; well-known values such as `Admin123!` are ignored. No operator or viewer accounts are created for you.
+
+**Lockout:** 5 failed sign-ins for the same IP address and username lock that pair out for 15 minutes (HTTP 429), even with the correct password. Tune with `LOGIN_MAX_FAILURES` and `LOGIN_LOCKOUT_SECONDS`. Other users are not affected.
+
+**Other protections:** `AUTH_SECRET_KEY` is generated automatically if unset; the live-log WebSocket requires sign-in; browsers on other websites are blocked unless listed in `CORS_ALLOWED_ORIGINS`.
+
+**Upgrading an existing server?** Its old database keeps the old accounts. Run `.\\scripts\\upgrade_server_security.ps1 -DryRun` on the server first (it backs up, rotates default passwords and fixes `.env`), then run it without `-DryRun`.
+
+## [operations] Why was my schedule rejected, and how can I find jobs that never run?
+
+Schedules are checked when a job is created or edited, and invalid ones are rejected with a message instead of silently never firing:
+
+• **Cron:** a valid 5-field expression, e.g. `0 8 * * 1-5` (`61 * * * *` is rejected).
+
+• **Interval:** a positive duration such as `30s`, `15m`, `2h`, `1d`, or plain seconds (`0m` and `-5m` are rejected).
+
+• **Daily:** 24-hour `HH:MM` from `00:00` to `23:59` (`25:99` is rejected).
+
+• A value is required for cron, interval and daily jobs; manual and file-watch jobs need none.
+
+To audit an existing database for jobs that were saved before this check, run `python scripts/check_job_schedules.py path/to/scheduler.db` (read-only).
+
+## [scheduling] How do Single-Thread vs. Multi-Thread Batch Queues prevent jobs from overloading a server?
+
+Assigning resource-heavy jobs to **Single-Thread-Serial** (`max_concurrency = 1`) enforces strict First-In-First-Out (FIFO) execution—if 5 jobs trigger at once, 1 runs and 4 wait cleanly as `WAITING (QUEUED)` without overloading CPU/database locks. Fast polling or independent jobs assigned to **Default-MultiThread** run concurrently in parallel without waiting behind long batch jobs. You can also create custom queues per target server or per client.
+
+## [scheduling] Can Software 1 jobs run on holidays while Software 2 jobs skip holidays or move to the next business day?
+
+Yes—Holiday Calendars are opt-in per Client Folder or per Job:
+
+• **Software 1 workflows:** Set Holiday Calendar to **None (Ignore Holidays)** so jobs continue running on holidays.
+
+• **Software 2 workflows:** Attach **US Federal & Business Holidays** (or a custom calendar) and choose either **Skip Run on Holiday** or **Defer to Next Business Day**.
+
+Combine this with the **M–F Weekdays** preset (or specific day checkboxes like `Mon, Wed, Fri`) for exact business-day scheduling.
+
+## [scheduling] What happens to a once-a-day job if the Windows Server is rebooting or offline at its scheduled run time?
+
+NexusOrchestrator records a persistent engine heartbeat in the database. As soon as the service starts back up, it detects the offline window and applies each overdue job's **Server Downtime / Missed Policy**:
+
+• **Catch Up: Run Once Immediately** (default — ideal for critical daily extracts/imports so a missed run executes once right on recovery).
+
+• **Catch Up Only Within 4h Grace** (runs if recovery is within the grace window; skips if stale).
+
+• **Skip & Log as 'Missed' Run** (records an audited `MISSED` entry without executing late).
+
+## [scheduling] How do Customer Default Inheritance, {{VARIABLES}}, and Interactive Runtime Prompts work together?
+
+Define default server names, script/watch/archive folders, domain accounts, queues, error emails, and JSON variables once on the **Client Folder**—any job in that folder inherits them automatically when left blank. Use `{{VAR_NAME}}` tokens in script paths, arguments, or inline code. If you also add **Interactive Runtime Prompt Parameters** on a job, clicking **Run** pops up an input modal asking the operator for values (such as `RunDate` or `BatchMode`), while scheduled runs use the parameter's default value.
+
+## [deployment] How do I run over HTTPS on Windows Server (including Windows Server 2016 or servers with HSTS)?
+
+Two supported options:
+
+1. **IIS Reverse Proxy (Recommended when sharing a Windows Server with existing IIS/HSTS sites):** Keep NexusOrchestrator listening locally on HTTP (e.g. `127.0.0.1:8091`) and add an IIS HTTPS site binding (e.g. port `443` or custom port `8090`) using your server's domain certificate with IIS URL Rewrite + Application Request Routing (ARR) forwarding to `http://127.0.0.1:8091`. Tip: When using a non-443 HTTPS port like `8090`, always include `https://` explicitly in the browser URL.
+
+2. **Direct Native TLS:** Set `SSL_CERTFILE` and `SSL_KEYFILE` in `.env` (helper script: `enable_https_windows.ps1`).
+
+## [deployment] Can we switch from SQLite to PostgreSQL or move between Windows Server, GCP, and AWS?
+
+Yes! Local SQLite works out of the box for pilots and single-server deployments, and switching to enterprise **PostgreSQL 15/16** (on-prem Windows/Linux, Google Cloud SQL, or AWS RDS) only requires updating `DATABASE_URL=postgresql+psycopg2://...` in `.env`—startup creates and migrates all tables automatically.

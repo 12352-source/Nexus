@@ -1,0 +1,44 @@
+# Scripting and run-error reference for NexusOrchestrator jobs
+
+## Supported script types and exactly how each is launched
+- `powershell`: `pwsh` or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <script> <args>`. Non-interactive: `Read-Host`, `Get-Credential` and `pause` fail or hang-then-timeout. Use `exit <code>` to set the exit code; an uncaught terminating error gives exit code 1 only if `$ErrorActionPreference = 'Stop'` is set or the script calls `exit`.
+- `batch`: `cmd.exe /c <script> <args>` (Windows only). Use `exit /b <code>`. `%1`, `%2` are the arguments. Batch does not stop on errors by itself; test `if errorlevel 1 exit /b 1`.
+- `python`: `<PYTHON_PATH or the scheduler's interpreter> -u <script> <args>`. Output is unbuffered so the live console works. Use `sys.exit(code)`. It is the scheduler's own interpreter unless `PYTHON_PATH` is set in `.env`, so packages must be installed into THAT interpreter.
+- `shell` / `bash`: `bash <script> <args>` (Git Bash on Windows via `BASH_PATH`, or the system bash/sh on Linux). `set -euo pipefail` is recommended.
+- `perl`: `perl <script> <args>` (`PERL_PATH` in `.env` if not on PATH).
+- Sample scripts for each live in the `scripts/` folder (sample_powershell.ps1, sample_python.py, sample_batch.bat, sample_bash.sh, sample_perl.pl, sample_error_job.ps1, sample_file_processor.ps1/.bat, sample_winscp_ftp_poll.ps1).
+
+## How a run is judged
+- Exit code 0 = `success`. Any non-zero exit code = `failed` ("Process exited with non-zero exit code N").
+- Exceeding the job timeout (default 3600 s, `DEFAULT_JOB_TIMEOUT_SECONDS`) = `timeout`; the whole process tree is killed (exit code -1 or -15).
+- Stopped by an operator = `cancelled` (exit code -15).
+- stdout and stderr are both captured into the run log. Secrets from the Vault are redacted in the log.
+
+## How a script receives data
+- Arguments: the job's Arguments field, with `{{VARIABLE}}` tokens replaced by Global and Customer variables, and runtime-prompt answers.
+- Environment variables: runtime prompt answers arrive as `PARAM_<name>` (PowerShell: `$env:PARAM_Name`; Python: `os.environ["PARAM_Name"]`; batch: `%PARAM_Name%`; bash: `$PARAM_Name`). For chained (DAG) jobs, upstream context arrives as `PARAM_UPSTREAM_*`.
+- `NEXUS_RUN_AS_USER` is set when the job runs under a Vault domain account. `WINSCP_PATH` is set when WinSCP is found.
+- Credentials: use the Credential selected on the job (run-as account). Do not hard-code passwords in scripts.
+
+## Typical failures and what they mean
+- "PowerShell executable ('pwsh' or 'powershell.exe') was not found": PowerShell is missing from the server; install it or set `POWERSHELL_PATH` in `.env`.
+- "Bash interpreter not found on this Windows host": install Git for Windows or set `BASH_PATH`; or target a Linux host.
+- "Perl interpreter not found": install Strawberry Perl or set `PERL_PATH`.
+- "Batch scripts require a Windows environment": the job runs on a non-Windows host; target a Windows server.
+- "Unsupported script type": the job's script type is not one of powershell, batch, python, shell/bash, perl.
+- Exit code 1 from PowerShell with "cannot be loaded because running scripts is disabled": the scheduler already passes `-ExecutionPolicy Bypass`; if it still appears, Group Policy (MachinePolicy/UserPolicy scope) overrides it; ask the server team.
+- "Access is denied" / `UnauthorizedAccessException` / Windows error 5 / `0x80070005`: the account the job runs as lacks rights on the file, folder, share or registry key. Check which account runs the job (Run-As credential vs the service account) and grant it NTFS and share permissions.
+- UNC path works interactively but not in a job, or "logon failure: unknown user name or bad password" (Windows error 1326): a Run-As account whose password changed or expired (check the Vault credential / rotation), or a double-hop problem when running remotely over WinRM (credentials are not forwarded to a second server; use CredSSP, a delegated account, or run the script directly on the file server).
+- "The process cannot access the file because it is being used by another process" (error 32) / `PermissionError` (Python) : a file is locked by another process; for drop-folder jobs use the File Arrival trigger, which waits for write-lock stability.
+- "The system cannot find the path specified" (error 3) / "cannot find path": wrong path or the working directory differs from interactive use; use absolute paths. Mapped drive letters (Z:) do not exist in service sessions: use UNC paths.
+- `'python' is not recognized` / `ModuleNotFoundError`: the job runs under the scheduler's environment, not your login profile; install packages in the interpreter named by `PYTHON_PATH`, or use absolute paths.
+- Python `UnicodeEncodeError` in the log: set `PYTHONIOENCODING=utf-8` or avoid special characters in print output.
+- WinRM remote failures ("WinRM cannot process the request", "Access is denied", "The client cannot connect to the destination"): the target needs `Enable-PSRemoting`, firewall port 5985/5986 open, and the run-as account in the target's Remote Management Users group; use the FQDN so Kerberos works.
+- SSH remote failures ("Permission denied (publickey,password)", "Connection timed out"): check OpenSSH is running on the target, port 22 is open, and the key/password in the Vault is correct.
+- Exit code -1 / "Job timed out": the script ran longer than the timeout; raise the job timeout, or find why it hangs (waiting on a prompt, locked file, unreachable network host).
+- Job did not run at all: check it is enabled (not PAUSED), its queue/customer folder is not paused, a Maintenance Blackout Window or holiday rule is not holding it, and the queue concurrency (a single-thread queue serialises jobs, so a long job delays the others: status WAITING (QUEUED)). Missed runs after server downtime follow the job's misfire policy.
+- Sign-in problems: after too many failures (default 5) an account is locked for the lockout period (default 900 s).
+
+## Scripting guidance the assistant may give
+- Help write, review, debug and explain scripts in PowerShell, Python, batch (cmd), bash and Perl intended to run as scheduler jobs: file moves/archiving, FTP/SFTP polling with WinSCP, parsing and transforming CSV/XML/JSON, calling APIs, database queries, log cleanup, report generation, error handling, retry loops, exit codes, logging to stdout, reading `PARAM_*` variables.
+- Always end scheduled scripts with an explicit meaningful exit code, write progress to stdout and errors to stderr, never prompt for input, use absolute/UNC paths, and never print secrets.
