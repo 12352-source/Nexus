@@ -1,0 +1,61 @@
+# Licensing service (Phase 2a)
+
+Vendor-side only. Never ship this folder to a customer (it is excluded from the deploy packages).
+
+What it does: Stripe tells it a payment succeeded, it works out the edition and expiry, signs a license key, stores the order, and emails the key to the customer. Design: `../LICENSING_PHASE2_DESIGN.md`. Manual fallback: `../LICENSING_RUNBOOK.md`.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `src/handler.py` | AWS Lambda entry point: `POST /webhook/stripe`, `GET /health` |
+| `src/stripe_verify.py` | Checks Stripe's webhook signature (no Stripe library needed) |
+| `src/orders.py` | Reads a Stripe event; chooses the expiry date |
+| `src/service.py` | The flow: parse, de-duplicate, sign, store, email. Safe to retry |
+| `src/store.py` | DynamoDB storage (and an in-memory twin used by tests) |
+| `src/adapters.py` | Secrets Manager, SES, SNS wrappers |
+| `src/license_core.py` | **Copy of `app/license.py`.** A test fails if they differ. After changing `app/license.py`, copy it here again |
+| `template.yaml` | AWS SAM template: API, function, table, alarms |
+
+Test without AWS or Stripe: `python test_licensing_service.py` from the project folder.
+
+## What Stripe must send
+
+On every Payment Link / Checkout (and, for subscriptions, on the subscription too) set this metadata:
+
+| Key | Value |
+|---|---|
+| `licensee` | customer short code, 2 to 12 letters/digits (or collect it in a required custom field with the key `licensee`) |
+| `edition` | `STD` or `ENT` |
+| `term` | `1y` (or `2y`, ...) or `perpetual` |
+
+Events to enable on the webhook: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`.
+
+Anything missing or invalid is never guessed: staff get an alert and issue the key by hand.
+
+## Deploy checklist (needs an AWS account; run by whoever owns the account)
+
+1. **Verify the sender in SES** (domain or address, e.g. `licensing@yourcompany.com`). A new SES account starts in sandbox mode; request production access so it can email customers.
+2. **Store the signing key** in Secrets Manager as a plain-text secret containing the PEM from `license_private.key`. Do this from the licensing PC, then record the secret ARN. Do not paste the key anywhere else.
+3. **Store the Stripe webhook secret** (created in step 6 after the first deploy, then update this secret). For the first deploy create the secret with a placeholder.
+4. `cd licensing_service && sam build && sam deploy --guided` (give the parameters from `template.yaml`; confirm the alert-email subscription from the email AWS sends).
+5. Optional: put a custom domain (for example `licensing.yourcompany.com`) in front of the API with API Gateway custom domains and an ACM certificate.
+6. In Stripe (test mode first): Developers, Webhooks, add the `WebhookUrl` output, select the three events above, copy the signing secret into the Secrets Manager secret from step 3.
+7. **Test mode end to end:** pay a test Payment Link with Stripe's test card; check the key email arrives, the License card accepts it, a second delivery of the same event does nothing, and a payment with missing metadata raises an alert.
+8. Only then repeat in live mode with live keys and a live webhook endpoint.
+
+## Operating it
+
+| Situation | What to do |
+|---|---|
+| Alert: "needs manual handling" | Open the payment in Stripe, fix the metadata and resend the event, or issue the key with the Phase 1 runbook |
+| Alert: "failed to process" | Stripe retries by itself for days. If it persists, check CloudWatch logs for the function; use Phase 1 meanwhile |
+| Customer lost their key | Look up the order (DynamoDB item `ORDER#<event id>` has the key), or re-run the Phase 1 command with the same values |
+| Rotate the Stripe webhook secret | Put old and new secrets comma-separated in the secret, switch Stripe, then remove the old one |
+| Rotate or lose the signing key | See the runbook, section 6. A new key pair means a new public key in a scheduler release |
+
+## Known limits of step 2a
+
+* Customers still receive the key by email and paste it. Automatic claim from the scheduler comes in step 2b.
+* No reminder emails or staff digest yet (step 2c).
+* Two payments for the same customer arriving within the same second could both compute the expiry from the same starting point. This is unlikely and, if it happens, staff see two orders for one licensee and can reissue the later one.

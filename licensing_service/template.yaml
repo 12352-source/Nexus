@@ -1,0 +1,140 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: NexusOrchestrator licensing service (Phase 2a) - Stripe payment webhook, license signing, key email.
+
+Parameters:
+  SigningSecretArn:
+    Type: String
+    Description: ARN of the Secrets Manager secret holding the Ed25519 private key (PEM). Create it first; see README.
+  StripeWebhookSecretArn:
+    Type: String
+    Description: ARN of the Secrets Manager secret holding the Stripe webhook signing secret (whsec_...). Comma-separate two to rotate.
+  SenderEmail:
+    Type: String
+    Description: SES-verified address the key emails come from, e.g. licensing@yourcompany.com
+  StaffBccEmail:
+    Type: String
+    Default: ''
+    Description: Optional. Receives a copy of every key email (the audit copy).
+  AlertEmail:
+    Type: String
+    Description: Mailbox that receives failure and needs-manual-handling alerts. Use a shared mailbox, not one person.
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  WebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: handler.lambda_handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      Timeout: 30
+      MemorySize: 256
+      ReservedConcurrentExecutions: 5
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          SIGNING_SECRET_ARN: !Ref SigningSecretArn
+          STRIPE_WEBHOOK_SECRET_ARN: !Ref StripeWebhookSecretArn
+          SENDER_EMAIL: !Ref SenderEmail
+          BCC_EMAIL: !Ref StaffBccEmail
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: [!Ref SigningSecretArn, !Ref StripeWebhookSecretArn]
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: '*'
+              Condition:
+                StringEquals:
+                  ses:FromAddress: !Ref SenderEmail
+            - Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref AlertTopic
+      Events:
+        StripeWebhook:
+          Type: HttpApi
+          Properties:
+            Path: /webhook/stripe
+            Method: POST
+        Health:
+          Type: HttpApi
+          Properties:
+            Path: /health
+            Method: GET
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${WebhookFunction}
+      RetentionInDays: 365
+
+  ErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The licensing function raised an error. Stripe will retry; if it persists, use the Phase 1 runbook.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WebhookFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  UnusualVolumeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Far more webhook calls than normal. Check for abuse or a replay storm.
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WebhookFunction
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 100
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+Outputs:
+  WebhookUrl:
+    Description: Give this URL to Stripe as the webhook endpoint (append nothing).
+    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/webhook/stripe
+  TableName:
+    Value: !Ref Table
