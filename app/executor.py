@@ -142,6 +142,38 @@ class RunAsAccount:
         return self.username
 
 
+# Runs ON the remote Windows server for an inline/uploaded .bat: writes the text to a temp .bat, runs it with
+# cmd, deletes it, and returns the output plus a final marker line carrying the batch file's exit code.
+_WINRM_BATCH_REMOTE_BLOCK = r"""
+param($code, [string[]]$batchArgs)
+$f = Join-Path $env:TEMP ('nexus_' + [guid]::NewGuid().ToString('N') + '.bat')
+try {
+    [IO.File]::WriteAllText($f, $code, [Text.Encoding]::Default)
+    $line = '"' + $f + '"'
+    foreach ($a in @($batchArgs)) {
+        if ($a -eq '' -or $a -match '[\s"&|<>^()]') { $line += ' "' + ($a -replace '"', '""') + '"' } else { $line += ' ' + $a }
+    }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $(if ($env:ComSpec) { $env:ComSpec } else { 'cmd.exe' })
+    $psi.Arguments = '/d /s /c "' + $line + '"'
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $so = $p.StandardOutput.ReadToEndAsync()
+    $se = $p.StandardError.ReadToEndAsync()
+    $p.WaitForExit()
+    foreach ($t in @($so.Result, $se.Result)) {
+        if ($t) { foreach ($l in ($t -split "`r?`n")) { if ($l -ne '') { $l } } }
+    }
+    "__NEXUS_EXIT__:" + $p.ExitCode
+} finally {
+    Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+}
+"""
+
+
 def find_powershell_executable() -> Optional[str]:
     """Detect available PowerShell executable (pwsh or powershell)."""
     if settings.POWERSHELL_PATH and os.path.exists(settings.POWERSHELL_PATH):
@@ -499,7 +531,38 @@ async def run_script(
                 execution_env["_NEXUS_WINRM_USER"] = run_as.qualified_name
                 execution_env["_NEXUS_WINRM_PASS"] = run_as.password
 
-            if remote_script_body:
+            if remote_script_body and stype_low == "batch":
+                # Inline / uploaded .bat text must run under cmd on the remote, not as a PowerShell script block.
+                import json as _json
+                execution_env["_NEXUS_WINRM_CODE"] = remote_script_body
+                execution_env["_NEXUS_WINRM_ARGS_LIST"] = _json.dumps(list(args_list))
+                wrapper_code = r"""
+$ErrorActionPreference = 'Stop'
+$cred = $null
+if ($env:_NEXUS_WINRM_USER -and $env:_NEXUS_WINRM_PASS) {
+    $sec = ConvertTo-SecureString $env:_NEXUS_WINRM_PASS -AsPlainText -Force
+    $cred = New-Object System.Management.Automation.PSCredential($env:_NEXUS_WINRM_USER, $sec)
+}
+$sb = [ScriptBlock]::Create($env:_NEXUS_WINRM_BLOCK)
+$batchArgs = @()
+if ($env:_NEXUS_WINRM_ARGS_LIST) { $batchArgs = @($env:_NEXUS_WINRM_ARGS_LIST | ConvertFrom-Json) }
+$invokeParams = @{
+    ComputerName = $env:_NEXUS_WINRM_HOST
+    ScriptBlock  = $sb
+    ArgumentList = @($env:_NEXUS_WINRM_CODE, [string[]]$batchArgs)
+}
+if ($cred) { $invokeParams['Credential'] = $cred }
+$lines = @(Invoke-Command @invokeParams)
+$exitCode = 0
+if ($lines.Count -gt 0 -and ([string]$lines[-1]) -like '__NEXUS_EXIT__:*') {
+    $exitCode = [int](([string]$lines[-1]) -replace '__NEXUS_EXIT__:', '')
+    $lines = if ($lines.Count -gt 1) { $lines[0..($lines.Count - 2)] } else { @() }
+}
+$lines | ForEach-Object { Write-Output $_ }
+exit $exitCode
+"""
+                execution_env["_NEXUS_WINRM_BLOCK"] = _WINRM_BATCH_REMOTE_BLOCK
+            elif remote_script_body:
                 execution_env["_NEXUS_WINRM_CODE"] = remote_script_body
                 wrapper_code = r"""
 $ErrorActionPreference = 'Stop'
