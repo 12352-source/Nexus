@@ -187,3 +187,31 @@ Two supported options:
 ## [deployment] Can we switch from SQLite to PostgreSQL or move between Windows Server, GCP, and AWS?
 
 Yes! Local SQLite works out of the box for pilots and single-server deployments, and switching to enterprise **PostgreSQL 15/16** (on-prem Windows/Linux, Google Cloud SQL, or AWS RDS) only requires updating `DATABASE_URL=postgresql+psycopg2://...` in `.env`—startup creates and migrates all tables automatically.
+
+## [remote_scripts] How do I run a .bat file on another server, step by step?
+
+Use **Remote WinRM** (nothing to install on the other server). Example: run `D:\\Scripts\\nightly.bat` on `Server2`.
+1. **Prepare Server2 once:** in an administrator PowerShell run `Enable-PSRemoting -Force`. Make sure the account that will run the job is a local administrator there, or a member of **Remote Management Users**. Confirm the batch file exists on Server2.
+2. **Check the connection from the scheduler server:** run `Test-WSMan Server2`. If it returns details, the path works (ports 5985/5986 must be open). Use the full server name (FQDN) if the short name fails.
+3. **Add the account to the Vault:** Vault & Access Control, add a credential of type **Domain Account** (domain, username, password). This is the "Run As" account.
+4. **Create the job:** Script type **Batch**, Execution mode **Remote WinRM**, Target server **Server2**, Run-as credential = the account from step 3. Choose a Client Folder that has no conflicting defaults (see below).
+5. **Script:** either give the **path as it is on Server2** (`D:\\Scripts\\nightly.bat`, not a `\\\\Server2\\d$\\...` share path), or paste the batch text into the job. Pasted text is copied to a temporary file on Server2, run with `cmd`, and deleted afterwards. Exit codes and output come back, so a failing batch file shows as Failed.
+6. **Test:** click the job's run button. The Execution Log shows which server it ran on. A handy test batch file: `@echo off` then `echo Running on %COMPUTERNAME% at %DATE% %TIME%`.
+**Gotchas:** (a) A job inherits the Client Folder's default execution mode, target server and Run-As account unless you set its own. If a run fails with a message about the wrong server or an account, check the Client Folder defaults. (b) Without a Run-As account the job runs as the scheduler's service account, which usually is not allowed on the other server. (c) Set the script type to **Batch** for .bat files, not PowerShell.
+
+## [security] How do I limit a user to certain Client Folders?
+
+Open **Vault & Access Control → Users**. When adding a user, open **Client folders** and tick each client they may work with (tick none for all clients). For an existing user click the pencil icon to change their role, turn the account off, or change their folders. The same picker is on the Active Directory / OIDC mappings, so AD groups get the folders automatically at sign-in.
+A folder-limited user can do everything in their own folders: create, edit, run and pause jobs, view logs. Items shared by every client (batch queues, holiday calendars, global variables) are use-only: they can pick them for their jobs but cannot change them. They only see credentials already used by their folders' jobs, and cannot pick any other credential. These limits only apply once sign-in is required (strict authentication).
+
+## [security] How do I edit a credential in the Vault, and how do I set up the email (SMTP) relay?
+
+In **Vault & Access Control**, each credential has an **Edit** (pencil) button. Leave the password blank to keep the current one. To configure email alerts, add a credential of type **SMTP Mail Relay**: host, port (587 with "Use STARTTLS" ticked is typical), login, password, and the From address. The From address must be one the login is allowed to send as. Use **Test email** on a job's email badge to verify.
+
+## [operations] How do I see the log of a job's current or last run?
+
+On the Jobs page, click the job's **status badge** (Success, Failed, Running, ...). The Execution Log opens for the latest run.
+
+## [security] How does licensing work and how do I apply a license key?
+
+Open **Vault & Access Control → License** and click **Apply / Replace key**, then paste the key from your vendor. The key contains the licensee, the last valid date (or "never expires" for a perpetual license) and the edition, and is digitally signed, so it cannot be altered. A mistyped character is reported by block number. A banner appears 30 days before expiry. After the expiry date there is a 14-day grace period; if enforcement is switched on, scheduled runs then stop until a new key is applied (manual runs still work).
