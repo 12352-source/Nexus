@@ -48,6 +48,54 @@ The Cloud Job Scheduler is designed with **zero proprietary cloud lock-in**. It 
 | **Small / Pilot** | 1 – 25 jobs | 1 vCPU, 2 GB RAM | SQLite (Local) or `db.t4g.micro` (RDS) / `db-f1-micro` (GCP) |
 | **Standard Production** | 25 – 150 jobs | 2 vCPU, 4 GB RAM | `db.t4g.small` (RDS) / `db-custom-2-7680` (GCP) |
 | **Enterprise / Heavy** | 150+ jobs or high file throughput | 4 vCPU, 8–16 GB RAM | `db.t4g.medium` (Multi-AZ) / High-Availability Cloud SQL |
+| **Very Large** (example: 2,000 jobs, 10,000 files/day, ~7.5 TB/month transferred) | 2,000 jobs | 4 vCPU, 16 GB RAM (Windows if jobs use `.bat`, PowerShell 5 or Windows AD sign-in) | PostgreSQL, 2 vCPU / 4 GB, high availability (e.g. `db.t4g.medium` Multi-AZ). Plan to prune or archive run history (10,000+ rows a day) |
+
+> The sizes above are starting points, not tested limits. Before committing, run a pilot with your real queue concurrency and watch CPU, memory and disk.
+
+### 1.1 Run exactly ONE instance (it does not scale out)
+
+The scheduler fires cron schedules and folder watches from inside the app process, and the job "claim" step is in-process too. There is no leader election and no shared database lock. **If two copies run against the same database, every schedule and every file arrival fires twice.**
+
+| Goal | What to do |
+| :--- | :--- |
+| Survive a server failure | One instance in an auto-recovery group of size 1 (ASG min = max = 1, or ECS `--desired-count 1`, or Cloud Run `--min-instances 1 --max-instances 1`), with PostgreSQL (not SQLite). A replacement starts itself and reuses the same database. |
+| Handle heavy load | Scale **up** (bigger instance), or send heavy jobs to remote workers (`remote_ssh`, `remote_winrm`, `remote_agent`). The scheduler stays small; workers can scale. |
+| Real horizontal scale | Not supported today. It needs code changes (a database-backed leader lock or job-claim queue, plus shared file storage). |
+
+Also: watched folders, uploads and job scripts live on the instance's disk. A second instance would not see them unless they sit on shared storage.
+
+### 1.2 Estimated monthly cost (list prices, US region; verify with the AWS / GCP pricing calculators and Nelnet's discount)
+
+Assumes the "Very Large" row above, 7.5 TB/month moved, Windows server, public IP (no NAT gateway).
+
+| Item | AWS | GCP |
+| :--- | :--- | :--- |
+| Windows server, 4 vCPU / 16 GB | ~$170–280 | ~$200–280 |
+| PostgreSQL, single zone | ~$50–60 | ~$60–80 |
+| PostgreSQL, high availability | ~$100–120 | ~$120–160 |
+| Disk, 500 GB–1 TB (files deleted after transfer) | ~$40–80 | ~$40–100 |
+| Backups, logs, monitoring | ~$30–50 | ~$30–50 |
+| Outbound transfer, 3.75 TB (half of volume) | ~$340 | ~$450 |
+| Outbound transfer, 7.5 TB (all of volume) | ~$675 | ~$900 |
+| **Typical total** | **~$650–1,200** | **~$800–1,500** |
+
+Inbound transfer is free on both clouds. Outbound transfer is the largest line, not compute. Files kept on the server add about 7.5 TB per month; put retained files in S3 / Cloud Storage instead of disk.
+
+What moves the number:
+1. **NAT gateway** (see warning below).
+2. **VPN / Direct Connect / Cloud Interconnect** to partners: different transfer rate plus a port or tunnel fee.
+3. **High availability** roughly doubles the database line.
+4. **Windows licensing** roughly doubles compute versus Linux (about $100–140/month saved by Linux, but `.bat` and Windows AD sign-in are lost).
+5. **Reserved / committed pricing** can cut compute and database lines by 30–60%.
+
+### 1.3 WARNING: NAT gateway charges on file transfer
+
+If the server sits in a **private subnet behind a NAT gateway** (AWS NAT Gateway, GCP Cloud NAT), every GB of SFTP traffic in **either direction** is billed about **$0.045/GB** on top of the gateway's hourly fee (~$33/month on AWS). At 7.5 TB/month that is roughly **$340 extra per month**.
+
+Options:
+- Put the server on an Elastic IP / static external IP in a locked-down public subnet (security group allows only the web port from your network, SFTP outbound only). Partners usually need a fixed IP to whitelist anyway. Requires your security team's approval.
+- Use VPC endpoints (S3) or Private Google Access for cloud-storage traffic so it skips the NAT.
+- Route partner traffic over VPN / Direct Connect where the partner is on your private network.
 
 ---
 
@@ -83,7 +131,7 @@ Prior to deploying on GCP, verify that the following resources exist and are con
 ---
 
 ### 2.2 Option A: GCP Cloud Run + Cloud SQL (Containerized Serverless)
-*Best for: PowerShell Core (`pwsh`), Python scripts, automated HTTPS, and auto-scaling.*
+*Best for: PowerShell Core (`pwsh`), Python scripts and automated HTTPS. Keep it at exactly one instance (see section 1.1); the scheduler does not scale out.*
 
 #### Step 1: Create the Cloud SQL PostgreSQL Database
 ```bash
